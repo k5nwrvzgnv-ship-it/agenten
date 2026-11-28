@@ -156,6 +156,15 @@ class TestStil(unittest.TestCase):
         self.assertIn("Keine ungefragten Abstecher", gl.ROLLE)
         self.assertIn("keine internen Ordner", gl.ROLLE.replace("Nenn keine internen Ordner", "keine internen Ordner"))
 
+    def test_leere_nachricht_ohne_datei(self):
+        heute = datetime(2026, 11, 23, 9, 15)
+        a = gl.Anfrage(GRUPPE, 6, HENRI, "Jan", "", zitat="Laser von Felix?")
+        p = gl.prompt_frage(a, [], [], heute)
+        self.assertNotIn("(nur Datei)", p)
+        self.assertIn("ohne Datei", p)
+        self.assertNotIn("(nur Datei)", gl.prompt_frage(gl.Anfrage(GRUPPE, 7, HENRI, "Jan", ""), [], [], heute))
+        self.assertIn("(nur Datei)", gl.prompt_frage(gl.Anfrage(GRUPPE, 8, HENRI, "Jan", ""), [], ["/x/a.pdf"], heute))
+
 
 class TestGrenzen(unittest.TestCase):
     def test_tageslimit(self):

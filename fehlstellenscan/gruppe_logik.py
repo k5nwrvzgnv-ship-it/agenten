@@ -327,6 +327,16 @@ def stilproben(verlauf: list[dict], zitat: str = "", neu: str = "") -> list[str]
     return ergebnis[-MAX_STILPROBEN:]
 
 
+def leer_text(dateien: list[str], zitat: str) -> str:
+    """Platzhalter für eine Nachricht ohne Text. Nur "Datei", wenn wirklich eine dabei ist (Fall 23.11.: bloße
+    Erwähnung als Antwort, Claude las "(nur Datei)" und hielt eine alte PDF für mitgeschickt)."""
+    if dateien:
+        return "(nur Datei)"
+    if zitat:
+        return "(nur Erwähnung, ohne eigenen Text und ohne Datei; gemeint ist die Nachricht, auf die sie antwortet)"
+    return "(nur Erwähnung, ohne Text und ohne Datei)"
+
+
 def prompt_frage(a: Anfrage, verlauf: list[dict], dateien: list[str], heute: datetime) -> str:
     proben = stilproben(verlauf, a.zitat, a.text)
     teile = [f"Heute ist {heute.strftime('%d.%m.%Y %H:%M')}.",
@@ -336,7 +346,7 @@ def prompt_frage(a: Anfrage, verlauf: list[dict], dateien: list[str], heute: dat
         teile.append(f"Die neue Nachricht antwortet auf:\n«{a.zitat}»")
     if dateien:
         teile.append("Mitgeschickte Dateien (mit Read ansehen):\n" + "\n".join(f"- {d}" for d in dateien))
-    teile.append(f"Neue Nachricht von {a.name}:\n«{a.text or '(nur Datei)'}»")
+    teile.append(f"Neue Nachricht von {a.name}:\n«{a.text or leer_text(dateien, a.zitat)}»")
     return "\n\n".join(teile)
 
 
