@@ -98,7 +98,8 @@ Jan baut hier ein System aus Agenten, die seinen Alltag vereinfachen. Diese Rege
 
 ## Fertig heißt
 - `./pruefen.sh` zeigt ALLES GRÜN (Tests aller Ordner, Linter). Der Git-Hook githooks/pre-commit
-  bricht sonst jeden Commit ab. `--no-verify` nur mit Jans Okay.
+  prüft nur die Bereiche der Dateien im Commit (Jan 28.11.2026, shared/pruefung/auswahl.py) und bricht
+  sonst den Commit ab; alles prüft nachts pruefung.timer. `--no-verify` nur mit Jans Okay.
 - Committen nur mit `~/agenten/commit.sh "Nachricht" <pfade>` (Pfade relativ zum Hauptordner), nie mit
   `git add` und `git commit` von Hand: Alle Chats teilen sich den Index, das Skript committet nacheinander.
 - Einzige Ausnahme vom Hook (Jan 03.11.2026): `~/agenten/commit-daten.sh "Nachricht"` committet genau

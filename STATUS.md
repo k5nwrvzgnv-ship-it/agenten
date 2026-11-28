@@ -44,8 +44,7 @@ Offen, wartet auf Jan:
   uni/.env): löschen oder behalten.
 - Entscheidungen aus dem Bericht: offene Claude-Chats (B3), Ziel der Datensicherung (B8), Web-App, Uni-Portal und
   alte Vorlagen behalten oder stilllegen (B9), wenig genutzte Agenten, STATUS-Dateien kürzen und Personenbezug
-  auslagern (B16), Lebenszeichen von außen (B17), Nachtruhe für Meldungen (B20), Hook nur für betroffene Ordner (B7),
-  Härtung der Units (B13).
+  auslagern (B16), Lebenszeichen von außen (B17), Nachtruhe für Meldungen (B20), Härtung der Units (B13).
 - Lias offener Entwurf von examen (seit 25.10.) bleibt liegen: Lias Zentrale zeigt keine Entwürfe und ruft den
   Verfall nicht auf.
 
@@ -102,6 +101,18 @@ Offen, wartet auf Jan:
   Offen für uni: uni/portal/auswertung_agent.py ruft letzter_stand() noch ohne konto auf.
 - Qualität: `./pruefen.sh` (Tests aller Ordner, Linter ruff aus .venv im Hauptordner, Regeln in ruff.toml).
   Git-Hook githooks/pre-commit bricht Commits ab, wenn nicht grün (core.hooksPath = githooks).
+  Seit 28.11. (Jan, B7): Der Hook ruft `pruefen.sh --dateien` mit den Dateien des Commits. shared/pruefung/auswahl.py
+  wählt die Testbereiche (Bereich der Datei und alles darunter, lia/chat auch shared/webapp; .md keine Tests;
+  agentkit, renderer, pruefung, githooks oder Dateien außerhalb der Bereiche: alle). ruff prüft dann nur die .py-Dateien
+  des Commits, halbfertige Arbeit anderer Chats blockiert nicht mehr. Voller Lauf nachts: shared/pruefung/nacht.py,
+  pruefung.service + pruefung.timer (04:00, Sperre commit.sperre, MemoryMax 1500M), nicht grün -> Meldung an Jan
+  (Agent „pruefung“) mit den Fehlerzeilen; eingerichtet und einmal von Hand grün gelaufen (28.11., 6 Min.).
+  Dauer voller Lauf 28.11.: ~6 Min., davon fehlstellenscan 171 s (test_koerper 86 s, test_kette 26 s), shared/webapp
+  58 s, shared/arbeitsplatz 40 s, agentkit 29 s, renderer 24 s, uni/portal 21 s, Rest ~60 s.
+  Beobachtet 28.11.: Der volle Lauf war zweimal rot und danach ohne Änderung grün (Ursache unbekannt, vermutlich
+  ein unzuverlässiger Test oder gleichzeitige Arbeit eines Chats). Der Nachtlauf meldet die Stelle, wenn es wieder passiert.
+  Bedarf an fehlstellenscan (28.11.): tests/test_koerper.py braucht 86 s, Hälfte des vollen Laufs; beschleunigen
+  (kleinere Bilder, gemeinsame Vorbereitung je Klasse). Neue Testordner weiter in TESTS von pruefen.sh eintragen.
 - agentkit.kalender (20.10.): termine(von, bis) aus KALENDER_ICS_URLS, nur Bordmittel (zoneinfo,
   DAILY/WEEKLY/MONTHLY/YEARLY, EXDATE, RECURRENCE-ID). Mit Jans Kalender getestet: 395 Termine,
   keine Warnung, Woche ab 19.10. stimmt. Umlaute fehlen teils schon in den iCloud-Daten ("Link ber").
