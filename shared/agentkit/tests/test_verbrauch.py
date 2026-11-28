@@ -51,6 +51,20 @@ class TestVerbrauch(unittest.TestCase):
         self.assertEqual((s["5h"], s["status"]), (0.0, "allowed"))
         self.assertEqual(verbrauch.stufe(s, CFG), "normal")
 
+    def test_stand_je_konto(self):
+        jetzt = time.time()
+        verbrauch.protokollieren({"agent": "uni", "auslastung": stand(1.0, 0.5, "rejected", reset=jetzt + 3600)},
+                                 self.datei)  # alter Eintrag ohne Konto zählt als ALT_KONTO
+        verbrauch.protokollieren({"agent": "uni", "konto": "login", "auslastung": stand(0.1, 0.3, reset=jetzt + 3600)},
+                                 self.datei)
+        verbrauch.protokollieren({"agent": "vinted", "konto": "login", "ok": True}, self.datei)  # ohne Auslastung
+        self.assertEqual(verbrauch.letzter_stand(self.datei, konto="login")["5h"], 0.1)
+        self.assertEqual(verbrauch.letzter_stand(self.datei, konto="token")["status"], "rejected")
+        self.assertEqual(verbrauch.letzter_stand(self.datei)["5h"], 0.1)  # ohne konto: letzter überhaupt
+        self.assertIsNone(verbrauch.letzter_stand(self.datei, konto="anderes"))
+        self.assertEqual(verbrauch.konto_aus({"konto": {"quelle": "login"}}), "login")
+        self.assertEqual(verbrauch.konto_aus({}), "token")
+
     def test_heute_und_kaputte_zeile(self):
         verbrauch.protokollieren({"agent": "uni", "ok": True, "tokens": 100, "dauer_s": 60, "usd": 0.1}, self.datei)
         verbrauch.protokollieren({"agent": "uni", "ok": False, "tokens": 50, "dauer_s": 30, "usd": 0.05}, self.datei)

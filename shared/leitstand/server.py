@@ -69,11 +69,11 @@ def alle_laeufe() -> list[dict]:
 
 def zustand() -> dict:
     cfg = einstellungen.lade()
-    stand = verbrauch.letzter_stand()
+    stand = verbrauch.letzter_stand(konto=verbrauch.konto_aus(cfg))
     namen = unit_namen()
     return {
         "agenten": logik.agenten(namen, units(namen), alle_laeufe(), freigabe.offene(), freigabe.unklare()),
-        "verbrauch": logik.verbrauch_anzeigen(stand, verbrauch.stufe(stand, cfg), cfg.get("konto", {}).get("quelle")),
+        "verbrauch": logik.verbrauch_anzeigen(stand, verbrauch.stufe(stand, cfg), verbrauch.konto_aus(cfg)),
     }
 
 

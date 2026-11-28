@@ -509,9 +509,11 @@ def _laufen(agent, agent_dir, prompt, art, zeitgesteuert, lernsitzung, sitzung_f
         raise ValueError("ohne_projekt geht nur mit lese_ordner")
     if lese_ordner is not None:
         lese_ordner = lese_ordner_pruefen(lese_ordner, agent_dir)
-    stufe = verbrauch.stufe(verbrauch.letzter_stand(protokoll), cfg)
+    quelle = verbrauch.konto_aus(cfg)
+    stand = verbrauch.letzter_stand(protokoll, konto=quelle)
+    stufe = verbrauch.stufe(stand, cfg)
     if stufe == "limit":
-        raise LimitErreicht(verbrauch.letzter_stand(protokoll).get("reset_status"))
+        raise LimitErreicht(stand.get("reset_status"))
     if zeitgesteuert and stufe == "nur_auftraege":
         raise Pausiert("Stufe nur_auftraege: zeitgesteuerte Läufe pausiert")
     if zeitgesteuert and stufe == "sparen" and _spar_auslassen(agent_dir):
@@ -524,7 +526,6 @@ def _laufen(agent, agent_dir, prompt, art, zeitgesteuert, lernsitzung, sitzung_f
     sitzung_neu = str(uuid.uuid4()) if lernsitzung and not sitzung_fortsetzen else None
     cmd = befehl(agent, agent_dir, prompt, modell, cfg, sitzung_neu, sitzung_fortsetzen, lese_ordner, suchen,
                  werkzeuge)
-    quelle = cfg.get("konto", {}).get("quelle", "token")
     env = umgebung(quelle)
 
     def bei_zeile(zeile: str) -> None:
@@ -557,7 +558,7 @@ def _laufen(agent, agent_dir, prompt, art, zeitgesteuert, lernsitzung, sitzung_f
        auslastung_5h=a.get("5h"), auslastung_7d=a.get("7d"))
 
     verbrauch.protokollieren({
-        "agent": agent, "instanz": config.INSTANZ_NAME, "auftrag": auftrag_id, "modell": modell, "art": art, "stufe": stufe,
+        "agent": agent, "instanz": config.INSTANZ_NAME, "konto": quelle, "auftrag": auftrag_id, "modell": modell, "art": art, "stufe": stufe,
         "zeitgesteuert": zeitgesteuert, "ok": ergebnis.ok, "schritte": ergebnis.schritte,
         "tokens": ergebnis.tokens, "usd": ergebnis.usd, "dauer_s": round(ergebnis.dauer_s, 1),
         "verweigert": len(ergebnis.verweigert), "auslastung": ergebnis.auslastung,

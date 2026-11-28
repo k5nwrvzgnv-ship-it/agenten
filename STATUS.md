@@ -89,13 +89,17 @@ Offen, wartet auf Jan:
   Schreibschutz auf Code/STATUS.md/Regeln/Einrichtung, kein Zugriff auf .env. Alles mit echten
   Läufen getestet. Grundlast ca. 6.300 Tokens pro Lauf.
 - Verbrauch: Konto aller Agenten (Jans und Lias Instanz) per [konto] quelle in shared/einstellungen.toml.
-  Heute "token" (Jan 27.10. abends wieder umgestellt): eigenes Agenten-Konto, CLAUDE_CODE_OAUTH_TOKEN in
-  shared/.env; ohne Token startet kein Lauf (KeinKonto). Erneuern: `~/.local/bin/claude setup-token` mit dem
-  Agenten-Konto, Jan trägt ihn selbst ein.
-  Alternative "login": Jans Login ~/.claude/.credentials.json (Pro), geteilt mit seinen Chats; claude_lauf
-  entfernt dann ANTHROPIC_API_KEY/AUTH_TOKEN und CLAUDE_CODE_OAUTH_TOKEN für claude -p. Echt getestet 27.10.
+  Heute "token" (Jan 24.11.2026, vorher kurz "login"). "login": Jans Login ~/.claude/.credentials.json, geteilt mit seinen Chats; claude_lauf
+  entfernt dann ANTHROPIC_API_KEY/AUTH_TOKEN und CLAUDE_CODE_OAUTH_TOKEN für claude -p. Läuft der Login ab,
+  scheitern alle Läufe: auf dem Server `~/.local/bin/claude auth login` als agent. Echt getestet 27.10. und 23.11.
+  "token": eigenes Agenten-Konto, CLAUDE_CODE_OAUTH_TOKEN in shared/.env (liegt noch dort); ohne
+  Token startet kein Lauf (KeinKonto). Erneuern: `~/.local/bin/claude setup-token` mit dem Agenten-Konto.
   (Haiku): Lauf ohne Token ok. Stufen normal/sparen/nur_auftraege/limit nach 5h- und 7d-Auslastung dieses Kontos, Werte in
   shared/einstellungen.toml. Einschränkung: Auslastung wird nur bei Agenten-Läufen aktualisiert.
+  Jeder Eintrag in laeufe.jsonl trägt "konto"; die Stufe (claude_lauf, Zentrale, Leitstand) zählt nur Einträge
+  des aktuellen Kontos (verbrauch.letzter_stand(konto=...)), Einträge ohne Feld gelten als "token". Grund: am
+  23.11. blieb nach dem Wechsel auf "login" das Limit des Agenten-Kontos stehen und sperrte alle Läufe.
+  Offen für uni: uni/portal/auswertung_agent.py ruft letzter_stand() noch ohne konto auf.
 - Qualität: `./pruefen.sh` (Tests aller Ordner, Linter ruff aus .venv im Hauptordner, Regeln in ruff.toml).
   Git-Hook githooks/pre-commit bricht Commits ab, wenn nicht grün (core.hooksPath = githooks).
 - agentkit.kalender (20.10.): termine(von, bis) aus KALENDER_ICS_URLS, nur Bordmittel (zoneinfo,
@@ -1281,6 +1285,17 @@ Offen, wartet auf Jan:
     c) Gebaut 20.11. (Jan „a und b zusammen“): „Ohne Ordner“ auf Heute und „Unterlagen“ am Ordner
        (orte-verweise.json), dazu Ordner „Markt und Wettbewerb“ und „Literatur“ (unter Recherche) mit Unterlagen.
        Einzelheiten und was offen bleibt: shared/arbeitsplatz/STATUS.md (Stand; Offene Punkte 6 und 7).
+46. Bedarf aus fehlstellenscan an uni bzw. shared/renderer (25.11.2026, Jan: „Ja, eintragen“, nichts eilt): Das erste
+    echte Besprechungsprotokoll (Auftrag 20261125-092958-uni-b15713) hat in der PDF zu schmale Tabellenspalten.
+    Tagesordnung: „N r .“, „entsche iden“, „informi eren“, „20 mi n“. Aufgaben: „Nr .“, dazu brechen Zeilen über den
+    Seitenwechsel um (A7). Die Blockart tabelle (shared/renderer/FORMAT.md) kennt kein Feld für
+    Spaltenbreiten, uni/protokoll.als_bericht kann also keine mitgeben. Vermutlich Sache des Renderers, im Code nicht
+    geprüft. Beispiel: uni/data/besprechungen/20261125-092958-uni-b15713/fassung/.
+    Sonst lief die Art protokoll im ersten Lauf und in der Korrektur durch (0,60 und 0,76 USD laut laeufe.jsonl).
 
 ## Gelernte Regeln
 - (noch keine)
+
+Bedarf aus fehlstellenscan (25.11.2026): agentkit.claude_lauf.GESCHUETZT um Muster für *.swift, *.plist und *.pbxproj
+ergänzen, seit 26.11. auch Assets.xcassets (App-Icon, png und Contents.json) (iPhone-App in fehlstellenscan/aufnahme/app/,
+test_schreibschutz). Bis dahin bleibt der Ordner uncommittet.

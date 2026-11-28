@@ -5,6 +5,9 @@ Die Auslastung (0 bis 1) kommt aus dem rate_limit_event, das claude -p mitliefer
 five_hour = 5-Stunden-Fenster, seven_day = 7-Tage-Fenster des Pro-Kontingents.
 
 Stufen: normal, sparen, nur_auftraege, limit (Grenzen in einstellungen.toml).
+Jeder Eintrag trägt das Konto ([konto] quelle). Die Stufe zählt nur Einträge des aktuellen Kontos, damit nach
+einem Kontowechsel nicht die Auslastung (oder ein Limit) des alten Kontos gilt. Einträge ohne Konto stammen
+aus der Zeit vor dem Feld und zählen als ALT_KONTO.
 """
 
 import fcntl
@@ -17,6 +20,7 @@ from .config import KONTINGENT_DIR
 
 DATEI = KONTINGENT_DIR / "verbrauch" / "laeufe.jsonl"  # gemeinsam für alle Instanzen (ein Konto)
 STUFEN = ("normal", "sparen", "nur_auftraege", "limit")
+ALT_KONTO = "token"  # Einträge ohne Feld "konto" (vor dem 23.11.2026, damals fast nur Agenten-Konto)
 
 
 def protokollieren(eintrag: dict, datei: Path | None = None) -> None:
@@ -41,12 +45,19 @@ def _eintraege(datei: Path | None = None) -> list[dict]:
     return ergebnis
 
 
-def letzter_stand(datei: Path | None = None, jetzt: float | None = None) -> dict | None:
-    """Letzte gemeldete Auslastung. Abgelaufene Fenster zählen als 0."""
+def konto_aus(cfg: dict) -> str:
+    """Konto aus einstellungen.toml ([konto] quelle), wie claude_lauf es nutzt."""
+    return cfg.get("konto", {}).get("quelle", "token")
+
+
+def letzter_stand(datei: Path | None = None, jetzt: float | None = None, konto: str | None = None) -> dict | None:
+    """Letzte gemeldete Auslastung, mit konto nur von diesem Konto. Abgelaufene Fenster zählen als 0."""
     jetzt = jetzt or time.time()
     for e in reversed(_eintraege(datei)):
         a = e.get("auslastung")
         if not a:
+            continue
+        if konto is not None and e.get("konto", ALT_KONTO) != konto:
             continue
         stand = dict(a)
         stand["zeit"] = e.get("zeit")

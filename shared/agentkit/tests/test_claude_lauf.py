@@ -345,6 +345,21 @@ class TestClaudeLauf(unittest.TestCase):
             self.lauf()
         self.assertFalse((self.agent_dir / "args.json").exists())
 
+    def test_limit_des_alten_kontos_gilt_nicht(self):
+        # Fall 23.11.: Agenten-Konto abgewiesen, Wechsel auf Jans Login, alle Läufe blieben auf "limit"
+        login_cfg = {**CFG, "konto": {"quelle": "login"}}
+        os.environ["FAKE_MODUS"] = "limit"
+        with self.assertRaises(claude_lauf.LimitErreicht):
+            self.lauf(cfg=TOKEN_CFG)
+        os.environ.pop("FAKE_MODUS")
+        self.assertEqual(verbrauch._eintraege(self.protokoll)[-1]["konto"], "token")
+        (self.agent_dir / "args.json").unlink()
+        self.assertEqual(self.lauf(cfg=login_cfg).text, "Fertig")
+        self.assertTrue((self.agent_dir / "args.json").exists())
+        self.assertEqual(verbrauch._eintraege(self.protokoll)[-1]["konto"], "login")
+        with self.assertRaises(claude_lauf.LimitErreicht):  # zurück aufs alte Konto: dessen Limit gilt wieder
+            self.lauf(cfg=TOKEN_CFG)
+
     def test_warnung_kein_limit(self):
         os.environ["FAKE_MODUS"] = "warnung"
         self.assertEqual(self.lauf().text, "Fertig")
@@ -352,14 +367,14 @@ class TestClaudeLauf(unittest.TestCase):
         self.lauf()  # der nächste Lauf startet auch
 
     def test_stufen(self):
-        verbrauch.protokollieren({"auslastung": {"status": "allowed", "5h": 0.6, "7d": 0.1,
+        verbrauch.protokollieren({"konto": verbrauch.konto_aus(CFG), "auslastung": {"status": "allowed", "5h": 0.6, "7d": 0.1,
                                                  "reset_5h": time.time() + 999, "reset_7d": time.time() + 999}},
                                  self.protokoll)
         os.environ["FAKE_MODUS"] = "ok"
         # Fake meldet danach 0.2/0.4 -> wieder normal; hier zählt der Stand VOR dem Lauf
         self.lauf()
         self.assertEqual(self.args()[self.args().index("--model") + 1], "haiku")
-        verbrauch.protokollieren({"auslastung": {"status": "allowed", "5h": 0.85, "7d": 0.1,
+        verbrauch.protokollieren({"konto": verbrauch.konto_aus(CFG), "auslastung": {"status": "allowed", "5h": 0.85, "7d": 0.1,
                                                  "reset_5h": time.time() + 999, "reset_7d": time.time() + 999}},
                                  self.protokoll)
         with self.assertRaises(claude_lauf.Pausiert):

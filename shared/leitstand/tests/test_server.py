@@ -32,7 +32,7 @@ class TestServer(unittest.TestCase):
                    mock.patch.object(server, "unit_namen", lambda: []),
                    mock.patch.object(server.freigabe, "offene", lambda: []),
                    mock.patch.object(server.freigabe, "unklare", lambda: []),
-                   mock.patch.object(server.verbrauch, "letzter_stand", lambda: None)]
+                   mock.patch.object(server.verbrauch, "letzter_stand", lambda **_: None)]
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
