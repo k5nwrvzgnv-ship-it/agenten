@@ -2,6 +2,9 @@
 # Prüft das ganze Repo: alle Tests (und den Linter, sobald er installiert ist).
 # Aufruf aus beliebigem Ordner: ~/agenten/pruefen.sh
 # Ergebnis: "ALLES GRÜN" und Exit-Code 0, sonst die Fehler und Exit-Code 1.
+# Mit --dateien (nullgetrennte Dateiliste auf stdin, so ruft es der Git-Hook auf) laufen nur die Tests der
+# betroffenen Bereiche (shared/pruefung/auswahl.py) und der Linter nur über die .py-Dateien der Liste. Alles prüft nachts
+# shared/pruefung/nacht.py (Timer pruefung.timer).
 # Neue Agenten mit Tests hier unten bei TESTS eintragen.
 
 cd "$(dirname "$0")" || exit 1
@@ -24,6 +27,7 @@ export AGENTKIT_CLAUDE_BIN="$WEGWERF/kein-claude"
 TESTS=(
   "shared|python3|agentkit/tests"
   "shared|python3|sicherung/tests"
+  "shared|python3|pruefung/tests"
   "shared/telegram|.venv/bin/python|tests"
   "shared/feedback|.venv/bin/python|tests"
   "shared/renderer|.venv/bin/python|tests"
@@ -49,7 +53,28 @@ TESTS=(
   "lia/vabali|.venv/bin/python|tests"
 )
 
+# Bereich eines Eintrags: Ordner, in dem sein Testordner liegt (z. B. shared/agentkit, uni/portal)
+bereich() { IFS="|" read -r o _ t <<< "$1"; dirname "$o/$t"; }
+
+AUSWAHL=ALLE
+if [ "${1:-}" = "--dateien" ]; then
+  # Liste merken: Tests wählen und Linter (nur die .py-Dateien des Commits, die es noch gibt)
+  DATEIEN="$WEGWERF/dateien"
+  cat > "$DATEIEN"
+  bereiche=()
+  for eintrag in "${TESTS[@]}"; do bereiche+=("$(bereich "$eintrag")"); done
+  AUSWAHL=$(python3 "$WURZEL/shared/pruefung/auswahl.py" "${bereiche[@]}" < "$DATEIEN") || { echo "FEHLER  Auswahl der Tests"; exit 1; }
+  if [ "$AUSWAHL" = ALLE ]; then
+    echo "Auswahl: alle Tests (gemeinsamer Code oder Datei außerhalb der Bereiche)"
+  else
+    echo "Auswahl: nur betroffene Tests ($(echo $AUSWAHL | wc -w) von ${#TESTS[@]}), alles prüft der Nachtlauf"
+  fi
+fi
+
 for eintrag in "${TESTS[@]}"; do
+  if [ "$AUSWAHL" != ALLE ] && ! grep -qxF "$(bereich "$eintrag")" <<< "$AUSWAHL"; then
+    continue
+  fi
   IFS="|" read -r ordner python testordner <<< "$eintrag"
   ausgabe=$(cd "$WURZEL/$ordner" && "$python" -m unittest discover -s "$testordner" -t . 2>&1)
   if [ $? -eq 0 ]; then
@@ -69,8 +94,16 @@ else
   echo "ok      kein Test hat claude gestartet"
 fi
 
-if [ -x "$WURZEL/.venv/bin/ruff" ]; then
-  if ausgabe=$("$WURZEL/.venv/bin/ruff" check . 2>&1); then
+# Linter: alles, mit --dateien nur die .py-Dateien des Commits (fremde halbfertige Arbeit blockiert nicht)
+RUFF_ZIEL=(.)
+if [ -n "${DATEIEN:-}" ]; then
+  RUFF_ZIEL=()
+  while IFS= read -r -d "" datei; do
+    [[ "$datei" == *.py && -f "$WURZEL/$datei" ]] && RUFF_ZIEL+=("$datei")
+  done < "$DATEIEN"
+fi
+if [ -x "$WURZEL/.venv/bin/ruff" ] && [ ${#RUFF_ZIEL[@]} -gt 0 ]; then
+  if ausgabe=$("$WURZEL/.venv/bin/ruff" check --force-exclude "${RUFF_ZIEL[@]}" 2>&1); then
     echo "ok      Linter ruff"
   else
     echo "FEHLER  Linter ruff"
