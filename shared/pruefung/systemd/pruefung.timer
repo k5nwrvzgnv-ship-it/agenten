@@ -1,0 +1,11 @@
+# Vorlage: nach ~/.config/systemd/user/ kopieren. Aktivieren: systemctl --user enable --now pruefung.timer
+# 04:00, nach der Sicherung (03:30) und den nächtlichen Agenten-Läufen (u. a. 01:00, 02:30).
+[Unit]
+Description=Nächtlicher voller Prüflauf des Agenten-Repos
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,15 @@
+# Vorlage: nach ~/.config/systemd/user/ kopieren, dann systemctl --user daemon-reload.
+# Voller Prüflauf aller Tests (shared/pruefung/nacht.py). Nicht grün -> Meldung an Jan.
+[Unit]
+Description=Nächtlicher voller Prüflauf des Agenten-Repos
+# Fällt sogar die Meldung aus, meldet ausfall@ (shared/agentkit/ausfall.py)
+OnFailure=ausfall@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/agent/agenten
+ExecStart=/usr/bin/python3 /home/agent/agenten/shared/pruefung/nacht.py
+TimeoutStartSec=45min
+# Ein Lauf braucht rund 750 MB; die Grenze schützt die anderen Dienste (kein Swap)
+MemoryMax=1500M
+Nice=10
