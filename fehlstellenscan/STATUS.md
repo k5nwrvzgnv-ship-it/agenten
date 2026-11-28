@@ -33,6 +33,8 @@ die können später als Dateien Eingabe werden).
   wenig Aufwand, smart mit Metadaten. Vorschlag: fertige LED-Fotobox mit Schlitzen als Reiter auf dem Balken,
   Jans Fund Somikon 40 cm (h 250 mm, rund 22 Px/mm, Flächen bis 23 cm, laut Jan meist so), Kamera-App mit festen Werten, Balkendaten per iPhone-Kurzbefehl, Zuordnung der Fotos
   per EXIF-Zeit mit Skript `aufnahme.py ordnen` (noch nicht gebaut, wartet auf Jans Okay).
+- Konzept erstes Training bis Montag 30.11. (Jan 28.11.2026 „okay“): docs/konzept-training-montag.md. Offen: Mac-Skript für
+  Durchgang B und Lernkurve, Aufteilung A in Neurolign vor dem ersten Start setzen.
 - Vorschlag erster Altholz-Test (20.11.2026, nicht entschieden): docs/plan-erster-test-altholz.md (iPhone-Fotos bei
   Felix, selbst labeln, Training auf dem Mac). Für die Gruppe gedacht, Rüdiger liest ihn über docs/.
 - Mögliche Umstrukturierung (Jan 22.11.2026, nicht entschieden): Die TU bietet an, wir machen die Software, sie
@@ -541,8 +543,26 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   - Stärken/Schwächen (Sichtprüfung Kontrollbilder): Löcher und Abplatzungen sitzen gut, gerade Risse gut, schräge Risse
     verfolgt, aber Umriss nur so genau wie Kästchen und Kontrast; lebend/tot und Insektenloch/Nagelloch unsicher;
     Sicherheit ist Claudes Schätzung, keine Wahrscheinlichkeit. Keine Klebefugen (Vollholz).
-  - Automatisch (vorlabel_claude.py --balken ...) scheitert bisher: claude -p mit dem Agenten-Konto meldet „Your
-    organization has disabled Claude subscription access for Claude Code“. Offen bei Jan: Konto/Zugang klären.
+  - Automatisch (vorlabel_claude.py --balken ...) scheiterte mit dem Agenten-Konto („Your organization has disabled
+    Claude subscription access for Claude Code“). Seit 28.11. laufen --auftrag (KI-Sicht) über Jans Login, nur dieser
+    Lauf (login_cfg: claude_lauf bekommt cfg mit [konto] quelle = "login"; alle anderen Agenten bleiben beim
+    Agenten-Konto, Jan 28.11.). --balken nutzt weiter das eingestellte Konto.
+- KI-Sicht in Neurolign (Jan 28.11.2026, Name in der Oberfläche nie „Claude“): letzter Eintrag der Modellliste im ···,
+  rechnet auf dem Server ohne Mac. aufnahme/kisicht.py (tests/test_kisicht.py), Wege /api/kisicht-schaetzen,
+  /api/kisicht, /api/kisicht-abbrechen (LABELN, alle drei dürfen, Jan 28.11.). Ablauf: Stab -> Schätzung (Fotos wie im
+  Labeln gezeigt, Prüf-/Testbalken nur mit dem Schloss im ···) -> Klappe am Stab mit Fotozahl und ≈ Kosten, Haken
+  startet, Kreuz/Esc/daneben nicht. Der Server startet nur, wenn die bestätigte Summe die neue Schätzung deckt (+5 %).
+  Rechnen: vorlabel_claude.py --auftrag in systemd-Scope (MemoryMax 1500M), je 4 Fotos ein claude-Lauf (Opus), nur
+  gewählte Klassen im Prompt, Funde unter der Mindest-Konfidenz fallen weg, Risse als Linien, sonst vereinfacht nach
+  Umriss-Stufe (v), q „ki-sicht“. Fertige Balken fügt der Server ein (Kette.vorlabel_einfuegen, bestätigte bleiben).
+  Ablage data/neurolign/ki-sicht/<id>/ (auftrag, stand, ergebnis/<Balken>.json, eingefuegt.json, antworten, lauf.log);
+  nach einem Dienst-Neustart holt der Server einen laufenden Lauf weiter ab, nichts doppelt. Anhalten: ■ im ···.
+  Kosten je Foto: Mittel aus fertigen Läufen (usd/fotos_fertig), bis dahin 0,08 USD (geschätzt: 4 Bilder je Lauf,
+  Opus). Über Jans Login sind die USD nur der Gegenwert, wirksam ist das Abo-Kontingent.
+  - Erster Lauf 28.11. (Jan): B007, 101 Fotos, 6,18 USD (geschätzt 8,08), 635 offene Vorlabel eingefügt. Einfügen
+    scheiterte zuerst: Umriss langer Risse (Linien) über 2000 Punkte; jetzt ausgedünnt (claudelabel.vereinfacht),
+    Ergebnis nachträglich eingefügt. Sicherung der Labels davor: data/neurolign/ki-sicht/20261128-130336/sicherung-B007-labels.
+  GET /api/vorlabeln antwortet im Servermodus jetzt immer 200 (ohne Mac: mac false, fehler, keine Modelle, ki).
 - Gespeichert werden jetzt je Objekt auch Konfidenz c und Quelle q (Vorlabel, vorher beim Speichern verloren), kv und m.
 - Am Holz gemessen (Jan 26.11.2026, für Prüfbalken): Bearbeiten > „Am Holz gemessen“, kleinster und größter
   Durchmesser in mm je Person (m: von, min, max; auf dem Mac „mac“), daneben Bild minus Holz (hervorgehoben ab 1 mm
@@ -705,7 +725,8 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   Ein Lauf auf einmal, nicht neben einem Training.
   Regeln: bestätigte und von Hand gezeichnete offene Objekte bleiben, alte offene Vorlabel (mit q) werden ersetzt, neue,
   die ein bleibendes Objekt zur Hälfte überdecken, fallen weg; neu je Objekt k, p, c, q (Modellname), ok false; von
-  „vorlabel“. Prüfung und Nur Test (teile.json des Macs) bleiben gesperrt (Schloss), einmal mit einbeziehen nur über ···.
+  „vorlabel“. Alle Balken werden vorgelabelt, auch Prüfung und Nur Test (Jan 28.11.2026: Sperre aufgehoben, Vorlabeln
+  und KI-Sicht sind Hilfe fürs Labeln; Prüflabels also vom Modell vorgeschlagen und von Hand geprüft).
   Modell: bestes altholz-N nach Altholz-Prüfzahl (Masken-mAP50-95; alte Läufe mit Prüfung auf Trainingsbildern zählen
   nicht), bei Gleichstand das neuere, sonst kodytek-seg1-n1280; Name klein als Etikett, anderes nur über ···.
   Klassen über den Schlüssel (Namen aus aufnahmen/altholz-N.json bzw. der data.yaml aus args.yaml) auf die feste ID.
@@ -790,8 +811,12 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   Neurolign läuft dort jetzt als Dienst, neuer Code: rsync aufnahme/ (ohne app/), dann launchctl kickstart -k gui/$(id -u)/de.meldro.neurolign.
 - Hochladen: Seite auf dem Balkenbild wählen, Fotos einzeln hoch (je höchstens 40 MB, Caddy 50 MB). Hochgeladene Seiten
   haben einen freien Plan (frei, ohne Abschnitte, ohne Zuschnitt, Maße in Pixeln); Fotobox-Seiten nimmt der Server
-  nicht an, der Mac zeigt freie Seiten ohne Plan und fotografiert dort nicht. JPEG und PNG; HEIC abgelehnt (kein Paket
-  dafür auf dem Server). Server vergibt Balken ab B501 (Mac ab B001).
+  nicht an, der Mac zeigt freie Seiten ohne Plan und fotografiert dort nicht. JPEG, PNG und HEIC (pillow-heif in
+  requirements.txt, Arbeit vom 28.11., noch uncommittet). Server vergibt Balken ab B501 (Mac ab B001).
+- Fotos verwerfen (Jan 28.11.2026): im Browser alle Fotos, auch Fotobox (z. B. nur schwarzer Hintergrund), Entf in der
+  Bilderleiste, Strg Z holt zurück. Server: Werk.fotobox_weg/fotobox_zurueck (Datei nach verworfen/, Eintrag mit von
+  und Zeit in geloescht). Der Abgleich runter bringt es auf den Mac. Lücke: abgleich hoch schickt einen Fotobox-Balken
+  neu, solange der Server für ihn noch keine Labels hat, dann wäre das Foto wieder da.
 - Labels tragen von (Name). Speichern schickt den geladenen Stand mit; hat inzwischen jemand anderes gespeichert, kommt
   ein Fehler mit Namen statt stillem Überschreiben (auch im Mac-Modus).
 - Herkunft der Labels (Jan 28.11.2026 „zurückverfolgbar zur labelnden bzw. korrigierenden Person“): jedes Objekt trägt
@@ -815,6 +840,71 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   Fotobox-Balken vom Mac auf dem Server (Fotos der iPhone-App als HEIC wären dort nicht zuschneidbar).
 - Offen: Datenschutz: Fotos liegen bei
   Contabo, Henri und Felix sehen alle Balken.
+
+## Neurolign: Übergabe an Henri und Felix, Barrierefreiheit (28.11.2026)
+- Zugänge stehen: /etc/caddy/Caddyfile hat den Block neurolign.meldro.de mit basicauth jan, henri, felix (bcrypt),
+  Passwörter in .env (NEUROLIGN_PASSWORT_*). Am 28.11. geprüft: alle drei melden sich an (200), ohne 401.
+  Passwörter gibt Jan selbst weiter. Übergabetext: docs/neurolign-uebergabe.md, Bedienung: docs/neurolign-anleitung.md.
+- Rüdiger beantwortet Bedienungsfragen aus docs/neurolign-anleitung.md (Ordnerbeschreibung und eine Zeile in
+  gruppe_logik.ROLLE, Test test_neurolign_anleitung_lesbar), Dienst am 28.11. neu gestartet. Bei neuen Knöpfen
+  die Anleitung mitpflegen.
+- Barrierefreiheit geprüft an einer lokalen Kopie im Servermodus (zwei Balken, Playwright mit axe, 1440/390/720/320 px,
+  Tastatur): axe ohne Befund auf Aufnahme, Galerie, Labeln, Körper, Training, ···-Menü und KI-Sicht-Klappe; kein
+  Überlauf bei 200 % Zoom und 320 px; alle Knöpfe erreichbar, Fokus sichtbar, Esc schließt Menüs.
+  Behoben: ···-Menü ist ein Dialog mit Umschaltknöpfen (aria-pressed) statt role=menu (aria-required-children),
+  aria-expanded wird bei jedem Schließen zurückgesetzt, Fokus bleibt nach der Modellwahl am ···-Knopf, KI-Sicht-Klappe
+  hält Tab zwischen Haken und Kreuz und schließt mit Esc auch bei Fokus außerhalb; Touch-Ziele am Handy 44 px
+  (Navigation, Aufnahme-Knöpfe, Körper). Dateien: vorlabeln.js/.css, stil.css, labeln.css, koerper.css (uncommittet).
+- Offen (Vorschläge an Jan): Körper zeigt bei Balken ohne Maße „null × null × null mm“ und bricht die Zeile am Handy
+  um; Galerie-Auswahl wird nur über den Namen der Karte angesagt („gewählt“), nicht als Zustand; Anleitung
+  von Henri und Felix gegenlesen lassen. Nicht geprüft: echter Bildschirmleser (nur Rollen und Namen per axe).
+
+## Labeln: Risslinien, Klebefugen, Vorlabel-Einstellungen (28.11.2026)
+- NICHT COMMITTET (Jan: Sammel-Commit später). Dazu gehören aufnahme/linien.py, risse_als_linie.py, tests/test_linien.py,
+  aufnahme/fugen.py, tests/test_fugen.py und Änderungen in labeln.js/.html, vorlabeln.js/.css, kette.py, server.py,
+  bilder.py, vorlabeln.py, zugang.py, vorlabel_claude.py, auswertung.py, requirements.txt (pillow-heif) und den Tests
+  test_vorlabeln, test_auswertung, test_neurolign_server, dazu die aufgehobene Vorlabel-Sperre (kette.py, kisicht.py,
+  vorlabeln.js, galerie.js, labeln.js, test_kisicht). Im selben Baum liegt fremde uncommittete Arbeit; beim
+  Sammel-Commit nur diese Pfade nehmen (~/agenten/commit.sh).
+- Risse als Linie: Klassen crack, riss_klebefuge, fuge haben eine Mittellinie l (Anteile) und Breite w (Anteil der
+  Bildbreite), p entsteht daraus (linien.umriss, im Browser gleich). risse_als_linie.py macht aus alten Umrissen Linien.
+- Klebefugen-Raster (Jan, Felix 28.11.2026): Knopf mit drei Lamellen in der Werkzeugleiste (F), an jedem Balken.
+  Anzahl und Abstand (Jan 28.11.2026 nachmittags, „viel zu viele Fugen“, „nur löschen außerhalb, dort wird es zum
+  Spline“): Felder Anzahl × Abstand mm, n Linien im gleichen Abstand ab der ersten; ohne Fugen und Vorschlag startet
+  das Raster mit drei Linien um die Mitte statt das ganze Bild zu füllen. Letzte Linie ziehen = Abstand (Linien
+  strecken sich ab der ersten). Außerhalb des Rasters verschiebt Ziehen an einer Fuge (2 Punkte) die ganze Linie,
+  kein neuer Punkt. Geprüft per Playwright an einer Kopie (1440/390, axe ohne Befund), uncommittet (Speed mode).
+  Schar paralleler Linien: Linie ziehen verschiebt alle, Quadrat in der Mitte nur diese (Randlamellen sind oft anders
+  dick), runder Griff dreht, Doppelklick ins Bild fügt an, Doppelklick aufs Quadrat entfernt, Feld = Lamellendicke
+  (gleicher Abstand). Enter übernimmt: jede Linie wird ein Objekt der Klasse Fuge (17), vorhandene Fugen des Fotos
+  werden ersetzt. Die Lamellendicke und die Ausrichtung merkt der Balken (balken.json lamelle_mm, fugen_winkel,
+  POST /api/lamelle). Ausrichtung frei (Jan 28.11.: „Raster falsch orientiert“, „nicht nur 90 grad“): Gradfeld,
+  Knopf 90° (D), runder Griff, Pfeil links/rechts 0,25°. Länge für Endstücke: Querstriche an den Enden der mittleren
+  Linie ziehen (gilt für alle Linien), Doppelklick darauf = wieder ganz. Ein Vorschlag des Finders, der mehr als 20°
+  von der gemerkten Ausrichtung abweicht, wird nicht genommen.
+  BSH = „BSH“ oder „Brettschicht…“ in der Holzart. Bei BSH oder bekannter Lamellendicke holt der Editor beim Öffnen
+  einen Vorschlag (GET /api/fugen, fugen.finden über bilder.py fugen: Profil quer zu den Linien, Kamm, je Fuge
+  einzeln nachgerückt, Randfugen weiter außen gesucht) und legt ihn als offene Vorlabel an (q fugen), nur wenn das Foto
+  noch offen ist und keine Fuge hat. An echten Fotos (B021, B007, Vorschau ohne Zuschnitt): innere Fugen getroffen,
+  Balkenkanten teils mit; B025 (nur eine Fuge sichtbar) kein Vorschlag (braucht drei). Schwelle MIN_GUETE 6 an
+  künstlichen Bildern gewählt, an echten nicht geeicht.
+- Fuge ist Trainingsklasse, keine Fehlstelle: auswertung.py zählt sie nicht (AUSGEBLENDET, Klassennamen per
+  --namen data.yaml, sonst Kodytek 0-9). Eine Fehlstellen-Ausgabe für Kunden gibt es noch nicht; dort später ebenso.
+- Vorlabel mit wenigen Punkten (Jan 28.11.2026 „sonst schwer zu korrigieren“): vorlabeln.vereinfachen (Douglas-Peucker,
+  Toleranz relativ zur Objektgröße). Stufen grob (Vorgabe, etwa 8 bis 24 Punkte), mittel, fein; neue Vorlabel tragen
+  ihre Stufe als v. Jedes offene Vorlabel vereinfacht der Server beim Ausliefern nach seiner Stufe (kette.fuer_editor). Im Editor sind bei bis zu 26
+  Punkten alle Punkte Griffe und Ziehen bewegt nur den einen Punkt; gezeichnete Umrisse (ab 28 Punkte) wie bisher.
+- Vorlabel-Menü ··· (Jan 28.11.2026): Mindest-Konfidenz (Schieber, Vorgabe 25 %, geht als conf= an yolo), Umriss
+  grob/mittel/fein (gezeichnet), Klassen aufklappbar. Der Browser merkt sich die Wahl (localStorage vlEinst), das
+  Modell-Etikett zeigt „·“ bei Abweichung. Das Menü erscheint auch, wenn der Mac nicht erreichbar ist. Knopf und Menü
+  stehen zusätzlich im Kopf neben der Balkenwahl (Jan fand sie in der Bilderleiste nicht). Eine Modellwahl im Menü
+  merkt der Browser (vlModell). altholz-1 (Ablaufprobe, keine Prüfzahl) wählt der Mac nicht von selbst. Server prüft (vorlabeln.einstellungen_pruefen). Wirkt erst, wenn der Mac
+  den neuen Code hat (rsync aufnahme/, launchctl kickstart); ein alter Mac ignoriert die Felder.
+- Geprüft: Tests (test_fugen, test_vorlabeln, test_auswertung, test_neurolign_server), node --check, Ruff. Nicht
+  geprüft: Bedienung im Browser (kein Browser auf dem Server), echter Vorlabel-Lauf auf dem Mac mit den neuen Feldern,
+  Finder an Zuschnitten echter BSH-Fotos. Python wirkt erst nach systemctl --user restart fehlstellenscan-neurolign.
+- Claude-Vorlabel (claudelabel.py) dünnt weiter auf 120 Punkte aus; was über 60 liegt, vereinfacht der Server beim
+  Ausliefern.
 
 ## Werkbank (Mac, FiftyOne, ab 23.11.2026)
 FiftyOne zeigt Bilder mit Markierung und Vorhersage im Browser, wertet je Objekt aus und speichert Ansichten.
