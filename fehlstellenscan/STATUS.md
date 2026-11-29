@@ -40,6 +40,10 @@ die können später als Dateien Eingabe werden).
   gelaufen. Offen: Auswertung der 12 Läufe (auswertung.py anpassen), Kodytek-Modell auf dem Mac prüfen.
   Fund: Kette.fertig zählt ein leeres, nie angesehenes Vorlabel als fertig (7 Fotos B004/B007/B008); kreuz.py
   schließt sie aus, das normale Training in Neurolign noch nicht (Vorschlag an Jan).
+- Alle 13 Läufe fertig und ausgewertet (29.11.2026 spät, Mac, Ergebnisse unter data/laeufe/kreuz/): Zusammenfassung für
+  den Call in docs/ergebnis-training-30-11.md. Riss R 0,2 bis 0,35 (Härtetest), Ast mit Riss 0,5, Äste lebend 0,41
+  mit Kodytek-Start gegen 0,22 ohne, halbe Daten schlechter, seltene Klassen 0. Kein Beleg für Machbarkeit, aber
+  klarer Datenbedarf. Offen: Risse mit IoU 0,3, KI-Sicht gegen Mensch auf mehr Fotos, B004 bis B008 bestätigen.
 - kreuz-alle auf dem Mac fertig (29.11.2026 abends, kreuz.py lief dort fehlerfrei, gleiche Gruppen wie am Server).
   Härtetest B023/B025 (54 Kacheln, ultralytics, Maske, IoU 0,5): Riss R 0,26 P 0,36; Ast lebend R 0,43 P 0,28;
   Ast tot R 0,19; Ast mit Riss R 0,58; Nagelloch, Abplatzung, Harz, Bohrloch, Riss Klebefuge R 0 (keine Funde).
@@ -580,6 +584,16 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   - Erster Lauf 28.11. (Jan): B007, 101 Fotos, 6,18 USD (geschätzt 8,08), 635 offene Vorlabel eingefügt. Einfügen
     scheiterte zuerst: Umriss langer Risse (Linien) über 2000 Punkte; jetzt ausgedünnt (claudelabel.vereinfacht),
     Ergebnis nachträglich eingefügt. Sicherung der Labels davor: data/neurolign/ki-sicht/20261128-130336/sicherung-B007-labels.
+  - Risse mit Kacheln (Jan 29.11.2026 „Ja, umbauen“, aufnahme/kacheln.py, tests/test_kacheln.py): Claude verkleinert
+    große Bilder, Risse gingen im 2400-px-Vorschau-Zuschnitt unter. Messung an B004 S1_01-05 (45 Risse von Jan, 3 mm):
+    ganzes Foto Recall 0,62 / Precision 0,75; 2 x 2 Kacheln (15 % Überlappung, aus dem HEIC-Original, je etwa
+    1465 x 1565 px) Recall 0,86 / Precision 0,84; Kosten 0,26 gegen 0,84 USD für 5 Fotos. Umbau: Ist eine Rissklasse
+    (crack, riss_klebefuge) gewählt, läuft nach dem ganzen Foto eine zweite Runde nur mit Rissen auf den Kacheln
+    (vorlabel_claude.riss_kacheln); ihre Risse ersetzen die vom ganzen Foto, doppelte aus der Überlappung fallen weg.
+    Antwortet eine Kachel nicht lesbar, bleiben für dieses Foto die Risse vom ganzen Foto. stand.json trägt
+    "kacheln"; Schätzung und je_foto zählen Läufe mit und ohne Kacheln getrennt (Startwert mit Kacheln 0,25 USD,
+    ohne 0,08). Nicht gemessen: Äste, Löcher, Abplatzungen mit Kacheln (bleiben beim ganzen Foto); nur ein Balken
+    (B004) getestet; Fortschrittsanzeige steht in der Kachelrunde auf 100 %. Messskript lag im Scratchpad.
   GET /api/vorlabeln antwortet im Servermodus jetzt immer 200 (ohne Mac: mac false, fehler, keine Modelle, ki).
 - Gespeichert werden jetzt je Objekt auch Konfidenz c und Quelle q (Vorlabel, vorher beim Speichern verloren), kv und m.
 - Am Holz gemessen (Jan 26.11.2026, für Prüfbalken): Bearbeiten > „Am Holz gemessen“, kleinster und größter
