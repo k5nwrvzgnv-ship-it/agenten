@@ -52,6 +52,13 @@ class Plaene(unittest.TestCase):
             self.assertFalse(set(lauf["train_kacheln"]) & set(lauf["val_kacheln"]))
             self.assertTrue(lauf["val_kacheln"] and lauf["train_kacheln"])
 
+    def test_alle_zuerst_und_nur_mit_haertetest(self):
+        laeufe = kz.plaene(kacheln(), ZAHL, ["/x/images/val/B023_a.jpg"])
+        self.assertEqual(laeufe[0]["name"], "kreuz-alle")
+        self.assertEqual(sorted(laeufe[0]["train"]), sorted(ZAHL))
+        self.assertEqual(laeufe[0]["val_kacheln"], ["/x/images/val/B023_a.jpg"])
+        self.assertEqual(len(laeufe), 13)
+
     def test_jedes_foto_einmal_in_der_pruefung(self):
         laeufe = [x for x in kz.plaene(kacheln(), ZAHL, []) if x["name"].endswith("-kodytek")]
         val = [p for x in laeufe for p in x["val_kacheln"]]
@@ -59,7 +66,7 @@ class Plaene(unittest.TestCase):
 
     def test_reihenfolge_und_zahl(self):
         namen = [x["name"] for x in kz.plaene(kacheln(), ZAHL, [])]
-        self.assertEqual(len(namen), 12)
+        self.assertEqual(len(namen), 12)            # ohne Härtetest kein kreuz-alle
         self.assertEqual([n.rsplit("-", 1)[1] for n in namen], ["kodytek"] * 4 + ["standard"] * 4 + ["halb"] * 4)
         halb = next(x for x in kz.plaene(kacheln(), ZAHL, []) if x["name"] == "kreuz-g1-halb")
         voll = next(x for x in kz.plaene(kacheln(), ZAHL, []) if x["name"] == "kreuz-g1-kodytek")
@@ -116,7 +123,7 @@ class Dateien(unittest.TestCase):
         self.assertEqual(len((ziel / lauf["name"] / "val.txt").read_text().split()), len(lauf["val_kacheln"]))
         self.assertIn("1: b", (ziel / lauf["name"] / "data.yaml").read_text())
         self.assertIn("haerte.txt", (ziel / "haerte.yaml").read_text())
-        self.assertEqual(len(json.loads((ziel / "plan.json").read_text())), 9)
+        self.assertEqual(len(json.loads((ziel / "plan.json").read_text())), 10)
         (self.t / "runs" / "segment" / kz.KODYTEK / "weights").mkdir(parents=True)
         (self.t / "runs" / "segment" / kz.KODYTEK / "weights" / "best.pt").write_bytes(b"x")
         tr, ha = kz.befehle(self.t, "yolo", ziel, lauf, 40)

@@ -64,11 +64,16 @@ def halbe(kacheln: dict[str, list[str]], balken: list[str], anteil: float = HALB
 
 
 def plaene(kacheln: dict[str, list[str]], zahl: dict[str, int], haerte: list[str], k: int = K) -> list[dict]:
-    """Alle Läufe in der Reihenfolge ihres Nutzens: erst die k Läufe mit Kodytek-Start (Hauptergebnis), dann
+    """Alle Läufe in der Reihenfolge ihres Nutzens: mit Härtetest zuerst kreuz-alle (alle Balken, Kodytek-Start,
+    geprüft auf dem Härtetest; schnell fertig und als Vorlabel-Modell wählbar), dann die k Läufe mit Kodytek-Start (Hauptergebnis), dann
     dieselben Gruppen ab Standardmodell (Nutzen des Vorwissens), dann mit der Hälfte der Trainingsbalken (Lernkurve).
     Je Lauf: name, modell (kodytek/standard), val (Balken), train (Balken), train_kacheln, val_kacheln."""
     gr = gruppen(zahl, k)
     laeufe = []
+    if haerte:      # zuerst: alle Balken, Prüfung auf dem Härtetest. Dient sofort als Vorlabel-Modell (Jan 29.11.2026)
+        laeufe.append({"name": "kreuz-alle", "modell": "kodytek", "val": [], "train": sorted(kacheln),
+                       "train_kacheln": [p for b in sorted(kacheln) for p in kacheln[b]], "val_kacheln": list(haerte),
+                       "haerte": len(haerte)})
     for art, modell, teil in (("kodytek", "kodytek", None), ("standard", "standard", None), ("halb", "kodytek", HALB)):
         for i, val in enumerate(gr, 1):
             train = sorted(b for b in kacheln if b not in val)
@@ -211,7 +216,7 @@ def bauen(ordner: Path) -> None:
     ziel = schreiben(satz, laeufe, haerte, auftrag["klassen"])
     print(f"Datensatz {satz}: {sum(map(len, kacheln.values()))} Kacheln in {len(kacheln)} Balken, "
           f"{len(haerte)} Härtetest-Kacheln, {len(laeufe)} Läufe geplant ({ziel / 'plan.json'}).")
-    for lauf in laeufe[:len(gruppen(zahl))]:
+    for lauf in [x for x in laeufe if x["val"]][:len(gruppen(zahl))]:
         print(f"  Gruppe {lauf['name']}: prüft {', '.join(lauf['val'])} ({sum(zahl[b] for b in lauf['val'])} Objekte)")
 
 

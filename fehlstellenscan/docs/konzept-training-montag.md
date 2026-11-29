@@ -29,9 +29,10 @@ verdeckte Fehler und Übertragbarkeit auf die Fotobox-Bilder bleiben offen.
 - Fotos von B004 bis B008 fehlen im Datensatz, bis sie bestätigt sind. Werden bis dahin welche bestätigt (am besten ein
   ganzer Balken wie B006 oder B008), kann man sie als zusätzlichen Härtetest auf „Nur Test“ stellen und neu bauen.
 
-## Läufe (12, nacheinander, Reihenfolge nach Nutzen)
+## Läufe (13, nacheinander, Reihenfolge nach Nutzen)
 | Läufe | Start | Training | Wozu |
 |---|---|---|---|
+| kreuz-alle | Kodytek | alle Balken außer „Nur Test“, Prüfung auf dem Härtetest | sofort Vorlabel-Modell für Risse |
 | kreuz-g1 bis g4 -kodytek | Kodytek | alle übrigen Balken | Hauptergebnis |
 | kreuz-g1 bis g4 -standard | yolo11n-seg | wie oben | Nutzen des Vorwissens |
 | kreuz-g1 bis g4 -halb | Kodytek | etwa die Hälfte der Balken | Lernkurve |
@@ -64,6 +65,12 @@ Mittel über die Gruppen, Konfidenz 0,25:
 | schlecht | R unter 0,4 | R unter 0,4 | so nicht, erst Aufnahme, Klassen oder Labels prüfen |
 
 Ohne genug Objekte für Nagel und Äste gilt für sie „keine Aussage“. Abplatzungen getrennt nennen, ohne Kriterium.
+
+## Vorlabel aus kreuz-alle (Jan 29.11.2026)
+KI-Sicht gegen Felix gemessen (STATUS.md): Äste und Löcher gut, Risse nur R 0,25. Darum nach etwa 10 min kreuz-alle
+im ··· von Neurolign als Modell wählen und B004 bis B008 damit vorlabeln. Seine Härtetest-Zahl (Riss R) zeigt vorher,
+ob es Risse besser findet als KI-Sicht. Jedes Foto, das damit schneller bestätigt wird, geht beim nächsten Bauen
+in den Datensatz (kreuz-1 vorher löschen oder umbenennen, bilder.bauen überschreibt nicht).
 
 ## Ablauf am Mac (von Hand)
 1. Labels vom Server holen: `bash ~/fehlstellenscan/mac/neurolign_abgleich.sh runter`.
