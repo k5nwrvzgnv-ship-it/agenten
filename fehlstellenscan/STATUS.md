@@ -40,6 +40,14 @@ die können später als Dateien Eingabe werden).
   gelaufen. Offen: Auswertung der 12 Läufe (auswertung.py anpassen), Kodytek-Modell auf dem Mac prüfen.
   Fund: Kette.fertig zählt ein leeres, nie angesehenes Vorlabel als fertig (7 Fotos B004/B007/B008); kreuz.py
   schließt sie aus, das normale Training in Neurolign noch nicht (Vorschlag an Jan).
+- KI-Sicht gegen Felix gemessen (Jan 29.11.2026 „Messung los“, 1,17 USD): 8 Einzelfotos (B023, B025, B013, B019),
+  Treffer = mindestens die Hälfte des Objekts in 3 mm Umkreis eines Objekts derselben Gruppe, Konfidenz 0,25.
+  Alter Prompt: Ast R 0,79 P 0,89; Loch R 0,80 P 0,95; Abplatzung R 0,59 P 0,76; Riss R 0,25 P 0,61 (155 Risse
+  bei Felix, 23 bei KI-Sicht); Harz 0 von 4. Prompt mit Felix-Stil (Größen, kurze Rissstücke, zwei Beispielfotos):
+  Riss R 0,28, Abplatzung R 0,65 aber P 0,49, sonst gleich; nicht übernommen. Engpass bei Rissen sind Claudes
+  Kästchen selbst (nur 30 % von Felix' Rissen liegen in einem Kästchen), nicht die opencv-Linie. Skript lag im
+  Scratchpad (nicht im Repo). Offen: Einzelaufnahmen gehen mit „0 x 0 mm“ in den Prompt (vorlabel_claude.masse
+  kennt nur px_je_mm, nicht laengs_mm/quer_mm aus dem Plan).
 - Vorschlag erster Altholz-Test (20.11.2026, nicht entschieden): docs/plan-erster-test-altholz.md (iPhone-Fotos bei
   Felix, selbst labeln, Training auf dem Mac). Für die Gruppe gedacht, Rüdiger liest ihn über docs/.
 - Mögliche Umstrukturierung (Jan 22.11.2026, nicht entschieden): Die TU bietet an, wir machen die Software, sie
