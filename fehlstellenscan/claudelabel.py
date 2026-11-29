@@ -16,6 +16,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from aufnahme import vorlabeln as vl
+
 RAND = 60                     # Lineal um das Bild, px
 MAX_PUNKTE = 120
 # Schlüssel -> Beschreibung für Claude (Labelrichtlinie, Gruppe 27.11.2026). Nur aktive Klassen gehen in den Prompt.
@@ -227,6 +229,33 @@ def objekte(bgr: np.ndarray, funde: list[dict], ids: dict[str, int], quelle: str
         p = [[round(min(1.0, max(0.0, x / w)), 6), round(min(1.0, max(0.0, y / h)), 6)] for x, y in p]
         ergebnis.append({"k": ids[f["k"]], "ok": False, "p": p, "c": round(f["s"], 4), "q": quelle})
     return ergebnis
+
+
+def nur_gewaehlt(klassen: dict, ids: list[int] | None) -> dict:
+    """klassen.json, in der nur die gewählten Klassen (Menü ···, None = alle) aktiv sind: geht so in prompt und
+    antwort_lesen, damit Claude nur nach diesen sucht."""
+    if ids is None:
+        return klassen
+    return {**klassen, "klassen": [{**k, "aktiv": k["aktiv"] and k["id"] in ids} for k in klassen["klassen"]]}
+
+
+def nach_konfidenz(funde: list[dict], konf: float) -> list[dict]:
+    """Nur Funde mit Sicherheit ab der Mindest-Konfidenz des Menüs."""
+    return [f for f in funde if f["s"] >= konf]
+
+
+def vereinfacht(objekte_: list[dict], breite: int, hoehe: int, stufe: str) -> list[dict]:
+    """Umrisse (ohne Linien) auf die Punktzahl der Umriss-Stufe bringen wie beim Modell-Vorlabeln, Stufe als v.
+    Bei Linien gilt l; ihr Umriss wird nur ausgedünnt (28.11.: Riss über das ganze Foto gab über 2000 Punkte, das
+    Einfügen lehnte den ganzen Balken ab)."""
+    aus = []
+    for o in objekte_:
+        if not o.get("l"):
+            o = {**o, "p": vl.vereinfachen(o["p"], breite, hoehe, 1.5, stufe)}
+        else:
+            o = {**o, "p": vl.ausduennen(o["p"])}
+        aus.append({**o, "v": stufe})
+    return aus
 
 
 # ---------------------------------------------------------------- Bilder

@@ -71,8 +71,95 @@ def ausduennen(p: list, n: int = MAX_PUNKTE) -> list:
     return [p[round(i * len(p) / n)] for i in range(n)]
 
 
+# Wenige Punkte je Vorlabel (Jan 28.11.2026: sonst schwer zu korrigieren). Der Editor zeichnet eine glatte Kurve
+# durch die Punkte, darum reichen bei einem runden Ast etwa 8 bis 10.
+# Stufen im Vorlabel-Menü: Toleranz als Anteil der Objektgröße (Wurzel der Fläche) und Zielzahl der Punkte
+GENAUIGKEIT = {"grob": (0.05, 24), "mittel": (0.025, 40), "fein": (0.012, 60)}
+GENAU, ZIEL_PUNKTE = GENAUIGKEIT["grob"]
+GENAU_MAX = 0.15        # weiter wird die Toleranz nie, auch wenn dann mehr als die Zielzahl bleibt
+DICHT = 60              # mehr Punkte hat nur ein altes Vorlabel (vor der Vereinfachung): beim Ausliefern vereinfachen
+
+
+def _abstand(q, a, b) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = dx * dx + dy * dy
+    if n == 0:
+        return ((q[0] - a[0]) ** 2 + (q[1] - a[1]) ** 2) ** 0.5
+    t = max(0.0, min(1.0, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / n))
+    return ((q[0] - a[0] - t * dx) ** 2 + (q[1] - a[1] - t * dy) ** 2) ** 0.5
+
+
+def _dp(p: list, eps: float) -> list[int]:
+    """Douglas-Peucker auf dem offenen Zug p: Indizes der behaltenen Punkte (ohne Rekursion)."""
+    behalten, stapel = {0, len(p) - 1}, [(0, len(p) - 1)]
+    while stapel:
+        a, b = stapel.pop()
+        best, j = -1.0, None
+        for i in range(a + 1, b):
+            d = _abstand(p[i], p[a], p[b])
+            if d > best:
+                best, j = d, i
+        if j is not None and best > eps:
+            behalten.add(j)
+            stapel += [(a, j), (j, b)]
+    return sorted(behalten)
+
+
+def vereinfachen(p: list, sx: float = 1.0, sy: float = 1.0, min_tol: float = 0.0, stufe: str = "grob") -> list:
+    """Geschlossenen Umriss auf wenige Punkte bringen. sx, sy rechnen die Koordinaten in gleiche Einheiten um
+    (Anteile des Zuschnitts mal Bildseiten), min_tol ist die kleinste Toleranz in diesen Einheiten. Die Punkte
+    selbst bleiben unverändert, es fallen nur welche weg; nie weniger als 4."""
+    if len(p) <= 4:
+        return p
+    q = [(x * sx, y * sy) for x, y in p]
+    flaeche_ = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(q, q[1:] + q[:1], strict=True))) / 2
+    groesse = flaeche_ ** 0.5
+    # Startpunkt und der davon entfernteste teilen den Ring in zwei offene Züge
+    f = max(range(len(q)), key=lambda i: (q[i][0] - q[0][0]) ** 2 + (q[i][1] - q[0][1]) ** 2)
+    genau, ziel = GENAUIGKEIT.get(stufe, GENAUIGKEIT["grob"])
+    eps, grenze = max(min_tol, genau * groesse), max(min_tol, GENAU_MAX * groesse)
+    while True:
+        idx = sorted({*_dp(q[:f + 1], eps), *(f + i for i in _dp(q[f:] + q[:1], eps)[:-1])})
+        if len(idx) <= ziel or eps >= grenze:
+            break
+        eps = min(grenze, eps * 1.5)
+    if len(idx) < 4:
+        idx = sorted({*idx, *(round(i * len(p) / 4) % len(p) for i in range(4))})
+    return [p[i] for i in idx]
+
+
+# ---------------------------------------------------------------- Einstellungen aus dem Menü (···)
+KONF = 0.25             # Mindest-Konfidenz wie yolo predict
+KONF_BEREICH = (0.05, 0.95)
+
+
+def einstellungen_pruefen(daten: dict, aktive: set[int]) -> dict:
+    """Mindest-Konfidenz (konf, Anteil), Klassen (Liste IDs, None = alle) und Umriss-Genauigkeit (genau) eines Laufs.
+    Fehlt etwas, gilt die Vorgabe."""
+    konf = daten.get("konf", KONF)
+    if isinstance(konf, bool) or not isinstance(konf, (int, float)) or not KONF_BEREICH[0] <= konf <= KONF_BEREICH[1]:
+        raise ValueError("Konfidenz zwischen 5 und 95 %.")
+    klassen = daten.get("klassen")
+    if klassen is not None:
+        if not isinstance(klassen, list) or not klassen or not all(
+                isinstance(k, int) and not isinstance(k, bool) and k in aktive for k in klassen):
+            raise ValueError("Welche Klassen?")
+        klassen = sorted(set(klassen))
+        if set(klassen) >= aktive:
+            klassen = None
+    genau = daten.get("genau", "grob")
+    if genau not in GENAUIGKEIT:
+        raise ValueError("Genauigkeit: grob, mittel oder fein.")
+    return {"konf": round(float(konf), 2), "klassen": klassen, "genau": genau}
+
+
+def zuordnung_fuer(zuordnung: dict[int, int], klassen: list[int] | None) -> dict[int, int]:
+    """Nur die gewählten Klassen vorlabeln (None = alle)."""
+    return zuordnung if klassen is None else {n: i for n, i in zuordnung.items() if i in set(klassen)}
+
+
 def foto_objekte(foto: str, breite: int, hoehe: int, texte: dict[str, str], zuordnung: dict[int, int],
-                 modell: str) -> list[dict]:
+                 modell: str, stufe: str = "grob") -> list[dict]:
     """Vorhersagen aller Kacheln eines Fotos -> offene Objekte in Anteilen des ganzen Zuschnitts."""
     objekte = []
     for k in kacheln(foto, breite, hoehe):
@@ -85,8 +172,9 @@ def foto_objekte(foto: str, breite: int, hoehe: int, texte: dict[str, str], zuor
             (xl, xh), (yl, yh) = k["kern"]
             if not (xl <= mx <= xh and yl <= my <= yh):
                 continue
-            p = [[round(min(1.0, max(0.0, x / breite)), 6), round(min(1.0, max(0.0, y / hoehe)), 6)] for x, y in px]
-            o = {"k": zuordnung[nr], "ok": False, "p": ausduennen(p), "q": modell}
+            p = [[round(min(1.0, max(0.0, x / breite)), 6), round(min(1.0, max(0.0, y / hoehe)), 6)]
+                 for x, y in vereinfachen(px, min_tol=1.5, stufe=stufe)]
+            o = {"k": zuordnung[nr], "ok": False, "p": ausduennen(p), "q": modell, "v": stufe}
             if conf is not None:
                 o["c"] = round(min(1.0, max(0.0, conf)), 4)
             objekte.append(o)

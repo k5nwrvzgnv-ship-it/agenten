@@ -254,13 +254,49 @@ class Servermodus(unittest.TestCase):
         self.assertEqual(self.ruf("/api/zurueck", {"balken": kennung, "seite": "1", "nr": 1})[0], 400)
         self.assertEqual(self.ruf("/api/foto-zurueck", {"balken": kennung, "seite": "1", "nr": 1}, wer=None)[0], 403)
 
+    def test_fotobox_foto_im_browser_verwerfen_und_zurueck(self):
+        """Jan 28.11.2026: auch Fotobox-Fotos im Browser verwerfen (z. B. nur schwarzer Hintergrund)."""
+        kennung = self.balken()
+        w = self.server.werk
+        w.foto_ablegen(kennung, "1", 0, jpeg((5, 5, 5)))
+        w.foto_ablegen(kennung, "1", 1, jpeg((90, 70, 50)))
+        self.assertFalse(w.ist_frei({"balken": kennung, "seite": "1"}))
+        st, stand = self.ruf("/api/foto-weg", {"balken": kennung, "seite": "1", "nr": 0}, wer="felix")
+        self.assertEqual(st, 200, stand)
+        self.assertEqual([f["nr"] for f in stand["balken"][0]["seiten"]["1"]["fotos"]], [1])
+        self.assertEqual(w.lesen(kennung)["seiten"]["1"]["geloescht"]["0"]["von"], "felix")
+        self.assertTrue(any((self.ablage / kennung / "verworfen").iterdir()))
+        self.assertEqual(self.ruf("/api/foto-weg", {"balken": kennung, "seite": "1", "nr": 0})[0], 400)
+        st, stand = self.ruf("/api/foto-zurueck", {"balken": kennung, "seite": "1", "nr": 0}, wer="jan")
+        self.assertEqual(st, 200, stand)
+        self.assertEqual([f["nr"] for f in stand["balken"][0]["seiten"]["1"]["fotos"]], [0, 1])
+        self.assertFalse(any((self.ablage / kennung / "verworfen").iterdir()))
+
+    def test_lamelle_und_fugen_vorschlag(self):
+        kennung = self.balken()
+        st, a = self.ruf("/api/lamelle", {"balken": kennung, "lamelle_mm": 38.5}, wer="felix")
+        self.assertEqual((st, a["lamelle_mm"]), (200, 38.5))
+        self.assertEqual(self.ruf("/api/lamelle", {"balken": kennung, "lamelle_mm": 0})[0], 400)
+        self.assertEqual(self.ruf("/api/lamelle", {"balken": kennung, "lamelle_mm": 40}, wer=None)[0], 403)
+        self.ruf(f"/api/hochladen?balken={kennung}&seite=1", roh=jpeg())
+        bild = self.ruf("/api/bilder")[1][0]
+        self.assertEqual((bild["lamelle_mm"], bild["bsh"]), (38.5, False))
+        st, f = self.ruf("/api/fugen?name=" + bild["name"])
+        self.assertEqual(st, 200, f)
+        self.assertEqual((f["lamelle_mm"], f["vorschlag"]), (38.5, None))   # einfarbig: keine Fugen
+        self.assertEqual(self.ruf("/api/fugen?name=gibtsnicht")[0], 400)
+
     def test_hochladen_prueft_eingaben(self):
         kennung = self.balken()
         self.assertEqual(self.ruf(f"/api/hochladen?balken={kennung}&seite=1", roh=b"kein bild")[0], 400)
-        heic = b"\x00\x00\x00\x18ftypheic" + b"\x00" * 20
-        st, f = self.ruf(f"/api/hochladen?balken={kennung}&seite=1", roh=heic)
-        self.assertEqual(st, 400)
-        self.assertIn("HEIC", f["fehler"])
+        import pillow_heif                                   # HEIC vom iPhone: angenommen, JPG-Vorschau für den Browser
+        heic = io.BytesIO()
+        pillow_heif.from_pillow(Image.new("RGB", (640, 480), (120, 90, 60))).save(heic)
+        self.assertEqual(self.ruf(f"/api/hochladen?balken={kennung}&seite=1", roh=heic.getvalue())[0], 200)
+        foto = json.loads((self.ablage / kennung / "balken.json").read_text())["seiten"]["1"]["fotos"]["0"]
+        self.assertEqual((foto["datei"][-5:], foto["breite_px"], foto["hoehe_px"]), (".heic", 640, 480))
+        with Image.open(self.ablage / kennung / foto["vorschau"]) as v:
+            self.assertEqual((v.format, v.size), ("JPEG", (640, 480)))
         for q in ("balken=../x&seite=1", f"balken={kennung}&seite=5", "balken=B999&seite=1"):
             self.assertEqual(self.ruf(f"/api/hochladen?{q}", roh=jpeg())[0], 400, q)
         self.assertEqual(self.ruf("/foto/B001/..%2F..%2Feinstellungen.json")[0], 404)

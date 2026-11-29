@@ -33,11 +33,13 @@ from urllib.parse import parse_qs, urlsplit
 
 if __package__:
     from . import kette as k
+    from . import kisicht as ki
     from . import logik as l
     from . import tunnel as t
     from . import zugang as z
 else:
     import kette as k
+    import kisicht as ki
     import logik as l
     import tunnel as t
     import zugang as z
@@ -233,6 +235,23 @@ class Werk:
                     "hinweis": self.hinweis, "ordner": str(self.ordner),
                     "adressen": [f"{n}/h/{self.einst['code']}" for n in namen],
                     "balken": [self.mit_plan(self.lesen(i)) for i in self.ids()]}
+
+    def lamelle_setzen(self, daten: dict) -> dict:
+        """Lamellendicke (None entfernt sie) und, wenn mitgeschickt, Ausrichtung der Fugen eines Balkens merken.
+        Antwort: der vorige Wert der Dicke."""
+        mm = k.fu.lamelle_pruefen(daten.get("lamelle_mm"))
+        winkel = k.fu.winkel_pruefen(daten.get("winkel"))
+        with self.schloss:
+            b = self.lesen(daten.get("balken"))
+            vorher = b.get("lamelle_mm")
+            if mm is None:
+                b.pop("lamelle_mm", None)
+            else:
+                b["lamelle_mm"] = mm
+            if winkel is not None:
+                b["fugen_winkel"] = winkel
+            self.ablegen(b)
+        return {"lamelle_mm": mm, "vorher": vorher}
 
     def balken_speichern(self, daten: dict, von: str | None = None) -> dict:
         """Ohne alle drei Maße entstehen Einzelaufnahmen (logik.einzeln_gewuenscht), die keine Maße bekommen."""
@@ -588,52 +607,67 @@ class Werk:
         with self.schloss:
             if self.auftrag:
                 raise Konflikt("Es wird gerade ausgelöst.")
-            if self.ist_frei(daten):
-                b = self.frei_weg(daten, "mac")
-                return {"balken": self.mit_plan(b)}
-            b, s, p = self.abschnitt(daten.get("balken"), daten.get("seite"), daten.get("nr"))
-            foto = s["fotos"].pop(str(daten["nr"]), None)
-            if foto is None:
-                raise ValueError("Hier gibt es kein Foto.")
-            s.setdefault("geloescht", {})[str(daten["nr"])] = {"foto": foto, "plan": p}
-            ordner = self.ordner / b["id"]
-            self.verschieben(foto, ordner, ordner / "verworfen")
-            self.ablegen(b)
+            b = self.frei_weg(daten, "mac") if self.ist_frei(daten) else self.fotobox_weg(daten, "mac")
             return {"balken": self.mit_plan(b)}
+
+    def fotobox_weg(self, daten: dict, von: str) -> dict:
+        """Fotobox-Foto nach verworfen/ legen, mit dem Plan der Seite für Rückgängig. Seit Jan 28.11.2026 auch im
+        Browser auf dem Server (z. B. Fotos, die nur schwarzen Hintergrund zeigen)."""
+        b, s, p = self.abschnitt(daten.get("balken"), daten.get("seite"), daten.get("nr"))
+        foto = s["fotos"].pop(str(daten["nr"]), None)
+        if foto is None:
+            raise ValueError("Hier gibt es kein Foto.")
+        s.setdefault("geloescht", {})[str(daten["nr"])] = {"foto": foto, "plan": p, "von": von,
+                                                          "zeit": datetime.now().isoformat(timespec="seconds")}
+        ordner = self.ordner / b["id"]
+        self.verschieben(foto, ordner, ordner / "verworfen")
+        self.ablegen(b)
+        return b
 
     def zurueckholen(self, daten: dict) -> dict:
         with self.schloss:
             if self.auftrag:
                 raise Konflikt("Es wird gerade ausgelöst.")
-            if self.ist_frei(daten):
-                return {"balken": self.mit_plan(self.frei_zurueck(daten))}
-            b = self.lesen(daten.get("balken"))
-            s = self.seite(b, daten.get("seite"))
-            nr = str(daten.get("nr"))
-            alt = s.get("geloescht", {}).get(nr)
-            if alt is None:
-                raise ValueError("Nichts zum Zurückholen.")
-            if nr in s["fotos"]:
-                raise ValueError("Hier gibt es schon ein neues Foto.")
-            if s["fotos"] and s["plan"] != alt["plan"]:
-                raise ValueError("Die Seite wurde inzwischen mit anderen Werten fotografiert.")
-            del s["geloescht"][nr]
-            s["plan"], s["fotos"][nr] = alt["plan"], alt["foto"]
-            ordner = self.ordner / b["id"]
-            self.verschieben(alt["foto"], ordner / "verworfen", ordner)
-            self.ablegen(b)
+            b = self.frei_zurueck(daten) if self.ist_frei(daten) else self.fotobox_zurueck(daten)
             return {"balken": self.mit_plan(b)}
 
+    def fotobox_zurueck(self, daten: dict) -> dict:
+        b = self.lesen(daten.get("balken"))
+        s = self.seite(b, daten.get("seite"))
+        nr = str(daten.get("nr"))
+        alt = s.get("geloescht", {}).get(nr)
+        if alt is None:
+            raise ValueError("Nichts zum Zurückholen.")
+        if nr in s["fotos"]:
+            raise ValueError("Hier gibt es schon ein neues Foto.")
+        if s["fotos"] and s["plan"] != alt["plan"]:
+            raise ValueError("Die Seite wurde inzwischen mit anderen Werten fotografiert.")
+        del s["geloescht"][nr]
+        s["plan"], s["fotos"][nr] = alt["plan"], alt["foto"]
+        ordner = self.ordner / b["id"]
+        self.verschieben(alt["foto"], ordner / "verworfen", ordner)
+        self.ablegen(b)
+        return b
+
     def vermessen(self, ziel: Path, foto: dict, p: dict) -> None:
-        """Größe und JPEG-Vorschau per sips (macOS). HEIC zeigen nicht alle Browser."""
+        """Größe und JPEG-Vorschau per sips (macOS), auf dem Server per bilder.py. HEIC zeigen nicht alle Browser."""
+        vorschau = ziel.with_name(ziel.stem + "_vorschau.jpg")
         if sys.platform != "darwin":
+            try:
+                g = json.loads(subprocess.run([str(self.kette.umgebung()), str(k.HIER / "bilder.py"), "vorschau", str(ziel),
+                                               str(vorschau)], check=True, capture_output=True, timeout=120).stdout)
+            except (OSError, ValueError, subprocess.SubprocessError) as e:
+                print(f"Vorschau {ziel.name} ging nicht: {e}", file=sys.stderr)
+                return
+            foto["breite_px"], foto["hoehe_px"], foto["vorschau"] = g["breite"], g["hoehe"], vorschau.name
+            if p.get("voll_mm") or p.get("laengs_mm"):
+                foto["px_je_mm"] = round(l.px_je_mm(max(g["breite"], g["hoehe"]), p.get("voll_mm", p["laengs_mm"])), 2)
             return
         g = re.findall(r"pixel(?:Width|Height): (\d+)", befehl("sips", "-g", "pixelWidth", "-g", "pixelHeight", str(ziel)))
         if len(g) == 2:
             foto["breite_px"], foto["hoehe_px"] = int(g[0]), int(g[1])
         if len(g) == 2 and (p.get("voll_mm") or p.get("laengs_mm")):
             foto["px_je_mm"] = round(l.px_je_mm(max(int(g[0]), int(g[1])), p.get("voll_mm", p["laengs_mm"])), 2)
-        vorschau = ziel.with_name(ziel.stem + "_vorschau.jpg")
         befehl("sips", "-s", "format", "jpeg", "-s", "formatOptions", "85", "-Z", "2400", str(ziel), "--out", str(vorschau))
         if vorschau.exists():
             foto["vorschau"] = vorschau.name
@@ -659,8 +693,6 @@ class Werk:
     def hochladen(self, kennung, seite, daten: bytes, von: str) -> dict:
         """Foto als nächstes Bild einer Seite ablegen. Seiten mit Fotobox-Fotos bleiben, wie sie sind."""
         endung = l.endung_von(daten)
-        if endung == ".heic":
-            raise ValueError("HEIC geht hier nicht. Am iPhone: Einstellungen > Kamera > Formate > Maximale Kompatibilität.")
         with self.schloss:
             b = self.lesen(kennung)
             s = self.seite(b, seite)
@@ -677,6 +709,7 @@ class Werk:
             s["fotos"][str(nr)] = {"datei": name, "vorschau": name, "zeit": jetzt.isoformat(timespec="seconds"),
                                    "mitte_mm": None, "mb": round(len(daten) / 1e6, 1), "breite_px": None,
                                    "hoehe_px": None, "px_je_mm": None, "kamera": {}, "von": von, "quelle": "hochgeladen"}
+            self.vermessen(self.ordner / kennung / name, s["fotos"][str(nr)], {})
             self.ablegen(b)
             return self.stand_server(von)
 
@@ -724,14 +757,15 @@ class Werk:
         return b
 
     def foto_weg(self, daten: dict, von: str) -> dict:
-        """Servermodus: hochgeladenes Foto verwerfen (alle mit Recht verwalten)."""
+        """Servermodus: Foto verwerfen, hochgeladen oder aus der Fotobox (alle mit Recht verwalten). Der Server ist
+        die Hauptablage, der Abgleich runter bringt es auf den Mac."""
         with self.schloss:
-            self.frei_weg(daten, von)
+            self.frei_weg(daten, von) if self.ist_frei(daten) else self.fotobox_weg(daten, von)
             return self.stand_server(von)
 
     def foto_zurueck(self, daten: dict, von: str) -> dict:
         with self.schloss:
-            self.frei_zurueck(daten)
+            self.frei_zurueck(daten) if self.ist_frei(daten) else self.fotobox_zurueck(daten)
             return self.stand_server(von)
 
     def handy_da(self) -> bool:
@@ -887,6 +921,20 @@ def vorlabel_abholen(server, inhalt: bytes) -> bytes:
     return json.dumps(stand, ensure_ascii=False).encode()
 
 
+def vorlabel_stand(server, status: int, inhalt: bytes) -> dict:
+    """Server: Stand fürs Vorlabeln aus Mac (Modelle, Lauf) und KI-Sicht (hier). Ohne Mac: mac false und der Grund,
+    KI-Sicht geht trotzdem."""
+    try:
+        j = json.loads(inhalt)
+    except json.JSONDecodeError:
+        j = {}
+    if status != 200 or not isinstance(j, dict):
+        j = {"mac": False, "fehler": (j or {}).get("fehler") if isinstance(j, dict) else None, "modell": None,
+             "modelle": [], "lauf": None, "teile": {i: x["teil"] for i, x in server.werk.kette.teile().items()}}
+        j["fehler"] = j["fehler"] or "Mac nicht erreichbar."
+    return j | {"ki": {"name": ki.NAME, "lauf": server.ki.lauf()}, "vorgelabelt": server.werk.kette.vorgelabelt()}
+
+
 def abholer(server) -> None:
     """Server: solange auf dem Mac ein Vorlabeln läuft, alle 3 s abholen, auch ohne offene Seite. Höchstens einer."""
     with server.abhol_schloss:
@@ -994,6 +1042,12 @@ class Anfrage(BaseHTTPRequestHandler):
             return self.antwort(404, {"fehler": "Gibt es nicht."})
         return self.antwort(200, datei.read_bytes(), TYPEN[datei.suffix])
 
+    def fugen_senden(self, werk: Werk) -> None:
+        try:
+            return self.antwort(200, werk.kette.fugen(parse_qs(urlsplit(self.path).query).get("name", [""])[0]))
+        except ValueError as e:
+            return self.antwort(400, {"fehler": str(e)})
+
     def koerper_senden(self, werk: Werk) -> None:
         try:
             return self.antwort(200, werk.kette.koerper(parse_qs(urlsplit(self.path).query).get("id", [""])[0]))
@@ -1015,6 +1069,8 @@ class Anfrage(BaseHTTPRequestHandler):
         if weg == "/api/bilder":
             kodytek = parse_qs(urlsplit(self.path).query).get("satz") == ["kodytek"]
             return self.antwort(200, werk.kette.kodytek_bilder() if kodytek else werk.kette.bilder())
+        if weg == "/api/fugen":
+            return self.fugen_senden(werk)
         if weg == "/api/klassen":
             return self.antwort(200, werk.kette.klassen_stand(ich))
         if weg == "/api/saetze":                         # Kodytek-Auswahl kommt per neurolign_abgleich.sh hoch
@@ -1027,7 +1083,7 @@ class Anfrage(BaseHTTPRequestHandler):
                 inhalt = vorlabel_abholen(self.server, inhalt)
                 if (json.loads(inhalt).get("lauf") or {}).get("status") in k.VLAUFEND:
                     abholer(self.server)
-            return self.antwort(status, inhalt)
+            return self.antwort(200, vorlabel_stand(self.server, status, inhalt))
         if weg.startswith(("/api/", "/h/")) or weg == "/live.jpg":
             return self.antwort(404, {"fehler": "Gibt es hier nicht."})
         return self.datei_senden(weg, werk)
@@ -1050,6 +1106,12 @@ class Anfrage(BaseHTTPRequestHandler):
                 except ValueError as e:              # Balken nur auf dem Mac: dort gilt es trotzdem
                     print(f"Teil nur auf dem Mac gesetzt: {e}", file=sys.stderr)
             return self.antwort(status, inhalt)
+        if weg == "/api/kisicht-schaetzen":
+            return self.antwort(200, self.server.ki.schaetzen(json.loads(self.koerper(1_000_000))))
+        if weg == "/api/kisicht":
+            return self.antwort(200, self.server.ki.starten(json.loads(self.koerper(1_000_000)), ich))
+        if weg == "/api/kisicht-abbrechen":
+            return self.antwort(200, self.server.ki.abbrechen())
         if weg in ("/api/training", "/api/abbrechen", "/api/vorlabeln-abbrechen"):
             return self.zum_mac("POST", weg, self.koerper(1_000_000), ich)
         if weg == "/api/vorlabeln":
@@ -1136,6 +1198,8 @@ class Anfrage(BaseHTTPRequestHandler):
             return self.antwort(200, werk.kette.kodytek_bilder() if kodytek else werk.kette.bilder())
         if weg == "/api/saetze":
             return self.antwort(200, {"kodytek": len(werk.kette.kodytek())})
+        if weg == "/api/fugen":
+            return self.fugen_senden(werk)
         if weg == "/api/klassen":
             return self.antwort(200, werk.kette.klassen_stand())
         if weg == "/api/training":
@@ -1233,7 +1297,7 @@ def mac_wege(werk: Werk) -> dict:
             "/api/einstellungen": werk.einstellen, "/api/massstab": werk.massstab, "/api/kontrolle": werk.kontrolle,
             "/api/kamera": werk.kamera, "/api/zuschnitt": werk.zuschneiden, "/api/rand": werk.rand, "/api/serie": werk.serie,
             "/api/serie-neu": werk.serie_neu, "/api/serie-zurueck": werk.serie_zurueck, "/api/loeschen": werk.loeschen,
-            "/api/zurueck": werk.zurueckholen, "/api/balken-weg": werk.balken_weg,
+            "/api/zurueck": werk.zurueckholen, "/api/balken-weg": werk.balken_weg, "/api/lamelle": werk.lamelle_setzen,
             "/api/balken-zurueck": werk.balken_zurueck}
 
 
@@ -1251,11 +1315,15 @@ class Server(ThreadingHTTPServer):
 
 
 def server_bauen(ordner: Path, adresse: str, port: int, modus_server: bool = False, python: Path | None = None,
-                 host: str = z.HOST, schluessel: str | None = None, mac_port: int = t.SERVER_PORT) -> Server:
+                 host: str = z.HOST, schluessel: str | None = None, mac_port: int = t.SERVER_PORT,
+                 ki_starter=None) -> Server:
     server = Server((adresse, port), Anfrage)
     server.modus_server, server.host, server.schluessel, server.mac_port = modus_server, host, schluessel, mac_port
     server.werk = Werk(ordner, python)
     server.werk.port = server.server_address[1]
+    if modus_server:                             # KI-Sicht rechnet hier, Ablage neben den Aufnahmen
+        server.ki = ki.KiSicht(server.werk.kette, ordner.parent / "ki-sicht", python or Path(sys.executable),
+                               Path(__file__).resolve().parent.parent / "vorlabel_claude.py", starter=ki_starter)
     if modus_server and server.werk.einst["letzte_nr"] < ERSTE_SERVER_NR:
         # Balken vom Server ab B501, die Fotobox auf dem Mac zählt ab B001: gleiche ID heißt nie zwei Balken
         server.werk.einst["letzte_nr"] = ERSTE_SERVER_NR

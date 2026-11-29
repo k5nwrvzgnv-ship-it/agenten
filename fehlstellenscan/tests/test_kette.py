@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import math
 import os
 import shutil
 import sys
@@ -9,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import numpy as np
@@ -42,6 +44,13 @@ Results saved to /x/runs/segment/altholz-1"""
 
 
 class TestLogik(unittest.TestCase):
+    def test_langer_umriss_wird_ausgeduennt(self):
+        p = [[0.5 + 0.001 * math.cos(i / 700), i / 4100] for i in range(4100)]
+        o = k.objekte_pruefen([{"k": 0, "ok": True, "p": p}])[0]
+        self.assertEqual((len(o["p"]), o["p"][0]), (2000, [round(w, 6) for w in p[0]]))
+        with self.assertRaises(ValueError):
+            k.objekte_pruefen([{"k": 0, "p": p * 20}])
+
     def test_vorschlag(self):
         t = k.vorschlag({}, [f"B{i:03d}" for i in range(1, 8)])
         self.assertEqual([x["teil"] for x in t.values()], ["train", "val", "train", "train", "train", "train", "val"])
@@ -54,6 +63,8 @@ class TestLogik(unittest.TestCase):
         t["B003"]["teil"] = "test"
         teil, art = k.pruefung(t, [f("B001", "1", 0), f("B002", "1", 0), f("B003", "1", 0)])
         self.assertEqual((teil, art), ({("B001", "B001_S1_0"): "train", ("B002", "B002_S1_0"): "val"}, "balken"))
+        t["B003"]["teil"] = "raus"                      # raus: wie Nur Test nie im Lauf
+        self.assertEqual(k.pruefung(t, [f("B001", "1", 0), f("B002", "1", 0), f("B003", "1", 0)]), (teil, art))
         # nur Trainingsbalken: eine Seite mit Objekten zurück, Fotozahl nahe einem Fünftel
         fotos = [f("B001", s, n) for s in "1234" for n in range(3)] + [f("B001", "2", 3)]
         fotos[0]["objekte"] = 0
@@ -98,6 +109,21 @@ class TestLogik(unittest.TestCase):
                   {"k": True, "p": DREIECK}, None):
             with self.assertRaises(ValueError):
                 k.objekte_pruefen([o])
+
+    def test_riss_als_linie(self):
+        o = k.objekte_pruefen([{"k": 4, "p": DREIECK, "l": [[0.1, 0.2], [0.5, 0.25]], "w": 0.004}])[0]
+        self.assertEqual((o["l"], o["w"]), ([[0.1, 0.2], [0.5, 0.25]], 0.004))
+        for linie, w in (([[0.1, 0.2]], 0.01), ([[0.1, 1.2], [0.2, 0.2]], 0.01), ([[0.1, 0.2], [0.2, 0.2]], 0),
+                     ([[0.1, 0.2], [0.2, 0.2]], None), ("x", 0.01)):
+            with self.assertRaises(ValueError):
+                k.objekte_pruefen([{"k": 4, "p": DREIECK, "l": linie, "w": w}])
+        # neuer Zuschnitt: Linie wandert mit, Breite bezogen auf die neue Breite; ragt sie hinaus, fällt sie weg
+        x = {"zuschnitt": None, "objekte": [{"k": 4, "p": [[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]],
+                                             "l": [[0.4, 0.5], [0.6, 0.5]], "w": 0.01}]}
+        y = k.label_umrechnen(x, [0.25, 0.0, 0.5, 1.0])["objekte"][0]
+        self.assertEqual((y["l"], y["w"]), ([[0.3, 0.5], [0.7, 0.5]], 0.02))
+        x["objekte"][0]["l"] = [[0.1, 0.5], [0.6, 0.5]]
+        self.assertNotIn("l", k.label_umrechnen(x, [0.25, 0.0, 0.5, 1.0])["objekte"][0])
 
     def test_raster_lueckenlos(self):
         for n in (500, 1280, 1300, 4032, 8064):
@@ -283,6 +309,42 @@ class TestWeg(unittest.TestCase):
         self.assertEqual(self.ruf(f"/api/koerper?id={b['id']}")[0], 200)
         self.assertEqual(self.ruf("/api/label", {"name": name, "objekte": []})[0], 200)
 
+    def test_heic_ohne_sips_in_voller_aufloesung(self):
+        """Server (B004 vom Mac): Original HEIC, kein sips -> bilder.py liest es mit pillow-heif, volle Größe."""
+        import pillow_heif
+        self.werk.einst["zuschnitt"] = [0.0, 0.0, 0.5, 1.0]
+        kennung, namen = self.balken()
+        datei = self.ordner / kennung / "balken.json"
+        roh = json.loads(datei.read_text())
+        foto = roh["seiten"]["1"]["fotos"]["0"]
+        jpg = self.ordner / kennung / foto["datei"]
+        heic = jpg.with_suffix(".heic")
+        pillow_heif.from_pillow(Image.new("RGB", (1600, 1200), (120, 90, 60))).save(heic)
+        jpg.unlink()
+        foto["datei"] = heic.name
+        datei.write_text(json.dumps(roh))
+        with mock.patch.object(k.shutil, "which", return_value=None):
+            status, roh = self.ruf(f"/zuschnitt/{heic.stem}.jpg")
+        self.assertEqual((status, roh[:3]), (200, b"\xff\xd8\xff"))
+        with Image.open(self.ordner / kennung / "zuschnitt" / f"{heic.stem}.jpg") as z:
+            self.assertEqual(z.size, (800, 1200))
+
+    def test_risse_als_linie_umwandeln(self):
+        """Offener Riss-Umriss wird Linie, Label mit neuer Zeit und Verlauf; zweiter Lauf ändert nichts."""
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        import risse_als_linie as rl
+        _, namen = self.balken()
+        band = [[0.1, 0.48], [0.9, 0.48], [0.9, 0.52], [0.1, 0.52]]
+        self.assertEqual(self.ruf("/api/label", {"name": namen[0], "objekte": [
+            {"k": 4, "ok": False, "p": band}, {"k": 1, "ok": False, "p": DREIECK}]})[0], 200)
+        self.assertEqual(rl.umwandeln(self.werk.kette)["umrisse"], 1)
+        x = self.werk.kette.label(self.werk.kette.foto(namen[0]))
+        self.assertEqual((x["von"], ["l" in o for o in x["objekte"]]), ("linien", [True, False]))
+        self.assertEqual(rl.umwandeln(self.werk.kette)["umrisse"], 0)
+        st, antwort = self.ruf("/api/label", {"name": namen[0], "objekte": x["objekte"], "stand": x["zeit"]})
+        self.assertEqual(st, 200)                       # Browser speichert Linie zurück, l und w bleiben
+        self.assertIn("l", self.werk.kette.label(self.werk.kette.foto(namen[0]))["objekte"][0])
+
     def test_galerie_und_zuordnen(self):
         alt, _ = self.balken(("1", "2"))
         neu = self.werk.balken_speichern({"laenge_mm": 4000.0, "breite_mm": 100.0, "hoehe_mm": 120.0, "holzart": "Eiche"})["id"]
@@ -295,6 +357,12 @@ class TestWeg(unittest.TestCase):
         self.assertEqual(self.ruf("/api/teil", {"balken": alt, "teil": "test"})[0], 200)
         self.assertEqual(self.ruf("/api/galerie")[1][1]["teil"], "test")
         self.assertEqual(self.ruf("/api/teil", {"balken": alt, "teil": "irgendwo"})[0], 400)
+        # raus (Jan 29.11.2026): bleibt in der Galerie, fehlt im Labeln, kommt zurück
+        self.assertEqual(self.ruf("/api/teil", {"balken": alt, "teil": "raus"})[0], 200)
+        self.assertEqual([self.ruf("/api/galerie")[1][1][x] for x in ("teil", "vorher")], ["raus", "test"])
+        self.assertFalse([b for b in self.ruf("/api/bilder")[1] if b["balken"] == alt])
+        self.ruf("/api/teil", {"balken": alt, "teil": "train"})
+        self.assertEqual(len([b for b in self.ruf("/api/bilder")[1] if b["balken"] == alt]), 2)
 
     def test_auswahl_blendet_leere_und_doppelte_aus(self):
         kennung, namen = self.balken(("1", "2", "3"))

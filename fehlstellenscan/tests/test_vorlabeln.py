@@ -14,6 +14,7 @@ from pathlib import Path
 from PIL import Image
 
 from aufnahme import bilder as bi
+from aufnahme import kette as k
 from aufnahme import klassen as kls
 from aufnahme import server as s
 from aufnahme import tunnel as t
@@ -140,6 +141,69 @@ class Logik(unittest.TestCase):
         self.assertIsNone(vl.fortschritt(""))
 
 
+class Vereinfachen(unittest.TestCase):
+    """Vorlabel mit wenigen Punkten (Jan 28.11.2026)."""
+
+    def test_kreis_wird_schlank_und_bleibt_auf_dem_umriss(self):
+        import math
+        kreis = [[100 + 50 * math.cos(2 * math.pi * i / 200), 100 + 50 * math.sin(2 * math.pi * i / 200)]
+                 for i in range(200)]
+        p = vl.vereinfachen(kreis)
+        self.assertTrue(6 <= len(p) <= 12, len(p))
+        self.assertTrue(all(q in kreis for q in p))          # nur weglassen, nichts verschieben
+        self.assertEqual(p, [q for q in kreis if q in p])     # Reihenfolge bleibt
+
+    def test_ecken_bleiben(self):
+        quadrat = [[x, 0] for x in range(10)] + [[10, y] for y in range(10)] + \
+                  [[10 - x, 10] for x in range(10)] + [[0, 10 - y] for y in range(10)]
+        self.assertEqual(sorted(map(tuple, vl.vereinfachen(quadrat))), [(0, 0), (0, 10), (10, 0), (10, 10)])
+
+    def test_hoechstens_ziel_und_nie_unter_vier(self):
+        import random
+        r = random.Random(1)
+        zacken = [[50 + (30 + r.uniform(-8, 8)) * __import__("math").cos(i / 50),
+                   50 + (30 + r.uniform(-8, 8)) * __import__("math").sin(i / 50)] for i in range(314)]
+        self.assertLessEqual(len(vl.vereinfachen(zacken)), 60)
+        winzig = [[0, 0], [0.001, 0], [0.002, 0.001], [0.001, 0.002], [0, 0.001], [0, 0.0005]]
+        self.assertGreaterEqual(len(vl.vereinfachen(winzig)), 4)
+        self.assertEqual(vl.vereinfachen([[0, 0], [1, 0], [1, 1]]), [[0, 0], [1, 0], [1, 1]])
+
+    def test_editor_bekommt_nur_offene_umrisse_vereinfacht(self):
+        import math
+        ring = [[0.5 + 0.1 * math.cos(2 * math.pi * i / 120), 0.5 + 0.1 * math.sin(2 * math.pi * i / 120)]
+                for i in range(120)]
+        objekte = [{"k": 1, "ok": False, "p": ring}, {"k": 1, "ok": True, "p": ring},
+                   {"k": 4, "ok": False, "p": ring, "l": [[0, 0], [1, 1]], "w": 0.01}]
+        aus = k.fuer_editor(objekte, 400, 300)
+        self.assertLess(len(aus[0]["p"]), 25)
+        self.assertEqual(aus[1]["p"], ring)
+        self.assertEqual(aus[2]["p"], ring)
+        self.assertEqual(len(objekte[0]["p"]), 120)            # Eingabe bleibt unverändert
+        self.assertLess(len(k.fuer_editor([{"k": 1, "ok": False, "p": ring[::3]}], 400, 300)[0]["p"]), 25)
+        fein = k.fuer_editor([{"k": 1, "ok": False, "p": ring, "v": "fein"}], 400, 300)[0]
+        self.assertGreater(len(fein["p"]), len(aus[0]["p"]))          # Stufe aus dem Menü bleibt
+        self.assertEqual(k.objekte_pruefen([{"k": 1, "ok": False, "p": ring[:3], "v": "fein"}], {1})[0]["v"], "fein")
+
+    def test_einstellungen_pruefen(self):
+        aktive = {1, 4, 9}
+        self.assertEqual(vl.einstellungen_pruefen({}, aktive), {"konf": 0.25, "klassen": None, "genau": "grob"})
+        self.assertEqual(vl.einstellungen_pruefen({"konf": 0.4, "klassen": [9, 4, 4], "genau": "mittel"}, aktive),
+                         {"konf": 0.4, "klassen": [4, 9], "genau": "mittel"})
+        self.assertIsNone(vl.einstellungen_pruefen({"klassen": [1, 4, 9]}, aktive)["klassen"])   # alle = keine Wahl
+        for falsch in ({"konf": 0}, {"konf": True}, {"klassen": [2]}, {"klassen": "4"}, {"genau": "x"}):
+            with self.assertRaises(ValueError):
+                vl.einstellungen_pruefen(falsch, aktive)
+        self.assertEqual(vl.zuordnung_fuer({0: 1, 4: 4, 9: 9}, [4]), {4: 4})
+        self.assertEqual(vl.zuordnung_fuer({0: 1}, None), {0: 1})
+
+    def test_stufen(self):
+        import math
+        ring = [[100 + 50 * math.cos(2 * math.pi * i / 400) * (1 + 0.1 * math.sin(i / 7)),
+                 100 + 50 * math.sin(2 * math.pi * i / 400) * (1 + 0.1 * math.sin(i / 7))] for i in range(400)]
+        n = [len(vl.vereinfachen(ring, stufe=s_)) for s_ in ("grob", "mittel", "fein")]
+        self.assertTrue(n[0] < n[1] < n[2] <= 60, n)
+
+
 class Mac(unittest.TestCase):
     """Neurolign auf dem Mac: Lauf mit yolo-Attrappe, Ergebnis direkt in die Labels (Mac-Modus)."""
 
@@ -207,6 +271,21 @@ class Mac(unittest.TestCase):
         self.assertEqual((stand["mac"], stand["modell"], stand["modelle"], stand["lauf"]),
                          (True, vl.STANDARD_MODELL, [vl.STANDARD_MODELL], None))
 
+    def test_einstellungen_aus_dem_menue(self):
+        """Mindest-Konfidenz geht an yolo, nur gewählte Klassen kommen an, Stufe gilt (Jan 28.11.2026)."""
+        b, namen = self.balken(self.werk)
+        st, stand = self.ruf("/api/vorlabeln", {"balken": [b], "konf": 0.5, "klassen": [4], "genau": "fein"})
+        self.assertEqual(st, 200, stand)
+        stand = self.warte()
+        self.assertEqual(stand["lauf"]["status"], "fertig", stand)
+        self.assertEqual((stand["lauf"]["konf"], stand["lauf"]["klassen"], stand["lauf"]["genau"]), (0.5, [4], "fein"))
+        self.assertIn("conf=0.5", (self.wurzel / "aufrufe.txt").read_text())
+        l1 = self.werk.kette.label(self.werk.kette.foto(namen[1]))
+        self.assertEqual({x["k"] for x in l1["objekte"]}, {4})
+        for falsch in ({"konf": 2}, {"klassen": [12345]}, {"klassen": []}, {"genau": "sehr"}):
+            st, antwort = self.ruf("/api/vorlabeln", {"balken": [b], **falsch})
+            self.assertEqual(st, 400, (falsch, antwort))
+
     def test_balken_vorlabeln_mit_regeln(self):
         b, namen = self.balken(self.werk)
         # Foto 1: ein bestätigtes Objekt genau dort, wo die Attrappe ein Riss-Objekt meldet (Kachel 0, 40-60 %)
@@ -236,19 +315,28 @@ class Mac(unittest.TestCase):
         self.assertEqual({x["k"] for x in l1["objekte"]}, {4, 9})
         self.assertEqual(l1["von"], "vorlabel")
         self.assertFalse((self.wurzel / "vorlabeln").exists() and any((self.wurzel / "vorlabeln").iterdir()))
+        # bleibt sichtbar nach dem Lauf (Felix 29.11.2026): beide Fotos vorgelabelt, mit Modell
+        self.assertEqual(self.ruf("/api/vorlabeln")[1]["vorgelabelt"], {b: 2})
+        self.assertEqual(json.loads((self.werk.kette.ordner / b / "vorgelabelt.json").read_text())[namen[1]]["q"],
+                         vl.STANDARD_MODELL)
         # zweiter Lauf ersetzt die offenen, Zahl bleibt gleich
         self.ruf("/api/vorlabeln", {"balken": [b], "fotos": [namen[1]]})
         self.warte()
         self.assertEqual(len(self.werk.kette.label(self.werk.kette.foto(namen[1]))["objekte"]), 3)
 
-    def test_pruefbalken_gesperrt_ausser_bewusst(self):
-        b, namen = self.balken(self.werk)
+    def test_vorgelabelt_aus_alten_labels(self):
+        b, namen = self.balken(self.werk)                  # Läufe vor vorgelabelt.json: aus "a" der Objekte
+        self.werk.kette.speichern({"name": namen[0], "objekte": [{"k": 4, "ok": False, "a": "vorlabel", "q": "m",
+                                                                  "p": [[.1, .1], [.2, .1], [.2, .2]]}]})
+        self.assertEqual(self.werk.kette.vorgelabelt(), {b: 1})
+        self.assertTrue((self.werk.kette.ordner / b / "vorgelabelt.json").exists())
+
+    def test_pruefbalken_werden_vorgelabelt(self):
+        b, namen = self.balken(self.werk)                  # Jan 28.11.2026: keine Sperre, Hilfe fürs Labeln
         self.werk.kette.teil_setzen({"balken": b, "teil": "val"})
         self.ruf("/api/vorlabeln", {"balken": [b]})
-        self.assertEqual(self.warte()["lauf"]["balken"][b]["status"], "gesperrt")
-        self.assertIsNone(self.werk.kette.label(self.werk.kette.foto(namen[0])))
-        self.ruf("/api/vorlabeln", {"balken": [b], "pruefung": True})
         self.assertEqual(self.warte()["lauf"]["balken"][b]["status"], "fertig")
+        self.assertIsNotNone(self.werk.kette.label(self.werk.kette.foto(namen[0])))
 
     def test_eingaben_und_sperren(self):
         self.assertEqual(self.ruf("/api/vorlabeln", {"balken": "B001"})[0], 400)
@@ -332,6 +420,7 @@ class UeberTunnel(unittest.TestCase):
         self.assertEqual(stand["lauf"]["balken"][self.b]["status"], "fertig")
         self.assertEqual(stand["lauf"]["balken"][self.b]["neu"], 6)            # Handobjekt liegt abseits, je Foto 3
         self.assertNotIn("ergebnis", self.mac.werk.kette.vlauf["balken"][self.b])   # Mac hat vergessen
+        self.assertEqual(stand["vorgelabelt"], {self.b: 2})                   # vom Server, nicht vom Mac
         # Labels auf dem Mac bleiben unberührt (der Server ist die Ablage)
         self.assertIsNone(self.mac.werk.kette.label(self.mac.werk.kette.foto(self.namen[1])))
 
@@ -345,8 +434,9 @@ class UeberTunnel(unittest.TestCase):
         self.assertEqual(z.post_erlaubt("felix", "/api/vorlabeln-ab"), (404, "Gibt es hier nicht."))
         self.eingang.shutdown()
         self.eingang.server_close()
-        st, f = self.vom_server("GET", "/api/vorlabeln")
-        self.assertEqual((st, f["mac"]), (503, False))
+        st, f = self.vom_server("GET", "/api/vorlabeln")            # Stand trotzdem, KI-Sicht geht ohne Mac
+        self.assertEqual((st, f["mac"], f["modelle"], f["ki"]["name"]), (200, False, [], "KI-Sicht"))
+        self.assertIn("Mac", f["fehler"])
         st, f = self.vom_server("POST", "/api/vorlabeln", {"balken": [self.b]})
         self.assertEqual((st, f["mac"]), (503, False))
         self.eingang = s.tunnel_eingang_bauen(self.mac.werk, 0, SCHLUESSEL)     # für tearDown

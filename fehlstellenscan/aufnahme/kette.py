@@ -17,10 +17,12 @@ from datetime import datetime
 from pathlib import Path
 
 if __package__:
+    from . import fugen as fu
     from . import klassen as kl
     from . import saetze as sa
     from . import vorlabeln as vl
 else:
+    import fugen as fu
     import klassen as kl
     import saetze as sa
     import vorlabeln as vl
@@ -28,11 +30,20 @@ else:
 KLASSEN = ["live_knot", "dead_knot", "knot_missing", "knot_with_crack", "crack", "quartzity", "resin", "marrow",
            "blue_stain", "overgrown", "bohrloch", "metall", "nagelloch", "farbe", "faeule", "insektenfrass",
            "verbindung", "fuge"]            # Startfassung (docs/labelrichtlinie.md, 0-9 wie Kodytek), gilt: klassen.json
-TEILE = ("train", "val", "test")
+TEILE = ("train", "val", "test", "raus")
+NICHT_IM_LAUF = ("test", "raus")       # "raus" (Jan 29.11.2026): ganz aus dem Durchlauf, auch nicht im Labeln
 EPOCHEN = 60
 LAUFEND = ("bauen", "training", "pruefen")
 VLAUFEND = ("holen", "rechnen")
 HIER = Path(__file__).resolve().parent
+
+
+def fuer_editor(objekte: list, laengs_mm=None, quer_mm=None) -> list:
+    """Jedes offene Vorlabel mit Umriss kommt mit wenigen Punkten in den Editor, nach seiner Stufe v (Menü ···, ohne
+    v grob), auch alte. Bestätigte Objekte und Linien bleiben, wie sie sind. Die Maße geben nur das Seitenverhältnis."""
+    sx, sy = (laengs_mm, quer_mm) if laengs_mm and quer_mm else (4.0, 3.0)
+    return [{**o, "p": vl.vereinfachen(o["p"], sx, sy, stufe=o.get("v", "grob"))}
+            if not o.get("ok") and "l" not in o and o.get("p") else o for o in objekte]
 
 
 def schreiben(pfad: Path, daten) -> None:
@@ -82,6 +93,8 @@ def objekte_pruefen(werte, ids=None, von: str | None = None) -> list[dict]:
         if not isinstance(o, dict) or isinstance(o.get("k"), bool) or o.get("k") not in ids:
             raise ValueError("Unbekannte Klasse. Seite neu laden (Klassen wurden geändert).")
         p = o.get("p")
+        if isinstance(p, list) and 2000 < len(p) <= 50000:    # lange dünne Linie aus älterer Seite: ausdünnen
+            p = [p[i * len(p) // 2000] for i in range(2000)]   # statt ablehnen (Jan 29.11.2026)
         if not isinstance(p, list) or not 3 <= len(p) <= 2000:
             raise ValueError("Umriss nicht lesbar.")
         for q in p:
@@ -91,6 +104,8 @@ def objekte_pruefen(werte, ids=None, von: str | None = None) -> list[dict]:
         neu = {"k": o["k"], "ok": bool(o.get("ok")), "p": [[round(w, 6) for w in q] for q in p]}
         if (c := zahl_oder_nichts(o.get("c"), 0, 1)) is not None:
             neu["c"] = c
+        if o.get("v") in vl.GENAUIGKEIT:           # Stufe der Vereinfachung eines Vorlabels (Menü ···)
+            neu["v"] = o["v"]
         if o.get("q") is not None:
             if not isinstance(o["q"], str) or len(o["q"]) > 60:
                 raise ValueError("Quelle nicht lesbar.")
@@ -99,6 +114,15 @@ def objekte_pruefen(werte, ids=None, von: str | None = None) -> list[dict]:
             neu["kv"] = o["kv"]
         if m := messungen_pruefen(o.get("m"), von):
             neu["m"] = m
+        if o.get("l") is not None:          # Riss als Linie (linien.py): Punkte in Anteilen, Breite als Anteil der Breite
+            linie, w = o["l"], o.get("w")
+            if not isinstance(linie, list) or not 2 <= len(linie) <= 200 or any(
+                    not isinstance(q, list) or len(q) != 2 or any(
+                        isinstance(x, bool) or not isinstance(x, (int, float)) or not 0 <= x <= 1 for x in q) for q in linie):
+                raise ValueError("Linie nicht lesbar.")
+            if isinstance(w, bool) or not isinstance(w, (int, float)) or not 0 < w <= 0.2:
+                raise ValueError("Breite der Linie nicht lesbar.")
+            neu["l"], neu["w"] = [[round(x, 6) for x in q] for q in linie], round(w, 6)
         for f in ("a", "g"):                # angelegt von, zuletzt geändert von (herkunft_setzen)
             if isinstance(o.get(f), str) and re.fullmatch(r"[a-z]{1,20}", o[f]):
                 neu[f] = o[f]
@@ -174,9 +198,18 @@ def label_umrechnen(x: dict, neu: list[float] | None) -> dict:
     if alt == neu:
         return x
     objekte = []
+    ax, ay, ab, ah = alt or (0, 0, 1, 1)
+    nx, ny, nb, nh = neu or (0, 0, 1, 1)
     for o in x.get("objekte", []):
         if p := umriss_umrechnen(o["p"], alt, neu):
-            objekte.append({**o, "p": p})
+            o = {**o, "p": p}
+            if o.get("l"):                  # Linie mitnehmen; ragt sie hinaus, bleibt nur der Umriss
+                linie = [[(ax + u * ab - nx) / nb, (ay + v * ah - ny) / nh] for u, v in o["l"]]
+                if all(0 <= u <= 1 and 0 <= v <= 1 for u, v in linie):
+                    o["l"], o["w"] = [[round(u, 6), round(v, 6)] for u, v in linie], round(o["w"] * ab / nb, 6)
+                else:
+                    o = {k: v for k, v in o.items() if k not in ("l", "w")}
+            objekte.append(o)
     return {**x, "zuschnitt": neu, "objekte": objekte}
 
 
@@ -226,7 +259,7 @@ def vorschlag(teile: dict, ids: list[str], training: set | frozenset = frozenset
         if i not in ergebnis and i in training:
             ergebnis[i] = {"teil": "train", "fest": False}
         elif i not in ergebnis:
-            n = sum(t["teil"] != "test" for t in ergebnis.values())
+            n = sum(t["teil"] not in NICHT_IM_LAUF for t in ergebnis.values())
             ergebnis[i] = {"teil": "val" if n % 5 == 1 else "train", "fest": False}
     return ergebnis
 
@@ -236,8 +269,8 @@ def pruefung(teile: dict, fotos: list[dict]) -> tuple[dict, str | None]:
     nie auf Trainingsbildern. Art "balken": eigene Prüfbalken (teile.json). Fehlen Prüf- oder Trainingsbalken, wird
     eine ganze Seite zurückgehalten ("seite"): eine mit Objekten, bei der auch das Training Objekte behält, Fotozahl
     nahe einem Fünftel. Gibt es nur eine Seite, die letzten Fotos, ein Fünftel, mindestens eins ("fotos"; Nachbarn
-    überlappen). Unter zwei Fotos ({}, None): keine Prüfung möglich. Balken "Nur Test" fehlen immer."""
-    benutzt = [f for f in fotos if teile[f["balken"]]["teil"] != "test"]
+    überlappen). Unter zwei Fotos ({}, None): keine Prüfung möglich. Balken "Nur Test" und "Raus" fehlen immer."""
+    benutzt = [f for f in fotos if teile[f["balken"]]["teil"] not in NICHT_IM_LAUF]
     if {teile[f["balken"]]["teil"] for f in benutzt} == {"train", "val"}:
         return {(f["balken"], f["name"]): teile[f["balken"]]["teil"] for f in benutzt}, "balken"
     if len(benutzt) < 2:
@@ -365,6 +398,7 @@ class Kette:
         self.koerper_schloss = threading.Lock()
         self._fremde: list[Path] | None = None
         self._zahlen: dict = {}
+        self._fugen: dict = {}
         self._auswahl: list[dict] | None = None
         self.lauf: dict | None = None
         self.prozess: subprocess.Popen | None = None
@@ -555,14 +589,17 @@ class Kette:
         return gesamt
 
     def bilder(self) -> list[dict]:
-        gesamt = []
+        """Fotos fürs Labeln. Balken "raus" fehlen (Jan 29.11.2026: Überblick, was noch zu labeln ist)."""
+        gesamt, teile = [], self.teile()
         for i in self.ids():
+            if teile[i]["teil"] == "raus":
+                continue
             b = self.lesen(i)
             e = None
             for f in self.gezeigt(b):
                 if e is None:
                     e = self.einmessungen(f["balken"])
-                gesamt.append(self.bild(f, b.get("name") or "", e))
+                gesamt.append(self.bild(f, b.get("name") or "", e, b))
         return gesamt
 
     # ------------------------------------------------------ Einmessen (digitaler Zollstock in Labeln)
@@ -590,8 +627,9 @@ class Kette:
             schreiben(p, alle)
         return {"mm_je_px": mm, "vorher": vorher}
 
-    def bild(self, f: dict, balken_name: str, einmessung: dict | None = None) -> dict:
-        """Ein Foto für die Seite Labeln. frei = hochgeladen (im Servermodus verwerfbar), name_b = Name des Balkens."""
+    def bild(self, f: dict, balken_name: str, einmessung: dict | None = None, balken: dict | None = None) -> dict:
+        """Ein Foto für die Seite Labeln. frei = hochgeladen (im Servermodus verwerfbar), name_b = Name des Balkens,
+        bsh und lamelle_mm für das Fugen-Raster (fugen.py)."""
         x = self.label(f)
         # Maße in mm gelten nur mit gemessenem Bildwinkel, sonst zeigt die Oberfläche Pixel
         p = f["plan"]
@@ -603,7 +641,34 @@ class Kette:
                 "titel": f"{f['balken']} Seite {f['seite']}, {f['nr'] + 1}", "laengs_mm": mm,
                 "name_b": balken_name, "frei": bool(p.get("frei")),
                 "mm_je_px": ((einmessung or {}).get(f["name"]) or {}).get("mm_je_px"),
-                "objekte": x["objekte"] if x else None, "zeit": x["zeit"] if x else None}
+                "objekte": fuer_editor(x["objekte"], p.get("laengs_mm"), p.get("quer_mm")) if x else None,
+                "zeit": x["zeit"] if x else None,
+                "bsh": fu.ist_bsh((balken or {}).get("holzart")), "lamelle_mm": (balken or {}).get("lamelle_mm"),
+                "fugen_winkel": (balken or {}).get("fugen_winkel")}
+
+    # ------------------------------------------------------ Fugen-Raster (fugen.py)
+    def fugen(self, name) -> dict:
+        """Vorschlag für die Klebefugen eines Fotos: bilder.py fugen auf dem Zuschnitt, in der Trainings-.venv.
+        Gemerkt je Zuschnitt und Lamellendicke, weil der Editor beim Öffnen jedes Fotos fragt."""
+        f = self.foto(name)
+        b = self.lesen(f["balken"]) if f["balken"] != "kodytek" else {}
+        info = self.bild(f, "", self.einmessungen(f["balken"]), b)
+        pfad = self.zuschnitt(f["name"])
+        schluessel = (f["name"], info["lamelle_mm"], info["laengs_mm"], info["mm_je_px"], pfad.stat().st_mtime)
+        with self.schloss:
+            if schluessel in self._fugen:
+                return self._fugen[schluessel]
+        r = subprocess.run([str(self.umgebung()), str(HIER / "bilder.py"), "fugen", str(pfad),
+                            json.dumps({"abstand_mm": info["lamelle_mm"], "laengs_mm": info["laengs_mm"],
+                                        "mm_je_px": info["mm_je_px"]})], capture_output=True, text=True, timeout=120)
+        if r.returncode:
+            raise ValueError(f"Fugen suchen ging nicht: {(r.stderr.strip().splitlines() or ['ohne Meldung'])[-1]}")
+        ergebnis = {"bsh": info["bsh"], "lamelle_mm": info["lamelle_mm"], "vorschlag": json.loads(r.stdout)}
+        with self.schloss:
+            if len(self._fugen) > 500:
+                self._fugen.clear()
+            self._fugen[schluessel] = ergebnis
+        return ergebnis
 
     def speichern(self, daten: dict, von: str | None = None) -> dict:
         """Schickt der Browser "stand" (Zeit des Labels, das er geladen hat, oder None), wird nur gespeichert, wenn
@@ -646,7 +711,7 @@ class Kette:
                 ziel.parent.mkdir(exist_ok=True)
                 kopie = ziel.with_name(f"{name}_h.jpg")
                 try:
-                    if quelle.suffix == ".heic":       # Pillow liest kein HEIC
+                    if quelle.suffix == ".heic" and shutil.which("sips"):   # Mac; der Server liest HEIC mit pillow-heif
                         subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "100", str(quelle),
                                         "--out", str(kopie)], check=True, capture_output=True, timeout=120)
                         quelle = kopie
@@ -707,6 +772,8 @@ class Kette:
                 raise ValueError("Unbekannter Balken oder Teil.")
             if teile[i]["fest"]:
                 raise ValueError("Mit diesem Balken wurde schon trainiert, sein Teil bleibt.")
+            if t == "raus" and teile[i]["teil"] != "raus":
+                teile[i]["vorher"] = teile[i]["teil"]   # Zurückholen in der Galerie legt ihn wieder dorthin
             teile[i]["teil"] = t
             schreiben(self.ordner / "teile.json", teile)
             return self.stand()
@@ -763,7 +830,7 @@ class Kette:
                 lauf = {**self.lauf, "epoche": len(z), "werte": [
                     {k: float(x[s]) for k, s in (("map", "metrics/mAP50(M)"), ("verlust", "train/seg_loss")) if s in x}
                     for x in z]}
-            altholz = {"art": art, "fertig": sum(teile[f["balken"]]["teil"] != "test" for f in fertige),
+            altholz = {"art": art, "fertig": sum(teile[f["balken"]]["teil"] not in NICHT_IM_LAUF for f in fertige),
                        **{t: sum(x == t for x in teil.values()) for t in ("train", "val")}}
             return {"balken": balken, "saetze": self.saetze(), "altholz": altholz, "lauf": lauf, "epochen": EPOCHEN,
                     "ergebnis": self.ergebnis(),
@@ -805,7 +872,7 @@ class Kette:
             teile = self.teile()
             fertige = [f for f in self.alle() if self.fertig(f)] if "altholz" in wahl else []
             fertige = [{**f, "objekte": len(self.label(f)["objekte"])} for f in fertige
-                       if teile[f["balken"]]["teil"] != "test"]
+                       if teile[f["balken"]]["teil"] not in NICHT_IM_LAUF]
             if "altholz" in wahl and not fertige:
                 raise ValueError("Noch kein Foto fertig gelabelt." if len(wahl) == 1 else
                                  "Altholz hat noch kein fertig gelabeltes Foto für Training oder Prüfung.")
@@ -972,11 +1039,12 @@ class Kette:
                     lauf["balken"][b] = x
             return {"mac": True, "modell": vl.modell_wahl(modelle), "modelle": [m["name"] for m in modelle],
                     "teile": {i: t["teil"] for i, t in self.teile().items()}, "lauf": lauf,
+                    "vorgelabelt": self.vorgelabelt(),
                     "training": bool(self.lauf and self.lauf["status"] in LAUFEND)}
 
     def vorlabeln_starten(self, daten: dict, fern: bool = False, abgleich=None) -> dict:
         """Lauf anlegen und im Hintergrund rechnen. daten: balken (Liste IDs), fotos (Namen, leer = alle), modell
-        (leer = Wahl), pruefung (auch Prüf- und Testbalken, nur bewusst über ···)."""
+        (leer = Wahl). Prüf- und Testbalken werden auch vorgelabelt (Jan 28.11.2026: Hilfe fürs Labeln)."""
         balken, namen = daten.get("balken"), daten.get("fotos") or []
         if not isinstance(balken, list) or not 1 <= len(balken) <= 200 or not all(
                 isinstance(b, str) and re.fullmatch(r"B\d{3,6}", b) for b in balken):
@@ -989,6 +1057,7 @@ class Kette:
             if self.vlauf and (self.vlauf["status"] in VLAUFEND or any(
                     "ergebnis" in e for e in self.vlauf["balken"].values())):
                 raise ValueError("Es läuft schon ein Vorlabeln.")
+            einst = vl.einstellungen_pruefen(daten, kl.aktive_ids(self.klassen()))
             modelle = [m["name"] for m in self.modelle()]
             modell = daten.get("modell") or vl.modell_wahl(self.modelle())
             if not modell or modell not in modelle:
@@ -997,7 +1066,7 @@ class Kette:
             if not self.yolo.exists():
                 raise ValueError(f"yolo fehlt: {self.yolo}")
             lauf = {"id": datetime.now().strftime("%Y%m%d-%H%M%S-%f"), "modell": modell, "status": "holen",
-                    "fehler": "", "fern": fern, "pruefung": bool(daten.get("pruefung")),
+                    "fehler": "", "fern": fern, **einst,
                     "balken": {b: {"status": "wartet", "fotos": [n for n in namen if n.startswith(b + "_")]}
                                for b in dict.fromkeys(balken)}}
             self.vlauf = lauf
@@ -1013,19 +1082,17 @@ class Kette:
                 if lauf["status"] == "abgebrochen":
                     return
                 lauf["status"] = "rechnen"
-                teile, ids = self.teile(), set(self.ids())
-            zuordnung = vl.zuordnung(self.modell_namen(lauf["modell"]), self.klassen())
+                ids = set(self.ids())
+            zuordnung = vl.zuordnung_fuer(vl.zuordnung(self.modell_namen(lauf["modell"]), self.klassen()),
+                                          lauf.get("klassen"))
             if not zuordnung:
-                raise ValueError(f"Keine Klasse von {lauf['modell']} passt zu klassen.json.")
+                raise ValueError(f"Keine gewählte Klasse kennt {lauf['modell']} (klassen.json).")
             pt = self.wurzel / "runs" / "segment" / lauf["modell"] / "weights" / "best.pt"
             for b, e in lauf["balken"].items():
                 if lauf["status"] == "abgebrochen":
                     break
                 if b not in ids:
                     e["status"], e["fehler"] = "fehler", "Diesen Balken gibt es auf dem Mac nicht."
-                    continue
-                if teile[b]["teil"] != "train" and not lauf["pruefung"]:
-                    e["status"] = "gesperrt"           # Prüflabels nicht vom Modell übernehmen
                     continue
                 try:
                     self.koerper(b)            # Auswahl fürs Labeln aktuell (leere und doppelte Fotos weg)
@@ -1071,6 +1138,7 @@ class Kette:
         e["log"] = str(arbeit / "predict.log")
         befehl = [str(self.yolo), "segment", "predict", f"model={pt}", f"source={quelle}", "imgsz=1280",
                   "retina_masks=True", "save_txt=True", "save_conf=True", "save=False", "device=mps",
+                  f"conf={lauf.get('konf', vl.KONF)}",
                   f"project={arbeit}", "name=vorhersage", "exist_ok=True"]
         if shutil.which("caffeinate"):
             befehl = ["caffeinate", "-i", *befehl]
@@ -1084,8 +1152,8 @@ class Kette:
         if ende:
             raise ValueError(f"yolo predict: {self._letzte_zeile(Path(e['log']))}")
         texte = {p.stem: p.read_text(encoding="utf-8") for p in (arbeit / "vorhersage" / "labels").glob("*.txt")}
-        return {f["name"]: vl.foto_objekte(f["name"], *groessen[f["name"]], texte, zuordnung, lauf["modell"])
-                for f in fs}
+        return {f["name"]: vl.foto_objekte(f["name"], *groessen[f["name"]], texte, zuordnung, lauf["modell"],
+                                           lauf.get("genau", "grob")) for f in fs}
 
     def vorlabeln_ab(self, daten: dict) -> dict:
         """Server hat das Ergebnis eines Balkens abgeholt: hier vergessen."""
@@ -1106,6 +1174,7 @@ class Kette:
         zahl = {"neu": 0, "verdeckt": 0, "ersetzt": 0, "fotos": 0}
         with self.schloss:
             ids = kl.aktive_ids(self.klassen())
+            gemerkt: dict = {}
             for name, neu in ergebnis.items():
                 try:
                     f = self.foto(name)
@@ -1127,7 +1196,41 @@ class Kette:
                                                "zeit": zeit, "objekte": objekte, "von": von})
                 verlauf_anhaengen(self.label_pfad(f), {"zeit": zeit, "von": von, "zuschnitt":
                                                        f["plan"].get("zuschnitt"), "objekte": objekte})
+                gemerkt.setdefault(f["balken"], {})[f["name"]] = {"zeit": zeit, "q": next(
+                    (o["q"] for o in neu if o.get("q")), None)}
+            for b, neu_b in gemerkt.items():
+                schreiben(self.ordner / b / "vorgelabelt.json", self._vorgelabelt(b) | neu_b)
         return zahl
+
+    def _vorgelabelt(self, balken: str) -> dict:
+        """Fotos eines Balkens, die schon vorgelabelt wurden: {Foto: {zeit, q}} aus <Balken>/vorgelabelt.json (Felix
+        29.11.2026: Zeichen verschwand nach dem Lauf, Balken doppelt vorgelabelt). Fehlt die Datei (Läufe von vorher),
+        einmal aus den Labels: Objekte, die ein Vorlabel angelegt hat."""
+        p = self.ordner / balken / "vorgelabelt.json"
+        if p.exists():
+            try:
+                d = json.loads(p.read_text(encoding="utf-8"))
+                return d if isinstance(d, dict) else {}
+            except (OSError, json.JSONDecodeError):
+                return {}
+        d = {}
+        for f in fotos(self.lesen(balken)):
+            x = self.label(f)
+            if x and (x.get("von") == "vorlabel" or any(o.get("a") == "vorlabel" for o in x["objekte"])):
+                d[f["name"]] = {"zeit": x.get("zeit"), "q": next((o["q"] for o in x["objekte"] if o.get("q")), None)}
+        if (self.ordner / balken).is_dir():
+            schreiben(p, d)
+        return d
+
+    def vorgelabelt(self) -> dict:
+        """Je Balken: wie viele seiner gezeigten Fotos schon vorgelabelt sind (nur Balken mit mindestens einem)."""
+        with self.schloss:
+            ergebnis = {}
+            for i in self.ids():
+                d = self._vorgelabelt(i)
+                if d and (n := sum(f["name"] in d for f in self.gezeigt(self.lesen(i)))):
+                    ergebnis[i] = n
+            return ergebnis
 
     def vorlabeln_abbrechen(self, daten: dict) -> dict:
         with self.schloss:
