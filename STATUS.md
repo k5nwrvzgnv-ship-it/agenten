@@ -214,6 +214,10 @@ Offen, wartet auf Jan:
   - Nicht im Test: Kommentare an den Agenten, Webhooks, weitere Agenten, Felix und Henri. Abnahme nach Jans Eindruck, keine Messung.
 
 ## Offene Punkte
+- Bedarf aus fehlstellenscan (29.11.2026): shared/arbeitsplatz test_app.TestRecherchen.test_recherche_steht_am_ort
+  liest den echten Verbrauch von heute. Hatte der Agent fehlstellenscan an dem Tag Claude-Läufe, steht
+  „fehlstellen“ in <main> (Klappe Verbrauch) und der Test wird rot (29.11. nach drei KI-Sicht-Läufen). Der Test
+  sollte den Verbrauch nicht aus den echten Daten lesen. Der Code ist nicht kaputt, der Test hängt vom Tag ab.
 1. Erledigt im uni-Chat 17.10.: agent.py setzt Antworten in der Sitzung fort, jeder Auftrag speichert
    seine Sitzung. Noch nicht getestet: echte Antwort über Telegram, interaktives `claude --resume <id>`
    am PC (Jan einmal selbst).
