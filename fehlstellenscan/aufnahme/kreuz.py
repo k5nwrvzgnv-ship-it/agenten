@@ -7,10 +7,14 @@ und prüfen jedes Modell zusätzlich als Härtetest.
 
   python kreuz.py bauen <aufnahmen-Ordner>     einmal: fertige Fotos kacheln (datensaetze/kreuz-1), Läufe planen
   python kreuz.py laufen <aufnahmen-Ordner>    Läufe nacheinander, vorhandene (best.pt) werden übersprungen
+  python kreuz.py nacht <aufnahmen-Ordner>     Nachtlauf (Jan 29.11.2026): n, s, m mit 150 Epochen, Aufteilung wie
+                                               kreuz-g2, dazu n und s mit zusammengelegten Ästen (kreuz-1-aeste)
 
-Läuft von Hand auf dem Mac. Kein Claude, kein Netz außer dem Standardmodell yolo11n-seg.pt beim ersten Mal."""
+Läuft von Hand auf dem Mac. Kein Claude, kein Netz außer den Standardmodellen (yolo11n/s/m-seg.pt) beim ersten Mal."""
 
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -23,6 +27,15 @@ K = 4
 EPOCHEN = 40
 HALB = 0.5
 SATZ = "kreuz-1"
+SATZ_AESTE = "kreuz-1-aeste"
+AESTE = {1: 0, 2: 0, 3: 0}          # Ast tot, Astloch, Ast mit Riss -> Klasse 0 "ast" (Jan 29.11.2026)
+NACHT_TEIL = "kreuz-g2-standard"    # Aufteilung der Nachtläufe: wie kreuz-g2 (Vergleich mit den 40-Epochen-Läufen)
+NACHT_EPOCHEN = 150
+NACHT_GEDULD = 50
+# Nachtlauf (Jan 29.11.2026 „alles geben“): Reihenfolge nach Nutzen, das längste (m) zuletzt
+NACHT = [("nacht-n150", "yolo11n-seg.pt", False), ("nacht-n150-aeste", "yolo11n-seg.pt", True),
+         ("nacht-s150", "yolo11s-seg.pt", False), ("nacht-s150-aeste", "yolo11s-seg.pt", True),
+         ("nacht-m150", "yolo11m-seg.pt", False)]
 KODYTEK = "kodytek-seg1-n1280"
 STANDARD = "yolo11n-seg.pt"
 
@@ -123,6 +136,8 @@ def schreiben(satz: Path, laeufe: list[dict], haerte: list[str], klassen: list[s
 
 
 def modell_pfad(wurzel: Path, modell: str) -> str:
+    if modell.endswith(".pt"):
+        return modell
     if modell == "standard":
         return STANDARD
     pt = wurzel / "runs" / "segment" / KODYTEK / "weights" / "best.pt"
@@ -136,21 +151,25 @@ def befehle(wurzel: Path, yolo: str, ziel: Path, lauf: dict, epochen: int = EPOC
     getunt. Härtetest nur, wenn es Test-Balken mit fertigen Fotos gibt."""
     projekt = str(wurzel / "runs" / "segment")
     gemeinsam = ["imgsz=1280", "batch=2", "workers=2", "device=mps"]
-    training = [yolo, "segment", "train", f"data={ziel / lauf['name'] / 'data.yaml'}",
-                f"model={modell_pfad(wurzel, lauf['modell'])}", f"epochs={epochen}", *gemeinsam,
+    training = [yolo, "segment", "train", f"data={lauf.get('daten') or ziel / lauf['name'] / 'data.yaml'}",
+                f"model={modell_pfad(wurzel, lauf['modell'])}", f"epochs={lauf.get('epochen', epochen)}", *gemeinsam,
                 f"project={projekt}", f"name={lauf['name']}"]
+    if lauf.get("geduld"):
+        training.append(f"patience={lauf['geduld']}")
     haerte = None
     if lauf.get("haerte"):
-        haerte = [yolo, "segment", "val", f"data={ziel / 'haerte.yaml'}",
+        haerte = [yolo, "segment", "val", f"data={lauf.get('haerte_daten') or ziel / 'haerte.yaml'}",
                   f"model={Path(projekt) / lauf['name'] / 'weights' / 'best.pt'}", *gemeinsam,
                   f"project={Path(projekt) / lauf['name']}", "name=haerte", "exist_ok=True"]
     return training, haerte
 
 
-def laufen(wurzel: Path, ziel: Path, epochen: int = EPOCHEN) -> dict[str, str]:
-    """Läufe nacheinander. Ein Lauf mit best.pt gilt als fertig und wird übersprungen (Neustart nach Abbruch).
-    Ein Fehler bricht nicht ab: der Lauf steht mit Grund im Ergebnis, die nächsten laufen weiter."""
-    plan = json.loads((ziel / "plan.json").read_text(encoding="utf-8"))
+def laufen(wurzel: Path, ziel: Path, epochen: int = EPOCHEN, plan: list[dict] | None = None) -> dict[str, str]:
+    """Läufe nacheinander (plan.json in ziel oder plan). Ein Lauf mit best.pt gilt als fertig und wird übersprungen
+    (Neustart nach Abbruch). Ein Fehler bricht nicht ab: der Lauf steht mit Grund im Ergebnis, die nächsten laufen
+    weiter. Logs nach ziel/<Lauf>.log."""
+    if plan is None:
+        plan = json.loads((ziel / "plan.json").read_text(encoding="utf-8"))
     yolo = str(wurzel / ".venv" / "bin" / "yolo")
     wach = ["caffeinate", "-i"] if shutil.which("caffeinate") else []
     ergebnis: dict[str, str] = {}
@@ -169,6 +188,53 @@ def laufen(wurzel: Path, ziel: Path, epochen: int = EPOCHEN) -> dict[str, str]:
                 ende = subprocess.run(wach + haerte, stdout=log, stderr=subprocess.STDOUT, cwd=wurzel).returncode
         ergebnis[name] = "fertig" if not ende else f"Fehler (Code {ende}), siehe {ziel / (name + '.log')}"
         print(f"{name}: {ergebnis[name]}", flush=True)
+    return ergebnis
+
+
+def zusammenlegen(satz: Path, ziel: Path, abbildung: dict[int, int], namen_neu: dict[int, str]) -> Path:
+    """Kopie eines gebauten Datensatzes mit zusammengelegten Klassen: Bilder als harte Links (kein Platz),
+    Labelzeilen mit neuer Nummer, Pläne mit dem neuen Pfad und umbenannten Klassen. Nichts wird überschrieben."""
+    if ziel.exists():
+        raise FileExistsError(f"{ziel} gibt es schon, nichts überschrieben")
+    for teil in ("train", "val"):
+        (ziel / "images" / teil).mkdir(parents=True)
+        (ziel / "labels" / teil).mkdir(parents=True)
+        for b in sorted((satz / "images" / teil).glob("*.jpg")):
+            try:
+                os.link(b, ziel / "images" / teil / b.name)
+            except OSError:
+                shutil.copyfile(b, ziel / "images" / teil / b.name)
+        for t in sorted((satz / "labels" / teil).glob("*.txt")):
+            zeilen = []
+            for z in t.read_text(encoding="utf-8").splitlines():
+                if z.strip():
+                    k, rest = z.split(maxsplit=1)
+                    zeilen.append(f"{abbildung.get(int(k), int(k))} {rest}")
+            (ziel / "labels" / teil / t.name).write_text("".join(x + "\n" for x in zeilen), encoding="utf-8")
+
+    def name(m):
+        i = int(m.group(1))
+        return f"  {i}: {namen_neu.get(i, m.group(2))}"
+    for p in sorted((satz / "plaene").rglob("*")):
+        if p.is_dir() or p.suffix not in (".txt", ".yaml", ".json"):
+            continue
+        q = ziel / "plaene" / p.relative_to(satz / "plaene")
+        q.parent.mkdir(parents=True, exist_ok=True)
+        text = p.read_text(encoding="utf-8").replace(str(satz), str(ziel))
+        if p.suffix == ".yaml":
+            text = re.sub(r"^  (\d+): (.*)$", name, text, flags=re.M)
+        q.write_text(text, encoding="utf-8")
+    return ziel
+
+
+def nacht_plan(datensaetze: Path) -> list[dict]:
+    """Nachtläufe: Aufteilung wie NACHT_TEIL, Härtetest danach, Start nie Kodytek (für s und m gibt es keins)."""
+    ergebnis = []
+    for name, modell, aeste in NACHT:
+        plaene_ = datensaetze / (SATZ_AESTE if aeste else SATZ) / "plaene"
+        ergebnis.append({"name": name, "modell": modell, "daten": str(plaene_ / NACHT_TEIL / "data.yaml"),
+                         "haerte": 1, "haerte_daten": str(plaene_ / "haerte.yaml"), "epochen": NACHT_EPOCHEN,
+                         "geduld": NACHT_GEDULD})
     return ergebnis
 
 
@@ -221,10 +287,16 @@ def bauen(ordner: Path) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] not in ("bauen", "laufen"):
+    if len(sys.argv) != 3 or sys.argv[1] not in ("bauen", "laufen", "nacht"):
         raise SystemExit(__doc__)
     ort = Path(sys.argv[2]).expanduser().resolve()
+    saetze = ort.parent / "datensaetze"
     if sys.argv[1] == "bauen":
         bauen(ort)
+    elif sys.argv[1] == "laufen":
+        laufen(ort.parent, saetze / SATZ / "plaene")
     else:
-        laufen(ort.parent, ort.parent / "datensaetze" / SATZ / "plaene")
+        if not (saetze / SATZ_AESTE).exists():
+            zusammenlegen(saetze / SATZ, saetze / SATZ_AESTE, AESTE, {0: "ast"})
+            print(f"Äste zusammengelegt: {saetze / SATZ_AESTE}", flush=True)
+        laufen(ort.parent, saetze / SATZ / "plaene", plan=nacht_plan(saetze))

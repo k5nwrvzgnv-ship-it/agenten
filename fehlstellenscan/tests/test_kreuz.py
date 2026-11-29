@@ -133,6 +133,36 @@ class Dateien(unittest.TestCase):
         self.assertIn("name=haerte", ha)
         self.assertIsNone(kz.befehle(self.t, "yolo", ziel, laeufe[0] | {"haerte": 0})[1])
 
+    def test_aeste_zusammenlegen(self):
+        k, h, z = kz.kacheln_lesen(self.satz)
+        kz.schreiben(self.satz, kz.plaene(k, z, h, 3), h, ["live_knot", "dead_knot", "knot_missing", "knot_with_crack"])
+        neu = kz.zusammenlegen(self.satz, self.t / "datensaetze" / "aeste", kz.AESTE, {0: "ast"})
+        zeilen = (neu / "labels" / "train" / "B009_S1_000_x00000_y00000.txt").read_text().splitlines()
+        self.assertEqual([x.split()[0] for x in zeilen], ["0", "0"])
+        self.assertTrue(zeilen[1].endswith(".3 .3 .4 .3 .4 .4"))
+        self.assertEqual(os.stat(neu / "images" / "val" / "B023_S1_000_x00000_y00000.jpg").st_ino,
+                         os.stat(self.satz / "images" / "val" / "B023_S1_000_x00000_y00000.jpg").st_ino)
+        yaml = (neu / "plaene" / "kreuz-g1-kodytek" / "data.yaml").read_text()
+        self.assertIn("0: ast", yaml)
+        self.assertIn("1: dead_knot", yaml)
+        self.assertNotIn(str(self.satz) + "/", yaml)
+        liste = (neu / "plaene" / "kreuz-g1-kodytek" / "val.txt").read_text().split()
+        self.assertTrue(liste and all(x.startswith(str(neu)) for x in liste))
+        with self.assertRaises(FileExistsError):
+            kz.zusammenlegen(self.satz, neu, kz.AESTE, {})
+
+    def test_nachtplan_und_befehle(self):
+        plan = kz.nacht_plan(self.t / "datensaetze")
+        self.assertEqual([x["name"] for x in plan][-1], "nacht-m150")
+        aeste = next(x for x in plan if x["name"] == "nacht-n150-aeste")
+        self.assertIn(kz.SATZ_AESTE, aeste["daten"])
+        tr, ha = kz.befehle(self.t, "yolo", self.t, aeste)
+        self.assertIn("model=yolo11n-seg.pt", tr)
+        self.assertIn("epochs=150", tr)
+        self.assertIn("patience=50", tr)
+        self.assertIn(f"data={aeste['daten']}", tr)
+        self.assertIn(f"data={aeste['haerte_daten']}", ha)
+
     def test_ohne_kodytek_modell_bricht_es_ab_statt_zu_tauschen(self):
         with self.assertRaises(FileNotFoundError):
             kz.modell_pfad(self.t, "kodytek")

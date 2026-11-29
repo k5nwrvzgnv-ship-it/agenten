@@ -40,6 +40,10 @@ die können später als Dateien Eingabe werden).
   gelaufen. Offen: Auswertung der 12 Läufe (auswertung.py anpassen), Kodytek-Modell auf dem Mac prüfen.
   Fund: Kette.fertig zählt ein leeres, nie angesehenes Vorlabel als fertig (7 Fotos B004/B007/B008); kreuz.py
   schließt sie aus, das normale Training in Neurolign noch nicht (Vorschlag an Jan).
+- Nachtlauf 29./30.11.2026 (Jan „alles geben“): 11 von 13 Läufen hatten die beste Epoche bei 36-40, also 40 Epochen
+  zu wenig (Fehler im Plan). kreuz.py nacht: n, s, m mit 150 Epochen (patience 50), Start COCO, Aufteilung wie kreuz-g2
+  (Vergleich mit kreuz-g2-standard), Härtetest danach; dazu n und s mit Ästen zusammengelegt (kreuz-1-aeste, Klasse 0
+  „ast“, Modelle nicht fürs Vorlabel, Neurolign kennt „ast“ nicht). Ergebnisse folgen.
 - Alle 13 Läufe fertig und ausgewertet (29.11.2026 spät, Mac, Ergebnisse unter data/laeufe/kreuz/): Zusammenfassung für
   den Call in docs/ergebnis-training-30-11.md. Riss R 0,2 bis 0,35 (Härtetest), Ast mit Riss 0,5, Äste lebend 0,41
   mit Kodytek-Start gegen 0,22 ohne, halbe Daten schlechter, seltene Klassen 0. Kein Beleg für Machbarkeit, aber
