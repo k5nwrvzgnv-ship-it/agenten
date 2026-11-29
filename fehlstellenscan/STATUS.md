@@ -40,6 +40,11 @@ die können später als Dateien Eingabe werden).
   gelaufen. Offen: Auswertung der 12 Läufe (auswertung.py anpassen), Kodytek-Modell auf dem Mac prüfen.
   Fund: Kette.fertig zählt ein leeres, nie angesehenes Vorlabel als fertig (7 Fotos B004/B007/B008); kreuz.py
   schließt sie aus, das normale Training in Neurolign noch nicht (Vorschlag an Jan).
+- kreuz-alle auf dem Mac fertig (29.11.2026 abends, kreuz.py lief dort fehlerfrei, gleiche Gruppen wie am Server).
+  Härtetest B023/B025 (54 Kacheln, ultralytics, Maske, IoU 0,5): Riss R 0,26 P 0,36; Ast lebend R 0,43 P 0,28;
+  Ast tot R 0,19; Ast mit Riss R 0,58; Nagelloch, Abplatzung, Harz, Bohrloch, Riss Klebefuge R 0 (keine Funde).
+  Nicht direkt mit der KI-Sicht-Messung vergleichbar (dort 3-mm-Abdeckung statt IoU), aber kein besseres
+  Vorlabel-Modell: nicht für Vorlabel benutzt. Die übrigen 12 Läufe liefen weiter.
 - KI-Sicht gegen Felix gemessen (Jan 29.11.2026 „Messung los“, 1,17 USD): 8 Einzelfotos (B023, B025, B013, B019),
   Treffer = mindestens die Hälfte des Objekts in 3 mm Umkreis eines Objekts derselben Gruppe, Konfidenz 0,25.
   Alter Prompt: Ast R 0,79 P 0,89; Loch R 0,80 P 0,95; Abplatzung R 0,59 P 0,76; Riss R 0,25 P 0,61 (155 Risse
