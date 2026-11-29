@@ -33,8 +33,13 @@ die können später als Dateien Eingabe werden).
   wenig Aufwand, smart mit Metadaten. Vorschlag: fertige LED-Fotobox mit Schlitzen als Reiter auf dem Balken,
   Jans Fund Somikon 40 cm (h 250 mm, rund 22 Px/mm, Flächen bis 23 cm, laut Jan meist so), Kamera-App mit festen Werten, Balkendaten per iPhone-Kurzbefehl, Zuordnung der Fotos
   per EXIF-Zeit mit Skript `aufnahme.py ordnen` (noch nicht gebaut, wartet auf Jans Okay).
-- Konzept erstes Training bis Montag 30.11. (Jan 28.11.2026 „okay“): docs/konzept-training-montag.md. Offen: Mac-Skript für
-  Durchgang B und Lernkurve, Aufteilung A in Neurolign vor dem ersten Start setzen.
+- Konzept erstes Training bis Montag 30.11. (umgeplant, Jan 29.11.2026 „Ja okay“): docs/konzept-training-montag.md.
+  B004 bis B008 sind nur Vorlabels, darum Kreuzvalidierung nach Balken über die bestätigten Einzelaufnahmen
+  (22 Fotos, 605 Objekte), „Nur Test“-Balken B023/B025 als Härtetest. aufnahme/kreuz.py (bauen, laufen) mit
+  tests/test_kreuz.py gebaut, am Server an den echten Daten geprobt (105 Kacheln, 4 Gruppen); auf dem Mac noch nicht
+  gelaufen. Offen: Auswertung der 12 Läufe (auswertung.py anpassen), Kodytek-Modell auf dem Mac prüfen.
+  Fund: Kette.fertig zählt ein leeres, nie angesehenes Vorlabel als fertig (7 Fotos B004/B007/B008); kreuz.py
+  schließt sie aus, das normale Training in Neurolign noch nicht (Vorschlag an Jan).
 - Vorschlag erster Altholz-Test (20.11.2026, nicht entschieden): docs/plan-erster-test-altholz.md (iPhone-Fotos bei
   Felix, selbst labeln, Training auf dem Mac). Für die Gruppe gedacht, Rüdiger liest ihn über docs/.
 - Mögliche Umstrukturierung (Jan 22.11.2026, nicht entschieden): Die TU bietet an, wir machen die Software, sie
@@ -681,6 +686,26 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   fehlt“): behoben, fehlt der Zuschnitt, gilt das ganze Bild (Zuschnitt und Label speichern). /api/koerper meldet
   jede andere Ausnahme als 500 mit Text statt abgebrochener Verbindung. Am Mac nach dem Fix noch nicht geprüft.
   Neuer Balken bleibt wie bisher: „+“ in der Aufnahme, der alte steht danach in der Galerie.
+- Vorlabeln sichtbar (Felix 29.11.2026, „Zeichen verschwindet, mehrere doppelt vorgelabelt“): kette.vorlabel_einfuegen
+  merkt je Foto <Balken>/vorgelabelt.json (zeit, Modell q), fehlt die Datei, einmal aus den Labels (Objekte mit
+  a=vorlabel). /api/vorlabeln liefert vorgelabelt {Balken: Fotos} (Server: eigener Stand, nicht der des Macs). Karte
+  und Knopf zeigen danach dauerhaft den Stab mit Haken; Mehrfachauswahl überspringt schon vorgelabelte (einzeln
+  über ··· geht nochmal, ersetzt offene Vorlabel). Kopfzeile von Galerie und Labeln: Ring mit fertig/alle Balken und
+  laufendem Balken, danach Haken oder Warnzeichen bis 12 h nach dem Start, Klick führt in die Galerie.
+- Labeln (Felix 29.11.2026): Hinweiszeile sitzt in der Werkzeugleiste statt über dem Bild (Handy: eigene Zeile
+  darunter). Rauszoomen bis 1,6-fach, das Bild lässt sich bis zu einem Viertel der Ansicht über jeden Rand schieben,
+  so liegen Befunde am Rand frei. Geprüft mit Playwright (B005-Kopie, 1440/390), nicht auf dem iPad.
+- Vorlabeln vom Server brach am Mac sofort ab: neurolign_abgleich.sh runter, leere Liste weg[@] unter set -u in
+  Bash 3.2 (macOS). Behoben in mac/neurolign_abgleich.sh, muss auf den Mac kopiert werden.
+- Lange Linien (29.11.2026): Fugen über das ganze Foto gaben über 2000 Umrisspunkte, Speichern scheiterte mit
+  „Umriss nicht lesbar“. labeln.js umrissL tastet jetzt mit mindestens Länge/700 ab, kette.objekte_pruefen dünnt
+  bis 50000 Punkte auf 2000 aus statt abzulehnen (Test in test_kette).
+- Raus (Jan 29.11.2026, „welche ganz rauskommen aus einem Durchlauf ... ausblenden ... wissen, was man labeln muss“):
+  vierter Teil "raus" in teile.json (kette.TEILE, NICHT_IM_LAUF wie Nur Test: nie in Training, Prüfung, Zählung).
+  Labeln (/api/bilder) zeigt raus-Balken nicht. Galerie: schmale Spalte rechts, eingeklappt Auge mit Zahl, Klick
+  klappt auf (pro Tab gemerkt), Karten gedämpft. Rausnehmen per Ziehen, Pfeil rechts aus Nur Test, ··· (Auge
+  durchgestrichen) oder Auswahlleiste; ··· an einer raus-Karte holt zurück in den Teil davor ("vorher").
+  Gesperrte Balken bleiben. Geprüft mit Playwright auf Kopie von B003-B008, 1440/390 px, axe ohne Befund. Am Mac nicht.
 - Balken verwalten (Jan 26.11.2026, für die 50 Balken bei Felix am 27.11.): Balkenwahl, „+“ und ··· stehen oben in
   der Seitenleiste der Aufnahme (nicht mehr in der Kopfzeile). ··· = Bearbeiten (Stift: Maße, Holzart, Name in einem
   Formular, auch Umbenennen), Löschen (Mülleimer); in der Galerie dasselbe am ··· jeder Karte, dazu Aufnahme (Kamera) und Labeln. /?balken=<ID> öffnet
@@ -905,6 +930,32 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   Finder an Zuschnitten echter BSH-Fotos. Python wirkt erst nach systemctl --user restart fehlstellenscan-neurolign.
 - Claude-Vorlabel (claudelabel.py) dünnt weiter auf 120 Punkte aus; was über 60 liegt, vereinfacht der Server beim
   Ausliefern.
+
+## Labeln: Rückmeldung Jan nach B023 S1 001 (28.11.2026, 39 Befunde)
+- Ebenfalls NICHT COMMITTET (Sammel-Commit, Pfade aufnahme/seite/labeln.js, labeln.html, massstab.js, labeln.css).
+- Tempo: form, mass, mitte haben einen Zwischenspeicher bis Ende der Aufgabe (Microtask leert, Schlüssel b, l, r, g, w,
+  Foto). Grund war doppelt() je Objekt gegen alle anderen bei jedem Zeichnen, nicht offene Befunde. Gemessen an B023
+  (39 Objekte, Testkopie): bildZ 907 ms -> 45 ms. Schieben zeichnet höchstens einmal je Bildschirmbild.
+- Schilder kleben am Bild (vorher am Ausschnitt geklemmt, wanderten beim Schieben).
+- Enter hält Ausschnitt und Zoom: nach eigenem (schon geprüftem) Befund das nächste offene im Ausschnitt, sonst nur
+  abwählen; nach Bestätigen das nächste offene im Ausschnitt, erst ohne eines dort das erste offene (mit Hinschieben).
+- Zollstock = Messmodus: Befunde gesperrt (Klick setzt neuen Zollstock, Ziehen schiebt, keine Taste ändert Befunde),
+  Entf löscht ihn, Aus (L, Knopf, Esc) löscht ihn auch. Zahlen als skalierte Schrift (bei starkem Zoom liefen Ziffern
+  ineinander).
+- Geprüft per Playwright an einer Kopie mit B023 (scratchpad, Port 8899 nur lokal): Abläufe oben, keine JS-Fehler,
+  test_kette. Nicht geprüft: Touch, Mac.
+- Formen: beim Zeichnen Gruppe Polygon/Ellipse/Rechteck neben dem Knopf (wie die Rasterweiten), Tasten P, E, Q
+  (auch außerhalb des Zeichnens), N nimmt die letzte Form (localStorage nl-form). Aufziehen, Umschalt = Kreis/Quadrat,
+  Alt = von der Mitte, unter 6 px Bildschirm nichts. Ergebnis ist ein normaler Umriss b (Rechteck mit Ecken als
+  Punkten, nicht neu verteilt).
+- Nummern je Bauteilseite: Foto-Seite 1-4 = A-D, A.01 ff. über alle Fotos dieser Seite des Balkens (Fotoreihenfolge,
+  im Foto entlang der langen Bildseite), Fugen F1, F2. Gerechnet, nicht gespeichert (verschiebt sich, wenn weiter
+  vorn ein Befund dazukommt); Fotos mit 25 % Überlappung zählen denselben Befund doppelt. Mit Seite folgen Liste und
+  Enter der Nummer, ohne Seite (Kodytek) wie bisher Buchstaben nach Konfidenz.
+- Geprüft per Playwright an der Kopie (Formen, Nummern über zwei Fotos, 1440/390 ohne Überlauf, axe ohne Befund).
+- Offen: Loch gegen umliegende Druckstelle des Verbindungsmittels (Klassenfrage, Labelrichtlinie, Gruppe); ID nach
+  Konstruktionsart (BSH/KVH); später Toleranzaufschlag für relevant/nicht relevant (19,8 mm gemessen, Grenze 20 mm ->
+  trotzdem relevant); feste, gespeicherte Nummern statt gerechneter, falls die Doku stabile Nummern braucht.
 
 ## Werkbank (Mac, FiftyOne, ab 23.11.2026)
 FiftyOne zeigt Bilder mit Markierung und Vorhersage im Browser, wertet je Objekt aus und speichert Ansichten.

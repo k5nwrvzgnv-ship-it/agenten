@@ -1,107 +1,80 @@
 # Konzept: erstes Altholz-Training bis Montag früh
 
-Stand 28.11.2026, Entwurf von Claude, nicht entschieden. Anlass: Felix hat am Montag einen Call bei seiner Arbeit.
-Annahme: Labeln ist Samstagabend fertig, trainiert wird auf Jans Mac (M4 Pro).
+Stand 29.11.2026, von Jan am 29.11. freigegeben (Umplanung). Anlass: Felix hat am Montag einen Call bei seiner
+Arbeit. Trainiert wird auf Jans Mac (M4 Pro), von Hand.
+
+## Warum umgeplant
+Die fünf Fotobox-Balken B004 bis B008 (384 Fotos) bestehen nur aus unbestätigten Vorlabels und werden bis Montag
+nicht fertig. Bestätigt sind die Einzelaufnahmen: 22 Fotos mit 605 Objekten (davon 6 Fotos auf den „Nur Test“-Balken
+B023 und B025). Der alte Plan mit festen Prüfbalken (B006, B008) trägt damit nicht mehr.
 
 ## Welche Fragen Montag beantwortet sein sollen
-1. Lernt das Modell die häufigen Altholz-Merkmale? Je Klasse: wie viel findet es (Recall), wie viel davon stimmt
-   (Präzision), gemessen auf Balken, die es nie gesehen hat.
-2. Lohnt mehr Labeln? Lernkurve: Güte mit einem Drittel, zwei Dritteln und allen Trainingsfotos. Steigt sie noch
-   deutlich, bringen mehr Balken mehr. Ist sie flach, liegt das Problem woanders (Aufnahme, Klassen, Labels).
-3. Was bringt das Kodytek-Vorwissen? Kodytek-Modell ohne Nachtraining gegen nachtrainiert, und Start von Kodytek
-   gegen Start vom Standardmodell.
+1. Lernt das Modell die häufigen Merkmale? Je Klasse Recall und Präzision auf Fotos, die das jeweilige Modell nie
+   gesehen hat.
+2. Lohnt mehr Labeln? Lernkurve: Güte mit der Hälfte der Trainingsbalken gegen alle.
+3. Hilft das Kodytek-Vorwissen? Start von Kodytek gegen Start von yolo11n-seg, gleiche Gruppen.
 
-Mehr kann ein Wochenende mit 5 Balken nicht ehrlich zeigen. Messgenauigkeit in mm, Industriekamera, Tempo und
-verdeckte Fehler bleiben offen.
+Mehr kann ein Wochenende mit 22 Fotos nicht ehrlich zeigen. Messgenauigkeit in mm, Industriekamera, Tempo,
+verdeckte Fehler und Übertragbarkeit auf die Fotobox-Bilder bleiben offen.
 
-## Ausgangslage (Server, 28.11. mittags)
-- 5 Balken mit Fotobox-Fotos, 384 Fotos: Vollholz B004 (51), B005 (61), B006 (69), BSH B007 (99), B008 (104).
-  Dazu Einzelaufnahmen B009-B027 (rund 70 Fotos), die immer ins Training gehen.
-- Labels bisher nur auf B004 und B005 (112 Fotos, 666 Objekte, alle Vorlabel, noch keins bestätigt). Verteilung
-  dort: Riss Lamelle 290, Nagel-/Schraubloch 199, Abplatzung 79, Ast tot 33, Ast lebend 29, Insektenfraß 25,
-  Ast mit Riss 11.
-- Aufteilung in teile.json: nur B008 (BSH) prüft, alles andere trainiert. Vollholz würde so nie geprüft. Die
-  Aufteilung wird beim ersten echten Training fest.
+## Aufbau: Kreuzvalidierung nach Balken (aufnahme/kreuz.py)
+- Alle von Menschen bestätigten Fotos werden einmal gekachelt (Datensatz kreuz-1). Ein Foto gilt nur dann als
+  bestätigt, wenn es nicht mehr das unveränderte Vorlabel ist (auch leere Vorlabels zählen nicht).
+- Die Balken (nie einzelne Fotos, Nachbarfotos überlappen) werden in 4 Gruppen mit möglichst gleich vielen Objekten
+  geteilt. Jede Gruppe prüft einmal, die anderen trainieren. So wird jedes Foto genau einmal von einem Modell bewertet,
+  das es nie gesehen hat. Die Gruppen sind fest (gleiche Eingabe, gleiche Gruppen).
+- Härtetest: Balken mit Teil „Nur Test“ (B023, B025, 6 Fotos) trainieren nie. Jedes der Modelle wird zusätzlich auf
+  ihnen geprüft. Diese Zahl ist unabhängig von der Wahl der besten Epoche; die Gruppenzahl ist es nicht ganz
+  (ultralytics wählt best.pt nach der Prüfgruppe, leicht optimistisch).
+- Fotos von B004 bis B008 fehlen im Datensatz, bis sie bestätigt sind. Werden bis dahin welche bestätigt (am besten ein
+  ganzer Balken wie B006 oder B008), kann man sie als zusätzlichen Härtetest auf „Nur Test“ stellen und neu bauen.
 
-## Das größte Risiko: zu wenig Prüfbalken
-Mit einem einzigen Prüfbalken ist jede Zahl Zufall (ein Balken mit vielen Nagellöchern, einer mit keinem). Darum
-zwei Durchgänge mit getauschten Prüfbalken, je ein Vollholz- und ein BSH-Balken:
-
-| Durchgang | Prüfung | Training |
-|---|---|---|
-| A | B006 (Vollholz), B008 (BSH) | B004, B005, B007, Einzelaufnahmen |
-| B | B005 (Vollholz), B007 (BSH) | B004, B006, B008, Einzelaufnahmen |
-
-So hat jede Klasse zwei unabhängige Werte. Liegen sie weit auseinander, sagen wir das, statt einen Mittelwert
-zu verkaufen. Prüfbalken heißt: nie im Training, auch nicht in der Lernkurve.
-
-## Läufe (Reihenfolge nach Nutzen)
-Zeit: Kodytek-Seg brauchte rund 0,1 s je Bild und Epoche. Altholz ergibt geschätzt 1.500-2.500 Kacheln, also
-grob 3-5 min je Epoche, 40 Epochen 2-3 h. Nach Lauf 1 die echte Epochenzeit ablesen und den Plan kürzen.
-Mac-Zeit Samstagnacht bis Montag 7 Uhr: rund 34 h.
-
-| Nr | Lauf | Wozu | Dauer (Schätzung) |
+## Läufe (12, nacheinander, Reihenfolge nach Nutzen)
+| Läufe | Start | Training | Wozu |
 |---|---|---|---|
-| 0 | Kodytek-Modell ohne Nachtraining auf den Prüfbalken von A | Abstand Kodytek zu Altholz (nur Äste, Risse, Harz) | 10 min |
-| 1 | A, Start Kodytek, alle Trainingsfotos, 40 Epochen | Hauptergebnis | 2-3 h |
-| 2 | B, sonst wie 1 | zweiter, unabhängiger Wert | 2-3 h |
-| 3 | A mit einem Drittel der Trainingsfotos | Lernkurve | 1 h |
-| 4 | A mit zwei Dritteln | Lernkurve | 1,5-2 h |
-| 5 | A, Start yolo11n-seg statt Kodytek | Nutzen des Vorwissens | 2-3 h |
-| 6 | nur wenn Zeit: A mit yolo11s-seg (größeres Modell) | ob Modellgröße begrenzt | 4-6 h |
+| kreuz-g1 bis g4 -kodytek | Kodytek | alle übrigen Balken | Hauptergebnis |
+| kreuz-g1 bis g4 -standard | yolo11n-seg | wie oben | Nutzen des Vorwissens |
+| kreuz-g1 bis g4 -halb | Kodytek | etwa die Hälfte der Balken | Lernkurve |
 
-- 40 statt 60 Epochen: Bei Kodytek lag das beste Ergebnis bei Epoche 37, danach Überanpassung. Mit Kodytek-Start
-  und wenig Daten eher früher.
-- imgsz 1280, Kacheln wie in Neurolign, keine anderen Stellschrauben. Am Wochenende wird nichts getunt, sonst
-  vergleichen wir Äpfel mit Birnen.
-- Teile von Lernkurve nach ganzen Seiten ziehen, nicht nach Einzelfotos (Nachbarfotos überlappen um 25 %).
-- Reihenfolge Samstagnacht: 0, 1, 2. Sonntag früh nachsehen: Läuft alles, 3, 4, 5 hinterher.
+- 40 Epochen, imgsz 1280, batch 2, wie Neurolign. Am Wochenende wird nichts getunt.
+- Schätzung: 105 Kacheln, grob 10 s je Epoche, also gut 5 min je Lauf, insgesamt rund 1,5 bis 2 h. Ein Lauf mit
+  best.pt gilt als fertig und wird bei einem Neustart übersprungen.
+- Der Lauf „Kodytek ohne Nachtraining“ (alt: Lauf 0) entfällt: Klassen von Kodytek und Altholz sind nicht dieselben
+  Nummern, ein ehrlicher Vergleich bräuchte eine Zuordnung. Bei Bedarf später.
+- Gruppen mit sehr unterschiedlicher Größe: B021 allein hat 359 Objekte (viele Risse) und bildet eine Gruppe. Das ist
+  keine Panne, die Zahl dieser Gruppe wird getrennt genannt.
 
 ## Auswertung (Sonntag, Server)
-- auswertung.py fehler je Lauf, Konfidenz ab 0,25: R und P je Klasse mit 95-%-Intervall über Fotos.
-- Äste zusammengefasst: Treffer plus „Klasse vertauscht“ zwischen Ast lebend, tot, mit Riss zählt als gefunden.
-  Lebend gegen tot war schon bei Kodytek die häufigste Verwechslung und ist für den Call egal.
-- Risse: Als Linie gezeichnet sind die Masken schmal, eine Abweichung um wenige Pixel drückt die IoU unter 0,5.
-  Zusätzlich mit IoU 0,3 rechnen und beide Werte nennen.
-- Größenklassen in mm rechnet auswertung.py mit dem Kodytek-Maßstab. Für Altholz falsch, darum am Wochenende
-  weglassen (oder kleine Anpassung mit px_je_mm aus balken.json, siehe unten).
-- Klassen mit weniger als etwa 30 Objekten im Training: „keine Aussage“, nicht „geht nicht“.
-- Bilder für den Call: ein Prüfbalken im Körper-Modell mit Vorhersagen, dazu je zwei Beispiele Treffer, übersehen,
-  Fehlalarm.
+- Je Klasse R und P mit 95-%-Intervall über Fotos, Konfidenz ab 0,25, aus den Prüfgruppen und dem Härtetest getrennt.
+  Kern ist auswertung.py (fehler je Lauf); Anpassung an die Läufe nach dem ersten Ergebnis.
+- Äste zusammengefasst: Treffer plus vertauschte Astklasse zählt als gefunden.
+- Risse als Linie sind schmal: zusätzlich mit IoU 0,3 rechnen, beide Werte nennen.
+- Größenklassen in mm weglassen (auswertung.py rechnet mit dem Kodytek-Maßstab).
+- Klassen mit weniger als etwa 30 Objekten im Training (Ast lebend, Harzgalle, Bohrloch, Riss Klebefuge): „keine
+  Aussage“, nicht „geht nicht“.
+- Bilder für den Call: ein Härtetest-Balken mit Vorhersagen, je zwei Beispiele Treffer, übersehen, Fehlalarm.
 
-## Erfolgskriterium (vor dem Training festlegen, nicht danach)
-Vorschlag, auf unbekannten Balken, Mittel aus A und B, Konfidenz 0,25:
+## Erfolgskriterium (vor dem Training festgelegt)
+Mittel über die Gruppen, Konfidenz 0,25:
 
-| Ergebnis | Nagel-/Schraubloch und Äste (zusammen) | Lernkurve | Aussage für den Call |
+| Ergebnis | Riss Lamelle | Nagel-/Schraubloch und Äste (zusammen, nur wenn genug Objekte) | Aussage für den Call |
 |---|---|---|---|
-| gut | R ab 0,7 und P ab 0,6 | egal | Ansatz trägt, mit mehr Balken Richtung Kodytek-Niveau (R 0,8) |
-| offen | R 0,4-0,7 | steigt deutlich | machbar, Engpass sind Daten, Hochrechnung aus der Kurve |
-| schlecht | R unter 0,4 | flach | so nicht, erst Aufnahme, Klassen oder Labels prüfen |
+| gut | R ab 0,7 | R ab 0,7 und P ab 0,6 | Ansatz trägt, mit mehr Balken Richtung Kodytek-Niveau |
+| offen | R 0,4 bis 0,7 | R 0,4 bis 0,7 | machbar, Engpass sind Daten, Lernkurve zeigt wie viel |
+| schlecht | R unter 0,4 | R unter 0,4 | so nicht, erst Aufnahme, Klassen oder Labels prüfen |
 
-Risse und Abplatzungen getrennt nennen, ohne Kriterium (Grenze der Klasse noch weich).
+Ohne genug Objekte für Nagel und Äste gilt für sie „keine Aussage“. Abplatzungen getrennt nennen, ohne Kriterium.
 
-## Was heute beim Labeln zählt
-- Nur bestätigte Fotos zählen: Ein Foto ist fertig, wenn alle Objekte geprüft und gespeichert sind. Unbestätigte
-  Vorlabels gehen nicht ins Training.
-- Prüfbalken (B005-B008) vollständig und sorgfältig: Ein übersehenes Loch im Prüfbalken zählt später als Fehlalarm
-  des Modells. Dort lieber gründlich als schnell.
-- Fotos ohne Fehlstelle trotzdem speichern (leer = fehlerfrei). Das bremst Fehlalarme auf Maserung und Schmutz.
-- Auf die sechs Klassen der Gruppe vom 27.11. konzentrieren. Seltenes zeichnen, wenn es auffällt, nicht suchen.
-- Reicht die Zeit nicht für alle 5 Balken: B004, B006, B008 zuerst (dann nur Durchgang A), B005 und B007 danach.
-- Wenn Henri und Felix je 10 gleiche Fotos unabhängig labeln: auswertung.py vergleicht sie wie Modell gegen
-  Mensch. Das ist die Obergrenze, an der wir das Modell messen, besonders bei Rissen. Gut, aber kein Muss.
-- Messbalken vom 27.11. (Messprotokoll) vorher auf „Nur Test“ stellen, falls einer der fünf dazu gehört.
-
-## Was dafür noch gebaut werden muss
-- Neurolign kennt eine feste Aufteilung je Training. Durchgang B und die Lernkurve brauchen andere Aufteilungen
-  desselben Datensatzes. Vorschlag: kleines Skript für den Mac, das aus dem einmal gebauten altholz-N nach
-  Balken-ID im Kachelnamen weitere data.yaml (train.txt, val.txt) schreibt und die Läufe nacheinander startet,
-  Log je Lauf. Kein neues Paket. Rund 1 h mit Tests.
-- auswertung.py: Maßstab je Foto (px_je_mm aus balken.json) statt Kodytek fest. Optional, nur für mm-Größenklassen.
-- Vor dem Start in Neurolign die Aufteilung auf A stellen (B006 und B008 prüfen), dann wird sie fest.
+## Ablauf am Mac (von Hand)
+1. Labels vom Server holen: `bash ~/fehlstellenscan/mac/neurolign_abgleich.sh runter`.
+2. Einmal bauen: `python aufnahme/kreuz.py bauen ~/fehlstellenscan/aufnahmen` (zeigt die Gruppen mit Objektzahl).
+3. Starten: `python aufnahme/kreuz.py laufen ~/fehlstellenscan/aufnahmen` (je Lauf ein Log in
+   datensaetze/kreuz-1/plaene/). Ergebnisse unter runs/segment/kreuz-*, Härtetest in kreuz-*/haerte.
+Voraussetzung: Kodytek-Modell runs/segment/kodytek-seg1-n1280/weights/best.pt auf dem Mac (sonst bricht kreuz.py ab,
+statt zu tauschen) und neue Bestätigungen vorher auf dem Server gespeichert.
 
 ## Was Montag ehrlich gesagt werden muss
-- 5 Balken, ein Ort, iPhone in der Fotobox. Ergebnis ist ein Machbarkeitszeichen, kein Leistungswert für einen
-  Scanner. Mit Industriekamera und Durchlauf kann es besser oder schlechter werden.
-- Labels von uns, ohne abgestimmte Richtlinie und meist von einer Person je Foto.
+- 22 Fotos von vielen Balken, iPhone in der Fotobox oder Einzelaufnahme. Machbarkeitszeichen, kein Leistungswert.
+- Fast nur Risse sind häufig genug für eine Aussage.
+- Labels von Felix und uns, ohne abgestimmte Richtlinie und je Foto von einer Person.
 - Verdeckte Nägel, innere Fäule und Tiefe von Rissen sieht keine Kamera.
