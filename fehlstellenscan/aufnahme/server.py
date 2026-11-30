@@ -15,6 +15,7 @@ Jans Mac: der Server reicht die Trainingswege durch einen SSH-Tunnel an den Mac 
 dafür einen zweiten, schmalen Eingang (--tunnel-port) und holt vor jedem Start die Labels vom Server (--abgleich)."""
 
 import argparse
+import gzip
 import hmac
 import json
 import re
@@ -993,8 +994,15 @@ class Anfrage(BaseHTTPRequestHandler):
 
     def antwort(self, status: int, inhalt, typ: str = "application/json; charset=utf-8") -> None:
         daten = inhalt if isinstance(inhalt, bytes) else json.dumps(inhalt, ensure_ascii=False).encode()
+        packen = (len(daten) > 1024 and typ.startswith(("application/json", "text/"))
+                  and "gzip" in (self.headers.get("Accept-Encoding") or ""))
+        if packen:                               # Listen wie /api/bilder sind mehrere MB, gepackt etwa ein Drittel
+            daten = gzip.compress(daten, 5)
         self.send_response(status)
         self.send_header("Content-Type", typ)
+        if packen:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(daten)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")

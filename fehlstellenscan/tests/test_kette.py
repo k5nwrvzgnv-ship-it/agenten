@@ -110,6 +110,24 @@ class TestLogik(unittest.TestCase):
             with self.assertRaises(ValueError):
                 k.objekte_pruefen([o])
 
+    def test_ecken(self):
+        viereck = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.5], [0.1, 0.5]]
+        o = k.objekte_pruefen([{"k": 1, "p": viereck, "e": [3, 0, 0]}])[0]
+        self.assertEqual(o["e"], [0, 3])
+        self.assertNotIn("e", k.objekte_pruefen([{"k": 1, "p": viereck, "e": []}])[0])
+        for e in ([4], [-1], [True], "0", [0.5]):
+            with self.assertRaises(ValueError):
+                k.objekte_pruefen([{"k": 1, "p": viereck, "e": e}])
+        # abgeschnitten: Ecken fallen weg; ganz drin: bleiben
+        raute = [[0.3, 0.1], [0.5, 0.3], [0.3, 0.5], [0.1, 0.3]]
+        x = {"zuschnitt": None, "objekte": [{"k": 1, "p": raute, "e": [0]}]}
+        y = k.label_umrechnen(x, [0.2, 0.0, 0.8, 1.0])["objekte"][0]
+        self.assertEqual((len(y["p"]), "e" in y), (5, False))
+        self.assertEqual(k.label_umrechnen(x, [0.0, 0.0, 0.9, 1.0])["objekte"][0]["e"], [0])
+        # offenes Vorlabel mit Ecken wird nicht mehr vereinfacht
+        ring = [[0.5 + 0.2 * __import__("math").cos(i / 10), 0.5 + 0.2 * __import__("math").sin(i / 10)] for i in range(63)]
+        self.assertEqual(len(k.fuer_editor([{"k": 1, "ok": False, "p": ring, "e": [0]}], 400, 300)[0]["p"]), 63)
+
     def test_riss_als_linie(self):
         o = k.objekte_pruefen([{"k": 4, "p": DREIECK, "l": [[0.1, 0.2], [0.5, 0.25]], "w": 0.004}])[0]
         self.assertEqual((o["l"], o["w"]), ([[0.1, 0.2], [0.5, 0.25]], 0.004))
@@ -124,6 +142,19 @@ class TestLogik(unittest.TestCase):
         self.assertEqual((y["l"], y["w"]), ([[0.3, 0.5], [0.7, 0.5]], 0.02))
         x["objekte"][0]["l"] = [[0.1, 0.5], [0.6, 0.5]]
         self.assertNotIn("l", k.label_umrechnen(x, [0.25, 0.0, 0.5, 1.0])["objekte"][0])
+
+    def test_linienumriss_weg_und_zurueck(self):
+        linie = {"k": 4, "ok": True, "p": DREIECK, "l": [[0.1, 0.2], [0.5, 0.25]], "w": 0.004}
+        flaeche = {"k": 0, "ok": True, "p": DREIECK}
+        leicht = k.ohne_linienumriss([linie, flaeche])
+        self.assertEqual((leicht[0], leicht[1]), ({k_: v for k_, v in linie.items() if k_ != "p"}, flaeche))
+        self.assertIn("p", linie)                                   # das gespeicherte Objekt bleibt unberührt
+        self.assertEqual(k.linienumriss_ergaenzen([{**leicht[0], "k": 5}, flaeche], [linie])[0]["p"], DREIECK)
+        # andere Linie: kein Umriss, die Prüfung lehnt ab
+        anders = k.linienumriss_ergaenzen([{**leicht[0], "w": 0.005}], [linie])
+        self.assertNotIn("p", anders[0])
+        with self.assertRaises(ValueError):
+            k.objekte_pruefen(anders)
 
     def test_raster_lueckenlos(self):
         for n in (500, 1280, 1300, 4032, 8064):
@@ -363,6 +394,30 @@ class TestWeg(unittest.TestCase):
         self.assertFalse([b for b in self.ruf("/api/bilder")[1] if b["balken"] == alt])
         self.ruf("/api/teil", {"balken": alt, "teil": "train"})
         self.assertEqual(len([b for b in self.ruf("/api/bilder")[1] if b["balken"] == alt]), 2)
+
+    def test_labeln_liste_ohne_linienumriss_und_fertig_gemerkt(self):
+        kennung, namen = self.balken(("1",))
+        linie = {"k": 4, "ok": True, "p": DREIECK, "l": [[0.1, 0.2], [0.5, 0.25]], "w": 0.004}
+        self.assertEqual(self.ruf("/api/galerie")[1][0]["fertig"], 0)
+        self.assertEqual(self.ruf("/api/label", {"name": namen[0], "objekte": [{**linie, "ok": False}]})[0], 200)
+        self.assertEqual(self.ruf("/api/galerie")[1][0]["fertig"], 0)
+        x = self.ruf("/api/bilder")[1][0]
+        self.assertNotIn("p", x["objekte"][0])
+        # zurück ohne Umriss (Foto nie geöffnet): der Server nimmt den gespeicherten
+        self.assertEqual(self.ruf("/api/label", {"name": namen[0], "stand": x["zeit"],
+                                                 "objekte": [{**x["objekte"][0], "ok": True}]})[0], 200)
+        f = self.werk.kette.foto(namen[0])
+        self.assertEqual(self.werk.kette.label(f)["objekte"][0]["p"], DREIECK)
+        self.assertEqual(self.ruf("/api/galerie")[1][0]["fertig"], 1)          # neuer Stand der Datei zählt
+        # große Antworten gepackt, wenn der Browser es kann
+        c = http.client.HTTPConnection("localhost", self.server.server_address[1], timeout=20)
+        c.request("GET", "/labeln.js", headers={"Accept-Encoding": "gzip, br"})
+        a = c.getresponse()
+        roh = a.read()
+        c.close()
+        self.assertEqual(a.headers["Content-Encoding"], "gzip")
+        self.assertEqual(__import__("gzip").decompress(roh), (Path(s.__file__).parent / "seite" / "labeln.js").read_bytes())
+        self.assertEqual(self.ruf("/labeln.js")[1], (Path(s.__file__).parent / "seite" / "labeln.js").read_bytes())
 
     def test_auswahl_blendet_leere_und_doppelte_aus(self):
         kennung, namen = self.balken(("1", "2", "3"))

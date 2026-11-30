@@ -48,7 +48,25 @@ def fuer_editor(objekte: list, laengs_mm=None, quer_mm=None) -> list:
     v grob), auch alte. Bestätigte Objekte und Linien bleiben, wie sie sind. Die Maße geben nur das Seitenverhältnis."""
     sx, sy = (laengs_mm, quer_mm) if laengs_mm and quer_mm else (4.0, 3.0)
     return [{**o, "p": vl.vereinfachen(o["p"], sx, sy, stufe=o.get("v", "grob"))}
-            if not o.get("ok") and "l" not in o and o.get("p") else o for o in objekte]
+            if not o.get("ok") and "l" not in o and "e" not in o and o.get("p") else o for o in objekte]
+
+
+def ohne_linienumriss(objekte: list) -> list:
+    """Für die Liste in Labeln: Risse als Linie (l) ohne ihren Umriss p. Der Editor zeichnet sie aus l und w, der
+    Umriss machte fast die ganze Liste aus (5,8 von 6,8 MB, Jan 30.11.2026). Beim Speichern ergänzt
+    linienumriss_ergaenzen ihn wieder."""
+    return [{k: v for k, v in o.items() if k != "p"} if isinstance(o, dict) and o.get("l") is not None else o
+            for o in objekte]
+
+
+def linienumriss_ergaenzen(objekte, alt: list) -> list:
+    """Linien ohne Umriss (nie im Editor geöffnetes Foto, z. B. nach Klassenumbenennung) bekommen p aus dem
+    gespeicherten Objekt mit gleicher Linie und Breite. Ohne Treffer bleibt p weg, die Prüfung lehnt dann ab."""
+    if not isinstance(objekte, list):
+        return objekte
+    umrisse = {(json.dumps(o["l"]), o.get("w")): o["p"] for o in alt if o.get("l") is not None and o.get("p")}
+    return [{**o, "p": umrisse[schl]} if isinstance(o, dict) and o.get("l") is not None and o.get("p") is None
+            and (schl := (json.dumps(o["l"]), o.get("w"))) in umrisse else o for o in objekte]
 
 
 def schreiben(pfad: Path, daten) -> None:
@@ -119,6 +137,13 @@ def objekte_pruefen(werte, ids=None, von: str | None = None) -> list[dict]:
             neu["kv"] = o["kv"]
         if m := messungen_pruefen(o.get("m"), von):
             neu["m"] = m
+        if o.get("e") is not None and o.get("l") is None:  # Ecken: Indizes in p ohne Glättung (Kanten, Jan 30.11.2026)
+            e = o["e"]
+            if not isinstance(e, list) or any(
+                    isinstance(i, bool) or not isinstance(i, int) or not 0 <= i < len(p) for i in e):
+                raise ValueError("Ecken nicht lesbar.")
+            if e and p is o.get("p"):        # ausgedünnter Umriss: Indizes passen nicht mehr
+                neu["e"] = sorted(set(e))
         if o.get("l") is not None:          # Riss als Linie (linien.py): Punkte in Anteilen, Breite als Anteil der Breite
             linie, w = o["l"], o.get("w")
             if not isinstance(linie, list) or not 2 <= len(linie) <= 200 or any(
@@ -206,8 +231,10 @@ def label_umrechnen(x: dict, neu: list[float] | None) -> dict:
     ax, ay, ab, ah = alt or (0, 0, 1, 1)
     nx, ny, nb, nh = neu or (0, 0, 1, 1)
     for o in x.get("objekte", []):
-        if p := umriss_umrechnen(o["p"], alt, neu):
+        if p := umriss_umrechnen(alt_p := o["p"], alt, neu):
             o = {**o, "p": p}
+            if len(p) != len(alt_p):            # abgeschnitten: Ecken passen nicht mehr
+                o.pop("e", None)
             if o.get("l"):                  # Linie mitnehmen; ragt sie hinaus, bleibt nur der Umriss
                 linie = [[(ax + u * ab - nx) / nb, (ay + v * ah - ny) / nh] for u, v in o["l"]]
                 if all(0 <= u <= 1 and 0 <= v <= 1 for u, v in linie):
@@ -407,6 +434,7 @@ class Kette:
         self._fremde: list[Path] | None = None
         self._zahlen: dict = {}
         self._fugen: dict = {}
+        self._fertig: dict = {}                  # Labelpfad -> ((mtime_ns, Größe), fertig): Galerie liest nicht alles neu
         self._auswahl: list[dict] | None = None
         self.lauf: dict | None = None
         self.prozess: subprocess.Popen | None = None
@@ -594,7 +622,7 @@ class Kette:
             x = self.label(f)
             gesamt.append({"name": f["name"], "balken": "kodytek", "titel": f["name"][8:], "laengs_mm": None,
                            "mm_je_px": (e.get(f["name"]) or {}).get("mm_je_px"),
-                           "objekte": x["objekte"] if x else sa.objekte_aus(self.original(f)),
+                           "objekte": ohne_linienumriss(x["objekte"] if x else sa.objekte_aus(self.original(f))),
                            "zeit": x["zeit"] if x else None})
         return gesamt
 
@@ -651,7 +679,7 @@ class Kette:
                 "titel": f"{f['balken']} Seite {f['seite']}, {f['nr'] + 1}", "laengs_mm": mm,
                 "name_b": balken_name, "frei": bool(p.get("frei")),
                 "mm_je_px": ((einmessung or {}).get(f["name"]) or {}).get("mm_je_px"),
-                "objekte": fuer_editor(x["objekte"], p.get("laengs_mm"), p.get("quer_mm")) if x else None,
+                "objekte": ohne_linienumriss(fuer_editor(x["objekte"], p.get("laengs_mm"), p.get("quer_mm"))) if x else None,
                 "zeit": x["zeit"] if x else None,
                 "bsh": fu.ist_bsh((balken or {}).get("holzart")), "lamelle_mm": (balken or {}).get("lamelle_mm"),
                 "fugen_winkel": (balken or {}).get("fugen_winkel")}
@@ -683,10 +711,11 @@ class Kette:
     def speichern(self, daten: dict, von: str | None = None) -> dict:
         """Schickt der Browser "stand" (Zeit des Labels, das er geladen hat, oder None), wird nur gespeichert, wenn
         inzwischen niemand anderes gespeichert hat. Zwei Personen am selben Foto überschreiben sich so nicht still."""
-        objekte = objekte_pruefen(daten.get("objekte"), kl.aktive_ids(self.klassen()), von)
         with self.schloss:
             f = self.foto(daten.get("name"))
             alt = self.label(f)
+            objekte = objekte_pruefen(linienumriss_ergaenzen(daten.get("objekte"), (alt or {}).get("objekte", [])),
+                                      kl.aktive_ids(self.klassen()), von)
             if "stand" in daten:
                 if (alt or {}).get("zeit") != daten["stand"]:
                     wer = f" von {alt['von']}" if alt and alt.get("von") else ""
@@ -814,7 +843,7 @@ class Kette:
                                  "hoehe_mm": b["hoehe_mm"], "holzart": b.get("holzart", ""), "name": b.get("name", ""), "einzeln": bool(b.get("einzeln")), **teile[i],
                                  "seiten": je_seite, "bild": fs[0]["name"] if fs else None, "fotos": len(fs),
                                  "ausgeblendet": len(alle_fs) - len(fs),
-                                 "fertig": sum(self.fertig(f) for f in fs), "abweichung": abw, "koerper": stand,
+                                 "fertig": sum(self.fertig_gemerkt(f) for f in fs), "abweichung": abw, "koerper": stand,
                                  "weg": sorted(gruende), "gruende": gruende,
                                  "koerper_alt": alt})
             return ergebnis
@@ -827,6 +856,20 @@ class Kette:
         if x is None or (x.get("von") == "vorlabel" and not any(o.get("ok") for o in x["objekte"])):
             return False
         return all(o["ok"] for o in x["objekte"])
+
+    def fertig_gemerkt(self, f: dict) -> bool:
+        """fertig, gemerkt je Stand der Labeldatei: die Galerie liest nicht bei jedem Aufruf alle Labels neu."""
+        pfad = self.label_pfad(f)
+        try:
+            st = pfad.stat()
+        except FileNotFoundError:
+            return False
+        stand = (st.st_mtime_ns, st.st_size)
+        if (gemerkt := self._fertig.get(pfad)) and gemerkt[0] == stand:
+            return gemerkt[1]
+        ergebnis = self.fertig(f)
+        self._fertig[pfad] = (stand, ergebnis)
+        return ergebnis
 
     def startmodell(self) -> str:
         eigen = self.wurzel / "runs" / "segment" / "kodytek-seg1-n1280" / "weights" / "best.pt"
