@@ -44,6 +44,7 @@ function malDaten(){
   return `<tr><td>${esc(kid(i))}</td><td class="spark"><span class="leiste klein" style="width:${Math.max(4,(tr+va+te)/max*100)}%">${TEILE.map(t=>`<i class="t-${t}" style="flex:${su[t][i]||0}"></i>`).join('')}</span></td>
    <td class="${wenig?'wenig':''}" ${wenig?'title="Unter 30 im Training"':''}>${zahl(tr)}</td><td>${zahl(va)}</td><td>${zahl(te)}</td><td class="${tr+va>=10&&(a<.1||a>.35)?'warn':''}">${tr+va?Math.round(a*100)+' %':'–'}</td></tr>`}).join('')}</tbody>`;
  const fd=document.activeElement&&document.activeElement.dataset.b;
+ $('balkensum').innerHTML=`Balken <small>${zahl(B.length)}${V.length?`, ${zahl(V.length)} mit Vorschlag`:''}</small>`;
  $('balken').innerHTML=`<caption class="nurvor">Balken</caption><thead><tr><th>Balken</th><th>Bestätigt</th><th>Offen</th><th>Objekte</th><th>Teil</th></tr></thead><tbody>${B.map(b=>{
   const n=Object.values(b.objekte).reduce((a,c)=>a+c,0),neu=D.vorschlag[b.id];
   return `<tr class="${b.fertig?'':'ohne'}"><td>${esc(b.id)}</td><td>${zahl(b.fertig)}</td><td>${zahl(b.offen)}</td><td>${zahl(n)}</td><td>${b.fest

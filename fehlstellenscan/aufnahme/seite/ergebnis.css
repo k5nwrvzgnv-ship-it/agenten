@@ -1,0 +1,30 @@
+/* Trainingsseite, Abschnitt Ergebnis: Foto groß, rechts Schalter, Schwelle und Klassen des Fotos. Umrisse ohne
+   Skalierung der Strichstärke, damit sie beim Zoomen gleich dünn bleiben wie im Labeln. */
+#ergebnis{grid-column:1/-1}
+.elauf select{min-height:36px;min-width:180px}
+#efehler:empty{display:none}
+.eflaeche{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:20px;align-items:start}
+#ebuehne{position:relative;overflow:hidden;height:min(74vh,880px);background:var(--f);border-radius:2px;cursor:grab;touch-action:none;outline-offset:2px}
+#ebuehne.gezoomt:active{cursor:grabbing}
+#ezoom{position:absolute;inset:0;transform-origin:0 0;display:grid;place-items:center}
+#ebox{position:relative}
+#efoto{width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
+#esvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#esvg{--ez:1}#esvg path{vector-effect:non-scaling-stroke;stroke-linejoin:round}
+/* CSS-Zoom skaliert auch nicht skalierende Striche: Breite durch den Zoom teilen */
+#esvg .em .s{stroke-width:calc(3.5px/var(--ez))}#esvg .em .l{stroke-width:calc(1.6px/var(--ez))}
+#esvg .ek .s{stroke-width:calc(3px/var(--ez))}#esvg .ek .l{stroke-width:calc(1.2px/var(--ez))}
+#esvg .em path:first-child{pointer-events:visiblePainted}
+.eseite{display:grid;gap:16px;align-content:start}
+.eschalter{display:flex;gap:8px}
+.eschalter .sy{min-height:40px;border:1px solid var(--r);background:var(--f)}.eschalter .sy svg{width:22px;height:22px}
+.eschalter .sy[aria-pressed=false]{opacity:.35;border-style:dashed}
+.ekonf{display:grid;grid-template-columns:auto minmax(0,1fr) 44px;gap:10px;align-items:center;font-size:14px;color:var(--l)}
+.ekonf input{width:100%;accent-color:var(--w)}.ekonf output{text-align:right;color:var(--t);font-variant-numeric:tabular-nums}
+.esym{width:20px;height:14px;display:block}
+#eklassen th{padding-bottom:4px}#eklassen td{padding:2px 0}#eklassen td:not(:first-child){font-variant-numeric:tabular-nums;width:40px}
+.ekl{background:none;padding:0 6px 0 0;min-height:32px;display:flex;gap:8px;align-items:center;color:var(--t);font-size:14px;text-align:left}
+.ekl .mu{width:24px;height:8px;flex:none}.ekl:hover{background:none;color:var(--w)}
+.ekl[aria-pressed=true]{color:var(--w);font-weight:600;text-decoration:underline;text-underline-offset:4px}
+@media(max-width:900px){.eflaeche{grid-template-columns:minmax(0,1fr)}#ebuehne{height:auto;aspect-ratio:1}
+ #efotos{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}#efotos .vgruppe{flex-wrap:nowrap}#efotos .vfoto{flex:none;width:60px;height:56px}}

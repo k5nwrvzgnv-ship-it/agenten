@@ -1134,6 +1134,11 @@ class Anfrage(BaseHTTPRequestHandler):
             import versuche as ve
         if weg == "/api/versuche":
             return self.antwort(200, ve.zusammenfassung())
+        if u := re.fullmatch(r"/versuch/([^/]+)/umrisse\.json", weg):
+            try:
+                return self.antwort(200, ve.umrisse(u[1]), "application/json; charset=utf-8")
+            except ValueError as e:
+                return self.antwort(404, {"fehler": str(e)})
         if b := re.fullmatch(r"/versuch/([^/]+)/([^/]+)\.jpg", weg):
             try:
                 return self.antwort(200, ve.bild(b[1], b[2]).read_bytes(), "image/jpeg")

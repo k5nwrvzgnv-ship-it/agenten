@@ -63,10 +63,20 @@ def zusammen(gruppen: list[list[dict]], breite: int, hoehe: int) -> list[dict]:
     alle = [(i, o, _maske(o, breite, hoehe)) for i, g in enumerate(gruppen) for o in g]
     alle.sort(key=lambda t: -int(t[2].sum()))
     kern = np.ones((2 * NAH_PX + 1, 2 * NAH_PX + 1), np.uint8)
-    behalten = []                                   # (Kachel, Objekt, Maske verbreitert)
+    rand = NAH_PX / max(1, min(breite, hoehe) // MASKE_TEILER)    # Toleranz der Maske als Anteil, für den Kastentest
+
+    def kasten(o):
+        xs, ys = [x for x, _ in o["p"]], [y for _, y in o["p"]]
+        return min(xs) - rand, min(ys) - rand, max(xs) + rand, max(ys) + rand
+
+    def beruehrt(a, b):
+        return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
+
+    behalten = []                                   # (Kachel, Kasten, Objekt, Maske verbreitert)
     for i, o, m in alle:
-        flaeche = int(m.sum())
-        if flaeche and any(j != i and (m & d).sum() >= DOPPELT * flaeche for j, _, d in behalten):
+        flaeche, k = int(m.sum()), kasten(o)
+        if flaeche and any(j != i and beruehrt(k, kd) and (m & d).sum() >= DOPPELT * flaeche
+                           for j, kd, _, d in behalten):
             continue
-        behalten.append((i, o, cv2.dilate(m, kern)))
-    return [o for _, o, _ in behalten]
+        behalten.append((i, k, o, cv2.dilate(m, kern)))
+    return [o for _, _, o, _ in behalten]

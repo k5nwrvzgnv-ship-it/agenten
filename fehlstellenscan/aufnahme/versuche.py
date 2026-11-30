@@ -20,6 +20,7 @@ IOU_SCHWELLE = "0.3"                        # Risse sind schmal (docs/konzept-tr
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
 FOTO = re.compile(r"B\d{3,6}_[A-Za-z0-9_-]{1,120}")
 TEILE = ("pruef", "haerte")
+UMRISSE = "umrisse.json"                    # aus aufnahme/ergebnis.py: Markierung und Vorhersage je Foto
 
 
 def _lesen(datei: Path) -> dict:
@@ -65,7 +66,8 @@ def zusammenfassung(ordner: Path = ORDNER) -> dict:
                 if (ordner / lauf["name"] / "bilder" / f"{foto}.jpg").exists():
                     fotos.setdefault(foto, {"foto": foto, "balken": foto.split("_")[0], "teil": t, "laeufe": []})
                     fotos[foto]["laeufe"].append(lauf["name"])
-    return {"pixel": laeufe, "objekte": objekte, "konfidenz": konf, "iou": float(IOU_SCHWELLE),
+    umrisse = sorted(d.name for d in ordner.iterdir() if (d / UMRISSE).is_file()) if ordner.is_dir() else []
+    return {"pixel": laeufe, "objekte": objekte, "konfidenz": konf, "iou": float(IOU_SCHWELLE), "umrisse": umrisse,
             "toleranz_px": rp.TOLERANZ, "fotos": sorted(fotos.values(), key=lambda f: (TEILE.index(f["teil"]), f["foto"]))}
 
 
@@ -77,3 +79,10 @@ def bild(lauf: str, foto: str, ordner: Path = ORDNER) -> Path:
     if not datei.is_file():
         raise ValueError("Gibt es nicht.")
     return datei
+
+
+def umrisse(lauf: str, ordner: Path = ORDNER) -> bytes:
+    """umrisse.json eines Laufs (ergebnis.py) unverändert; nur Namen nach Muster."""
+    if not NAME.fullmatch(lauf) or not (ordner / lauf / UMRISSE).is_file():
+        raise ValueError("Gibt es nicht.")
+    return (ordner / lauf / UMRISSE).read_bytes()

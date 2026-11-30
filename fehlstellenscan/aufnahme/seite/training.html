@@ -1,16 +1,31 @@
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Neurolign Training</title><meta name="color-scheme" content="dark"><link rel="icon" href="data:,"><link rel="stylesheet" href="stil.css"><link rel="stylesheet" href="training.css"><link rel="stylesheet" href="versuche.css"></head><body>
+<title>Neurolign Training</title><meta name="color-scheme" content="dark"><link rel="icon" href="data:,"><link rel="stylesheet" href="stil.css"><link rel="stylesheet" href="training.css"><link rel="stylesheet" href="versuche.css"><link rel="stylesheet" href="ergebnis.css"></head><body>
 <header><h1><svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><path d="M30 71V29L70 71V29"/><g><circle cx="30" cy="29" r="7.6"/><circle cx="70" cy="29" r="7.6"/><circle cx="30" cy="71" r="7.6"/><circle cx="70" cy="71" r="7.6"/></g></svg>Neurolign</h1>
 <div class="weg-nav" role="navigation" aria-label="Ansicht"><a href="/">Aufnahme</a><a href="/galerie">Galerie</a><a href="/labeln">Labeln</a><a href="/training" aria-current="page">Training</a></div></header>
 <main id="tr">
+<section id="ergebnis" aria-labelledby="ek" hidden>
+ <div class="kopf"><h2 id="ek">Ergebnis</h2><label class="elauf"><span class="nurvor">Modell</span><select id="elauf" aria-label="Modell"></select></label><p id="efehler" class="fehler" role="alert"></p></div>
+ <div id="efotos" class="vfotos" role="group" aria-label="Fotos"></div>
+ <div class="eflaeche">
+  <div id="ebuehne" tabindex="0" role="img" aria-label="Foto mit Markierung und Modell. Rad oder Plus und Minus zoomt, Ziehen verschiebt, Doppelklick oder 0 zurück." hidden><div id="ezoom"><div id="ebox"><img id="efoto" alt=""><svg id="esvg" preserveAspectRatio="none" aria-hidden="true"></svg></div></div></div>
+  <div class="eseite">
+   <div class="eschalter">
+    <button type="button" class="sy" id="emark" aria-pressed="true" aria-label="Markierung vom Menschen zeigen" title="Markierung (Mensch, weiß)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l5-3 7 3-2 9-7 2-3-5z" fill="none" stroke="#fff" stroke-width="1.6"/><path d="M14 20l7-7-2-2-7 7-.5 2.5z" fill="#fff"/></svg></button>
+    <button type="button" class="sy" id="emodell" aria-pressed="true" aria-label="Funde des Modells zeigen" title="Modell (Farbe der Klasse)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7l6-3 8 4-2 10-9 2-4-6z" fill="#a48dff" fill-opacity=".4" stroke="#a48dff" stroke-width="1.8"/></svg></button>
+   </div>
+   <label class="ekonf"><span title="Schwelle: nur Funde, bei denen das Modell mindestens so sicher ist"><svg class="esym" viewBox="0 0 20 14" aria-hidden="true"><path d="M2 12h16M2 12L18 3v9" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span class="nurvor">Schwelle</span></span><input id="ekonf" type="range" min="0.05" max="0.95" step="0.05" value="0.25"><output id="ekonfw" for="ekonf"></output></label>
+   <table id="eklassen" class="zahlen"></table>
+  </div>
+ </div>
+</section>
 <section id="daten" aria-labelledby="dk">
  <div class="kopf"><h2 id="dk">Daten</h2><p id="dsumme" class="leise"></p></div>
  <div id="teilleiste" role="img"></div>
  <ul id="hinweise" class="pruefliste"></ul>
  <div id="vorschlag" hidden></div>
  <div class="breit" tabindex="0" role="region" aria-label="Klassen je Teil"><table id="klassen" class="zahlen"></table></div>
- <div class="breit" tabindex="0" role="region" aria-label="Balken"><table id="balken" class="zahlen"></table></div>
+ <details id="balkenbox"><summary id="balkensum">Balken</summary><div class="breit" tabindex="0" role="region" aria-label="Balken"><table id="balken" class="zahlen"></table></div></details>
 </section>
 <section id="modelle" aria-labelledby="mk">
  <div class="kopf"><h2 id="mk">Modelle</h2><p id="mstand" class="leise"></p></div>
@@ -30,9 +45,6 @@
  <div class="kopf"><h2 id="vk">Risse</h2><p id="vstand" class="leise"></p></div>
  <div id="vpixelbox" class="breit" tabindex="0" role="region" aria-label="Risse nach Pixeln"><table id="vpixel" class="zahlen"></table></div>
  <details id="vobjekte"><summary id="vobjsum">Objekte</summary><div class="breit" tabindex="0" role="region" aria-label="Risse als Objekte"><table id="vobj" class="zahlen"></table></div></details>
- <div id="vfotos" class="vfotos" role="group" aria-label="Fotos"></div>
- <div id="vbild" class="vbild" aria-live="polite"></div>
- <p id="vlegende" class="legende" hidden><span><i class="v-riss"></i>markiert</span><span><i class="v-gefunden"></i>gefunden</span><span><i class="v-falsch"></i>ohne Markierung</span><span><i class="v-klebe"></i>Klebefugen-Riss</span></p>
 </section>
 </main>
-<script src="training.js"></script><script src="versuche.js"></script></body></html>
+<script src="training.js"></script><script src="versuche.js"></script><script src="ergebnis.js"></script></body></html>

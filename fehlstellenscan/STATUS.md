@@ -53,6 +53,54 @@ die können später als Dateien Eingabe werden).
 - Konfidenzschwelle geprüft (30.11.2026, Nachtläufe, ergebnis-training-30-11.md): verschiebt nur zwischen R und P, kein
   Modell erreicht R 0,7 bei brauchbarem P. Kompromiss n150 bei 0,15: Riss R 0,54 P 0,57 (Härtetest). Für Vorlabel 0,10
   bis 0,15 sinnvoll; in Neurolign ist sie je Vorlabel einstellbar (vorlabeln.py KONF 0,25, Bereich 0,05 bis 0,95).
+- Pixelmodell für Risse (Jan 30.11.2026 „Ja, so umsetzen“, Plan docs/plan-riss-pixelmodell.md): U-Net nur für crack
+  gegen nacht-n150, gleiche Kacheln und Aufteilung. Fertig und ausgewertet (docs/ergebnis-training-30-11.md, Abschnitt
+  Pixelmodell): Ziel verfehlt. Härtetest Pixel U-Net R 0,67 P 0,37 gegen n150 R 0,59 P 0,67; Prüfgruppe U-Net besser
+  (F1 0,66 gegen 0,57). Fehlalarme fast alle auf B025 (freies Holz), Klebefugen-Risse 16 von 51 gesehen. Recall steigt
+  kaum: Engpass sind die Daten, nicht die Auflösung. Lauf am Mac 49 min, Modell runs/riss/riss-unet/best.pt (Mac),
+  Vorhersagen in data/laeufe/kreuz/vorhersagen/riss-unet, Bilder dazu in .../riss-unet/bilder/. B025 (verwittertes
+  Altholz): Fehlalarme an der ausgefransten Kante (26 %), auf aufgerissenen Fasern und einer Lamellenfuge (vielleicht
+  ein übersehener Klebefugen-Riss, prüfen). aufnahme/riss_pixel.py (ohne
+  torch, tests/test_riss_pixel.py): Umriss -> Maske, Karte -> Stücke im YOLO-seg-Format (kreuz.py auswerten zählt
+  unverändert), Mittellinie mit 3 px Toleranz (R, P, F1, Längenanteil), Klebefugen-Risse gesehen (Hälfte der
+  Mittellinie getroffen). Masken über 15 % Fläche werden nicht verdünnt (Zhang-Suen dauert sonst über 30 s je Kachel),
+  zählen ganz als Vorhersage. Server: `systemd-run --user --scope -p MemoryMax=1500M .venv/bin/python
+  aufnahme/riss_pixel.py auswerten data/laeufe/kreuz/vorhersagen [Lauf ...]` (n150: 1 min 46 s).
+  Basis n150 nach Pixeln, Härtetest: bei 0,15 R 0,59 P 0,67 F1 0,62 (bestes), bei 0,10 R 0,64 P 0,59; Klebefugen
+  2 von 51 (0,15), 11 von 51 (0,05). Prüfgruppe bestes F1 0,57. Erfolg laut Plan: R um 0,15 höher bei gleichem P
+  (also etwa R 0,79 bei P 0,59) oder R 0,7 bei P ab 0,5.
+  Mac: mac/riss_unet.py (torch, torchvision aus der Trainings-.venv, kein neues Paket; ResNet34-Encoder ImageNet, Zweig
+  in voller Auflösung, 512er Ausschnitte, 60 % um Risspixel, nur Spiegeln, BCE plus Dice, AdamW 3e-4 Kosinus,
+  150 Epochen, Geduld 50, best.pt nach Prüfgruppen-F1 bei 0,3/0,5/0,7/0,85). Befehle am Mac (~/fehlstellenscan, Umgebung an):
+      scp agents-user:agenten/fehlstellenscan/aufnahme/{riss_pixel,linien,kreuz}.py aufnahme/
+      mkdir -p mac && scp agents-user:agenten/fehlstellenscan/mac/riss_unet.py mac/
+      .venv/bin/python mac/riss_unet.py pruefen
+      caffeinate -i .venv/bin/python mac/riss_unet.py trainieren --probe
+      caffeinate -i .venv/bin/python mac/riss_unet.py trainieren
+      .venv/bin/python mac/riss_unet.py vorhersagen
+      scp -r datensaetze/kreuz-vorhersagen/riss-unet agents-user:agenten/fehlstellenscan/data/laeufe/kreuz/vorhersagen/
+  Am Server: riss_pixel.py auswerten (riss-unet nacht-n150, 5 min) und kreuz.py auswerten (Objekte, IoU 0,3).
+  Am Mac: Gewichte mit curl nach ~/.cache/torch/hub/checkpoints/ laden (Python von python.org ohne Zertifikate).
+- Risse auf der Trainingsseite (Jan 30.11.2026 „sichtbar auf Neurolign web“): Abschnitt Risse unter Modelle, volle
+  Breite (seite/versuche.js, versuche.css; aufnahme/versuche.py, tests/test_versuche.py). Pixel-Tabelle (Prüfung und
+  Härtetest nebeneinander, Schwelle je Lauf nach bestem F1 der Prüfung: n150 0,15, U-Net 0,25), eingeklappt Objekte
+  IoU 0,3 aller Läufe (iou-auswertung.json, Konfidenz 0,25). Die Fotos je Lauf sind seit 30.11. abends durch den
+  Abschnitt Ergebnis ersetzt; Weg /versuch/<Lauf>/<Foto>.jpg und riss_pixel.py bilder gibt es noch, die Seite nutzt
+  sie nicht mehr.
+- Ergebnis auf der Trainingsseite (Jan 30.11.2026 „visualisiert sehen, welche Maske unser Modell auf welche Fehlstelle
+  legt“, live, Dienst neu gestartet): ganz oben, volle Breite. Modell wählen (oder in der Modellliste anklicken), Fotos
+  Härtetest B023/B025 (nie im Training, gleich für alle) und Prüfgruppe des Modells. Foto groß mit Markierung (weiß) und
+  Modell (Klassenfarbe, Füllung, Strichmuster wie Labeln, Farben fest „neon“ wie labeln-optik.js), Schwelle per Regler
+  (Start: beste Pixel-Schwelle des Laufs, sonst 0,25), Klassen des Fotos mit Anzahl markiert / Modell, Klick zeigt nur
+  diese Klasse, Zoom Rad/Plus/Minus/Pinch. Daten: aufnahme/ergebnis.py baut je Lauf <Lauf>/umrisse.json aus den
+  Kacheln (Markierung je Klasse vereinigt, Vorhersage per kacheln.zusammen entdoppelt, jetzt mit Kastentest vorab),
+  Weg /versuch/<Lauf>/umrisse.json (versuche.umrisse), tests/test_ergebnis.py. Nach neuen Vorhersagen: 
+  `systemd-run --user --scope -p MemoryMax=1500M .venv/bin/python aufnahme/ergebnis.py bauen
+  data/laeufe/kreuz/vorhersagen data/neurolign/aufnahmen` (30 s, alle 19 Läufe). Aufgeräumt: Balkentabelle eingeklappt.
+  Lesehilfe für die Gruppe: docs/lesehilfe-training.md. Geprüft mit Playwright am echten Dienst und an Kopie
+  (1440/390), Prüfer in frischem Kontext, eine Korrekturrunde (Tooltips). Offen, Jan entscheidet: die zwölf kreuz-Läufe
+  in der Modellliste zu drei Zeilen (standard, kodytek, halb) mit Mittelwert zusammenfassen. axe meldet zwei alte
+  Kontrastbefunde (blasse Modellzeilen, legend im Trainingsformular ohne Mac).
 - Vorlabeln verbessert (Jan 30.11.2026, live, Test an B008 S3 07 mit nacht-n150 bei 15 %: 47 -> 38 Vorschläge):
   vorlabeln.einfuegen ersetzt mit gewählten Klassen nur deren offene Vorlabel (Risse vom Modell, Äste von KI-Sicht
   bleiben; Kette, Server, KI-Sicht reichen lauf/auftrag "klassen" durch) und entdoppelt Stücke derselben Klasse
@@ -61,6 +109,18 @@ die können später als Dateien Eingabe werden).
   einen Punkt entfernt ihn (mindestens 3 bleiben); Doppelklick selbst erkannt (Chrome meldet detail 0), gilt auch
   fürs Löschen von Rissen-Punkten. Empfehlung Vorlabel: erst Äste/Löcher der KI-Sicht bestätigen oder Risse-Klasse
   wählen, dann Risse mit nacht-n150 bei 0,15.
+- Labeln: Kopieren, Kanten, Ecken (Jan 30.11.2026, live, Dienst neu gestartet; am Mac noch alter Stand).
+  Strg+C/Strg+V (Knöpfe: Kopieren neben Löschen, Einfügen in der Werkzeugleiste, nur wenn die Ablage voll ist)
+  bringt gewählte Befunde an dieselbe Stelle (Anteile der Bildseiten) eines anderen Fotos, bestätigt; Ablage im
+  localStorage `nl-ablage`. Das gewählte Objekt am Körper ziehen verschiebt es ganz (vorher schwenkte das die Ansicht).
+  Kanten: Punkte bis 3 px vor dem Bildrand sind Ecken, zwischen zwei Randpunkten gerade, die Kurve bleibt im Bild
+  (vorher bis 0,4 mm darüber); Punkte rasten 8 Bildschirmpunkte vor dem Rand ein. Ecken von Hand für Holzkanten im
+  Bild: Alt-Klick auf einen Punkt oder Knopf im Abschnitt „Einzelnen Punkt“, gezeichnet als Raute, gespeichert als
+  `e` (Indizes in p, kette.objekte_pruefen; fällt weg, wenn ein neuer Zuschnitt den Umriss abschneidet; offene
+  Vorlabels mit Ecken werden nicht mehr vereinfacht). Rechtecke haben vier Ecken. Bekannt: Gespeichert wird das
+  Polygon der Punkte, gezeigt die Kurve durch sie; bei Vorlabels mit wenigen Punkten weichen gerundete Stellen
+  leicht vom Trainingslabel ab (an Ecken stimmen beide jetzt überein). Geprüft mit Playwright an B008-Kopie, axe
+  ohne Befund 1440/390.
 - Alle 13 Läufe fertig und ausgewertet (29.11.2026 spät, Mac, Ergebnisse unter data/laeufe/kreuz/): Zusammenfassung für
   den Call in docs/ergebnis-training-30-11.md. Riss R 0,2 bis 0,35 (Härtetest), Ast mit Riss 0,5, Äste lebend 0,41
   mit Kodytek-Start gegen 0,22 ohne, halbe Daten schlechter, seltene Klassen 0. Kein Beleg für Machbarkeit, aber
@@ -726,13 +786,28 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   15 mm näher an der Linse als eingetragen), S4 −0,7 %. Geprüft auf dem Server (Playwright, axe), nicht auf dem Mac.
   Nicht geprüft: echter Balken mit mehreren Fotos je Seite (nur künstlich), Feinabgleich am Bildinhalt fehlt (Lage
   längs nur aus mitte_mm). Kleine Seitenbilder S1_k.jpg bis S4_k.jpg (480 px breit) für die Galerie.
-  Ansichtswürfel, hochkant, Koordinatensystem (Jan 30.11.2026, „wie bei Fusion 360“): Balken steht hochkant, Seite i
-  liegt nach rotateX(90°·(i-1)), Seite 1 vorn, Höhe (Seiten 1/3) senkrecht. Würfel oben rechts dreht mit, Flächen 1-4
-  und Stirnseiten (schraffiert) wie am Balken, jede Fläche 3 x 3 geteilt: Mitte = Fläche, Rand = Kante (45°),
-  Ecke = Ecke, 26 Ansichten (blickAuf). Abgewandte Würfelflächen nehmen keine Klicks (Chrome trifft sonst Rückseiten).
-  Schalter Achsen (Taste K, im Browser gemerkt): x längs ab dem linken Ende (Bildanfang), y = Breite in die Tiefe,
-  z = Höhe nach oben, Ursprung vorn unten links (Kante Seite 1/4), Teilstriche in mm, verdeckte Achsen gestrichelt.
-  Geprüft mit Playwright an B002-Kopie (Klicks auf Fläche, Kante, Ecke; 1440/390 px, axe ohne Befund), nicht am Mac.
+  Ansichtswürfel, hochkant, Koordinatensystem, Fehlstellen (Jan 30.11.2026, „wie bei Fusion 360“): Balken steht
+  hochkant, Seite i liegt nach rotateX(90°·(i-1)), Seite 1 vorn, Höhe (Seiten 1/3) senkrecht. Würfel oben rechts dreht
+  mit, Flächen 1-4 und Stirnseiten (schraffiert) wie am Balken, jede Fläche 3 x 3 geteilt: Mitte = Fläche, Rand = Kante
+  (45°), Ecke = Ecke, 26 Ansichten (blickAuf); Kante leuchtet mit 2, Ecke mit 3 Teilflächen. Drehpfeile rundum (90°
+  kippen um die Bildschirmachsen, gefüllte Dreiecke), zwei Bögen oben rechts (rollen), Haus oben links = Startansicht
+  (ersetzt den Zurücksetzen-Knopf der Fußleiste). Rahmen 2,8 x Würfelkante, damit nichts den drehenden Würfel
+  schneidet. Lage dafür rotateZ rotateX rotateY (drehen zerlegt die Matrix). Abgewandte Würfelflächen nehmen keine Klicks (Chrome trifft sonst Rückseiten).
+  Achsen (Taste K, gemerkt): x längs ab dem linken Ende (Bildanfang), y = Breite in die Tiefe, z = Höhe nach oben,
+  Ursprung vorn unten links (Kante Seite 1/4), Teilstriche in mm, verdeckte Achsen gestrichelt.
+  Fehlstellen (Taste F, gemerkt, Knopf nur wenn gelabelt): koerper.py hält je Foto "abb" fest (Zuschnitt-Anteile ->
+  mm auf dem Seitenbild, affin: senkrecht, Drehung, Verkleinern, Lage längs), kette.koerper rechnet bei jeder Anfrage
+  mit koerperlabel.py die aktuellen Labels darauf (ohne numpy). Überlappen gelabelte Fotos, gilt jedes bis zur Mitte
+  der Überlappung (Streifen), so nichts doppelt; Umrisse bleiben ganz und werden erst beim Zeichnen per clipPath auf
+  ihren Streifen begrenzt (sonst sichtbare Schnittkanten). Risse mit Linie als Linie in ihrer Breite (mm). Farbe wie
+  Labeln (Klassenfarbe, sonst Gruppe aus Satz "neon"), offene blasser. Würfel-Klick: ry höchstens 90°, Rest über
+  rx (Seite 3 sonst kopfüber). Anklicken (kurzer Klick ohne Ziehen, nur zugewandte Flächen, Risse mit breiter
+  unsichtbarer Trefferlinie): weiß umrandet, Feld mit Form, Klasse, Maß (Breite x Höhe bzw. Risslänge), Seite und x;
+  ··· zeigt Foto, Konfidenz, Quelle, Fläche oder Breite, angelegt/geändert, bestätigt. Knopf öffnet Labeln mit
+  ?foto=<Name> (neu in labeln.js). Esc oder Kreuz schließt. An B005 geprüft: Vorlabel-Risse liegen schon im Zuschnitt ein paar mm neben dem Riss. Alte Körper ohne abb rechnen von selbst neu (koerper_veraltet). Tests: test_koerper TestAbbildung
+  (gerade, schräg, gespiegelt, senkrecht), test_koerperlabel.
+  Geprüft mit Playwright an B002-Kopie (8 Fehlstellen auf S2/S4 sitzen auf den Ästen; Würfel, Pfeile; 1440/390 px,
+  axe ohne Befund), nicht am Mac.
 - Galerie (Jan 26.11.2026, „gleichzeitig Gruppen fürs Training zuordnen, per Drag and Drop“): /galerie (nur Mac-Modus,
   in der Navigation nach Aufnahme), Kette.galerie, /api/galerie. Drei Spalten Training / Prüfung / Nur Test (teile.json,
   wie die Trainingsseite), neueste Balken zuerst. Ziehen oder Pfeil links/rechts auf der Karte setzt den Teil
