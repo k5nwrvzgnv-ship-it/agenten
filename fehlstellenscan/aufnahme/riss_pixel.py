@@ -5,6 +5,8 @@ zählt `kreuz.py auswerten` unverändert). Dazu die Messung nach Pixeln mit Tole
 Risslänge und die Treffer auf Klebefugen-Risse. Training und Vorhersage mit torch: mac/riss_unet.py.
 
   python aufnahme/riss_pixel.py auswerten <vorhersagen-Ordner> [Lauf ...]   Server: pixel-auswertung.json
+  python aufnahme/riss_pixel.py bilder <vorhersagen-Ordner> <aufnahmen>      Server: ganze Fotos mit Markierung und
+                                                     Vorhersage je ausgewertetem Lauf nach <Lauf>/bilder/ (Trainingsseite)
 
 Eine Vorhersage kommt entweder als Karte (karten/<Kachel>.png, Grauwert 0..255 = Wahrscheinlichkeit, U-Net) oder
 als YOLO-Ausgabe (vorhersage/labels/*.txt mit Konfidenz). Bei der Karte ist die Schwelle die Pixelwahrscheinlichkeit,
@@ -33,6 +35,8 @@ TREFFER_ANTEIL = 0.5        # Klebefugen-Riss gilt als gesehen, wenn die Hälfte
 MAX_ANTEIL = 0.15           # mehr Fläche als Vorhersage wird nicht verdünnt (siehe mittellinie)
 SCHWELLEN = (0.05, 0.1, 0.15, 0.25, 0.35, 0.5, 0.65, 0.8)
 ERGEBNIS = "pixel-auswertung.json"
+# Farben der Bilder wie die Trainingsseite (stil.css): markiert grün, gefunden gelb, ohne Markierung rot, Klebefuge blau
+FARBEN = {"klebe": (79, 210, 255), "riss": (107, 234, 127), "gefunden": (255, 180, 84), "falsch": (255, 123, 123)}
 
 
 # ---------------------------------------------------------------- Umrisse und Masken
@@ -218,6 +222,83 @@ def teil_pixel(ort: Path, namen: list[str], schwellen: tuple[float, ...] = SCHWE
     return {"kacheln": len(groessen), "toleranz_px": tol, "schwellen": je}
 
 
+def beste_schwelle(teile: dict) -> str:
+    """Schwelle eines Laufs: bestes F1 auf der Prüfgruppe (gewählt ohne den Härtetest), ohne Prüfgruppe auf dem
+    ersten Teil. Gleichstand: die kleinere Schwelle."""
+    e = teile.get("pruef") or next(iter(teile.values()))
+    return max(e["schwellen"], key=lambda s: (e["schwellen"][s]["F1"] or 0, -float(s)))
+
+
+def ueberlagerung(rgb: np.ndarray, riss: np.ndarray, klebe: np.ndarray, vor: np.ndarray, dicke: int = 7) -> np.ndarray:
+    """Foto abgedunkelt, darauf markierte Klebefugen-Risse, markierte Risse, gefundene und nicht markierte
+    Vorhersagen (Masken bool, auf dicke px verbreitert, damit sie verkleinert sichtbar bleiben)."""
+    k = np.ones((dicke, dicke), np.uint8)
+    breit = {n: cv2.dilate(m.astype(np.uint8), k) > 0 for n, m in (("riss", riss), ("klebe", klebe), ("vor", vor))}
+    bild = (rgb.astype(np.float32) * 0.75).astype(np.uint8)
+    bild[breit["klebe"]] = FARBEN["klebe"]
+    bild[breit["riss"]] = FARBEN["riss"]
+    bild[breit["vor"] & breit["riss"]] = FARBEN["gefunden"]
+    bild[breit["vor"] & ~breit["riss"]] = FARBEN["falsch"]
+    return bild
+
+
+def foto_von(stem: str) -> tuple[str, int, int]:
+    """B025_S1_001_..._x00838_y00720 -> (Foto, 838, 720)."""
+    teile = stem.rsplit("_", 2)
+    if len(teile) != 3 or not teile[1].startswith("x") or not teile[2].startswith("y"):
+        raise ValueError(f"keine Kachel: {stem}")
+    return teile[0], int(teile[1][1:]), int(teile[2][1:])
+
+
+def bilder(ordner: Path, aufnahmen: Path, laeufe: list[str] | None = None, breite: int = 1480) -> list[Path]:
+    """Je Lauf aus pixel-auswertung.json und Teil: die Kacheln wieder zum ganzen Foto (Zuschnitt aus
+    <aufnahmen>/<Balken>/zuschnitt/) zusammengesetzt, mit Markierung und Vorhersage bei der Schwelle des Laufs, nach
+    <Lauf>/bilder/<Foto>.jpg (breite px). Passt der Zuschnitt nicht zu den Kacheln (neu zugeschnitten), wird das Foto
+    ausgelassen und gemeldet."""
+    from aufnahme.kreuz import namen_aus_yaml
+    pixel = json.loads((ordner / ERGEBNIS).read_text(encoding="utf-8"))
+    geschrieben = []
+    for lauf, teile in pixel.items():
+        if laeufe and lauf not in laeufe:
+            continue
+        s = float(beste_schwelle(teile))
+        namen = namen_aus_yaml((ordner / lauf / "data.yaml").read_text(encoding="utf-8"))
+        riss_k, klebe_k = klasse_nummer(namen, RISS), klasse_nummer(namen, KLEBEFUGE)
+        ziel = ordner / lauf / "bilder"
+        ziel.mkdir(exist_ok=True)
+        for teil in teile:
+            ort = ordner / lauf / teil
+            groessen = json.loads((ort / "groessen.json").read_text(encoding="utf-8"))
+            fotos: dict[str, list] = {}
+            for stem, groesse in groessen.items():
+                foto, x0, y0 = foto_von(stem)
+                fotos.setdefault(foto, []).append((stem, x0, y0, *groesse))
+            for foto, kacheln in sorted(fotos.items()):
+                quelle = aufnahmen / foto.split("_")[0] / "zuschnitt" / f"{foto}.jpg"
+                if not quelle.exists():
+                    print(f"{lauf}: Zuschnitt fehlt, ausgelassen: {quelle}", flush=True)
+                    continue
+                with Image.open(quelle) as b:
+                    rgb = np.asarray(b.convert("RGB"))
+                h, w = rgb.shape[:2]
+                if max(x + kb for _, x, _, kb, _ in kacheln) != w or max(y + kh for _, _, y, _, kh in kacheln) != h:
+                    print(f"{lauf}: Zuschnitt {foto} passt nicht zu den Kacheln, ausgelassen", flush=True)
+                    continue
+                masken = {n: np.zeros((h, w), bool) for n in ("riss", "klebe", "vor")}
+                for stem, x0, y0, kb, kh in kacheln:
+                    mark = polygone((ort / "markierung" / f"{stem}.txt").read_text(encoding="utf-8"), kb, kh)
+                    fenster = (slice(y0, y0 + kh), slice(x0, x0 + kb))
+                    masken["riss"][fenster] |= maske([p for k, p, _ in mark if k == riss_k], kb, kh)
+                    masken["klebe"][fenster] |= maske([p for k, p, _ in mark if k == klebe_k], kb, kh)
+                    masken["vor"][fenster] |= _vor_maske(_vorhersage_lesen(ort, stem, kb, kh, riss_k), s, kb, kh)
+                bild = Image.fromarray(ueberlagerung(rgb, masken["riss"], masken["klebe"], masken["vor"]))
+                bild = bild.resize((breite, round(h * breite / w)), Image.LANCZOS)
+                bild.save(ziel / f"{foto}.jpg", quality=82)
+                geschrieben.append(ziel / f"{foto}.jpg")
+        print(f"{lauf}: Bilder bei Schwelle {s:g}", flush=True)
+    return geschrieben
+
+
 def auswerten(ordner: Path, laeufe: list[str] | None = None) -> dict:
     """Alle (oder die genannten) Läufe im Vorhersage-Ordner wie kreuz.auswerten; schreibt pixel-auswertung.json."""
     from aufnahme.kreuz import namen_aus_yaml
@@ -252,8 +333,12 @@ def text(gesamt: dict) -> str:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 3 or sys.argv[1] != "auswerten":
+    if len(sys.argv) < 3 or sys.argv[1] not in ("auswerten", "bilder") or (sys.argv[1] == "bilder" and len(sys.argv) < 4):
         raise SystemExit(__doc__)
     ort = Path(sys.argv[2]).expanduser().resolve()
+    if sys.argv[1] == "bilder":
+        fertig = bilder(ort, Path(sys.argv[3]).expanduser().resolve(), sys.argv[4:] or None)
+        print(f"{len(fertig)} Bilder")
+        raise SystemExit(0)
     print(text(auswerten(ort, sys.argv[3:] or None)))
     print(f"\nAlle Zahlen: {ort / ERGEBNIS}")

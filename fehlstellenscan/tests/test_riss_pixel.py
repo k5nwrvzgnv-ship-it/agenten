@@ -166,6 +166,47 @@ class Auswertung(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rp.teil_pixel(ort, ["live_knot"])
 
+    def test_beste_schwelle_nach_pruefgruppe(self):
+        teile = {"pruef": {"schwellen": {"0.1": {"F1": 0.5}, "0.25": {"F1": 0.6}, "0.5": {"F1": 0.6}}},
+                 "haerte": {"schwellen": {"0.1": {"F1": 0.9}, "0.25": {"F1": 0.1}, "0.5": {"F1": 0.1}}}}
+        self.assertEqual(rp.beste_schwelle(teile), "0.25")          # Gleichstand: die kleinere, Härtetest zählt nicht
+        self.assertEqual(rp.beste_schwelle({"haerte": teile["haerte"]}), "0.1")
+
+    def test_foto_von(self):
+        self.assertEqual(rp.foto_von("B025_S1_001_einzeln_20261127-144651-807_x00838_y00720"),
+                         ("B025_S1_001_einzeln_20261127-144651-807", 838, 720))
+        with self.assertRaises(ValueError):
+            rp.foto_von("B025_S1_001")
+
+    def test_ueberlagerung_farben(self):
+        rgb = np.full((40, 40, 3), 200, np.uint8)
+        riss, klebe, vor = (np.zeros((40, 40), bool) for _ in range(3))
+        riss[10, 5:15] = vor[10, 5:15] = True
+        vor[30, 25:35] = klebe[20, 20:30] = True
+        b = rp.ueberlagerung(rgb, riss, klebe, vor, dicke=3)
+        self.assertEqual(tuple(b[10, 10]), rp.FARBEN["gefunden"])
+        self.assertEqual(tuple(b[30, 30]), rp.FARBEN["falsch"])
+        self.assertEqual(tuple(b[20, 22]), rp.FARBEN["klebe"])
+        self.assertEqual(tuple(b[0, 0]), (150, 150, 150))             # abgedunkelt
+
+    def test_bilder_setzt_kacheln_zusammen(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            ort = ablage(t, "riss-unet", karte=True)
+            stem = "B001_S1_001_x00000_y00000"
+            (ort / "markierung" / "k1.txt").rename(ort / "markierung" / f"{stem}.txt")
+            (ort / "karten" / "k1.png").rename(ort / "karten" / f"{stem}.png")
+            (ort / "groessen.json").write_text(json.dumps({stem: [100, 100]}), encoding="utf-8")
+            rp.auswerten(t)
+            (t / "auf" / "B001" / "zuschnitt").mkdir(parents=True)
+            Image.new("RGB", (100, 100), (200, 180, 150)).save(t / "auf" / "B001" / "zuschnitt" / "B001_S1_001.jpg")
+            fertig = rp.bilder(t, t / "auf", breite=50)
+            self.assertEqual([p.name for p in fertig], ["B001_S1_001.jpg"])
+            with Image.open(fertig[0]) as b:
+                self.assertEqual(b.size, (50, 50))
+            Image.new("RGB", (120, 100)).save(t / "auf" / "B001" / "zuschnitt" / "B001_S1_001.jpg")
+            self.assertEqual(rp.bilder(t, t / "auf"), [])               # neu zugeschnitten: ausgelassen
+
     def test_kein_torch(self):
         self.assertNotIn("torch", sys.modules)
 

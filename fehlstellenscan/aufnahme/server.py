@@ -1111,9 +1111,27 @@ class Anfrage(BaseHTTPRequestHandler):
                 if (json.loads(inhalt).get("lauf") or {}).get("status") in k.VLAUFEND:
                     abholer(self.server)
             return self.antwort(200, vorlabel_stand(self.server, status, inhalt))
+        if weg == "/api/versuche" or weg.startswith("/versuch/"):
+            return self.versuche_senden(weg)
         if weg.startswith(("/api/", "/h/")) or weg == "/live.jpg":
             return self.antwort(404, {"fehler": "Gibt es hier nicht."})
         return self.datei_senden(weg, werk)
+
+    def versuche_senden(self, weg: str) -> None:
+        """Riss-Vergleich für die Trainingsseite (versuche.py): /api/versuche und /versuch/<Lauf>/<Foto>.jpg. Nur
+        auf dem Server, dort liegen die Auswertungen. Erst hier geladen, weil riss_pixel opencv braucht."""
+        if __package__:
+            from . import versuche as ve
+        else:
+            import versuche as ve
+        if weg == "/api/versuche":
+            return self.antwort(200, ve.zusammenfassung())
+        if b := re.fullmatch(r"/versuch/([^/]+)/([^/]+)\.jpg", weg):
+            try:
+                return self.antwort(200, ve.bild(b[1], b[2]).read_bytes(), "image/jpeg")
+            except ValueError as e:
+                return self.antwort(404, {"fehler": str(e)})
+        return self.antwort(404, {"fehler": "Gibt es nicht."})
 
     def post_server(self, weg: str, query: str, werk: Werk) -> None:
         ich = self.nutzer()
@@ -1248,6 +1266,8 @@ class Anfrage(BaseHTTPRequestHandler):
             werk.raster = l.raster_fuers_handy({k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()})
         if weg == "/live.jpg" and werk.app_da():
             return self.antwort(200, werk.live, "image/jpeg")
+        if weg == "/api/versuche" or weg.startswith("/versuch/"):    # am Mac meist leer: Auswertung liegt am Server
+            return self.versuche_senden(weg)
         return self.datei_senden(weg, werk)
 
     def warten(self, werk: Werk) -> None:
