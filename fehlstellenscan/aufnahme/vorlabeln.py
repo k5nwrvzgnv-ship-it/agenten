@@ -76,6 +76,7 @@ def ausduennen(p: list, n: int = MAX_PUNKTE) -> list:
 # Stufen im Vorlabel-Menü: Toleranz als Anteil der Objektgröße (Wurzel der Fläche) und Zielzahl der Punkte
 GENAUIGKEIT = {"grob": (0.05, 24), "mittel": (0.025, 40), "fein": (0.012, 60)}
 GENAU, ZIEL_PUNKTE = GENAUIGKEIT["grob"]
+NAH, NAH_ANTEIL = 0.006, 0.8   # doppelt: 80 % der Punkte höchstens 0,6 % der Bildseite vom anderen Umriss
 GENAU_MAX = 0.15        # weiter wird die Toleranz nie, auch wenn dann mehr als die Zielzahl bleibt
 DICHT = 60              # mehr Punkte hat nur ein altes Vorlabel (vor der Vereinfachung): beim Ausliefern vereinfachen
 
@@ -218,11 +219,40 @@ def ueberdeckt(a: list, b: list, raster_n: int = 24) -> bool:
     return treffer * dx * dy >= UEBERDECKT * kleiner
 
 
-def einfuegen(alt: list[dict], neu: list[dict]) -> tuple[list[dict], dict]:
+def doppelt(a: list, b: list, abstand: float = NAH, anteil: float = NAH_ANTEIL) -> bool:
+    """Liegt a fast ganz auf b? Mindestens anteil der Punkte von a in b oder höchstens abstand (Anteil der Bildseite)
+    von b's Rand. Für schmale Risse, deren Stücke sich kaum flächig schneiden."""
+    if not a or not b:
+        return False
+    rand = list(zip(b, b[1:] + b[:1], strict=True))
+    nah = sum(1 for q in a if drin(q[0], q[1], b) or min(_abstand(q, u, v) for u, v in rand) <= abstand)
+    return nah >= anteil * len(a)
+
+
+def entdoppeln(neu: list[dict]) -> list[dict]:
+    """Doppelte Stücke derselben Klasse (Jan 30.11.2026: ein Riss kam in sechs übereinanderliegenden Stücken): von
+    zwei Objekten, die fast ganz aufeinander liegen, bleibt das größere (bei Gleichstand das sicherere)."""
+    reihe = sorted(neu, key=lambda o: (-flaeche(o["p"]) - _laenge(o["p"]), -(o.get("c") or 0)))
+    behalten: list[dict] = []
+    for o in reihe:
+        if not any(b["k"] == o["k"] and doppelt(o["p"], b["p"]) for b in behalten):
+            behalten.append(o)
+    return [o for o in neu if any(o is b for b in behalten)]
+
+
+def _laenge(p: list) -> float:
+    return sum(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 for a, b in zip(p, p[1:], strict=False))
+
+
+def einfuegen(alt: list[dict], neu: list[dict], klassen: list[int] | None = None) -> tuple[list[dict], dict]:
     """Neue Vorhersagen in die Objekte eines Fotos. Bestätigte (ok) und offene ohne Quelle (von Hand) bleiben, offene
-    Vorlabel (mit q) werden ersetzt. Neue, die ein bleibendes Objekt überdecken, fallen weg."""
-    bleibt = [o for o in alt if o.get("ok") or not o.get("q")]
-    dazu = [n for n in neu if not any(ueberdeckt(n["p"], o["p"]) for o in bleibt)]
+    Vorlabel (mit q) werden ersetzt, mit klassen nur die dieser Klassen (Jan 30.11.2026: Risse vom Modell, Äste von
+    KI-Sicht behalten). Doppelte neue Stücke fallen weg (entdoppeln), ebenso neue, die ein bleibendes Objekt überdecken."""
+    wahl = set(klassen) if klassen else None
+    bleibt = [o for o in alt if o.get("ok") or not o.get("q") or (wahl is not None and o.get("k") not in wahl)]
+    neu = entdoppeln(neu)
+    dazu = [n for n in neu if not any(ueberdeckt(n["p"], o["p"]) or (o["k"] == n["k"] and doppelt(n["p"], o["p"]))
+                                      for o in bleibt)]
     return bleibt + dazu, {"neu": len(dazu), "verdeckt": len(neu) - len(dazu), "ersetzt": len(alt) - len(bleibt)}
 
 

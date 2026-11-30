@@ -275,7 +275,7 @@ class KiSicht:
                     continue
                 ergebnis = lesen(self.ordner / "ergebnis" / f"{b}.json")
                 try:
-                    e[b] = self.kette.vorlabel_einfuegen(ergebnis, "vorlabel")["neu"]
+                    e[b] = self.kette.vorlabel_einfuegen(ergebnis, "vorlabel", a.get("klassen"))["neu"]
                 except (ValueError, OSError) as x:
                     print(f"KI-Sicht {b} nicht eingefügt: {x}", flush=True)
                     s["balken"][b] = {**s["balken"][b], "status": "fehler", "fehler": f"Einfügen ging nicht: {x}"}

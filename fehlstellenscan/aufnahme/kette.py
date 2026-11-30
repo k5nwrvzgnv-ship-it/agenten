@@ -1118,7 +1118,7 @@ class Kette:
                     e["ergebnis"] = ergebnis           # holt der Server ab (vorlabeln_ab)
                     e["ausgeblendet"] = self.ausgeblendet(b)
                 else:
-                    e["neu"] = self.vorlabel_einfuegen(ergebnis, "vorlabel")["neu"]
+                    e["neu"] = self.vorlabel_einfuegen(ergebnis, "vorlabel", lauf.get("klassen"))["neu"]
                 e["status"] = "fertig"
             with self.schloss:
                 if lauf["status"] != "abgebrochen":
@@ -1171,7 +1171,7 @@ class Kette:
                         e["neu"] = daten["neu"]
             return {"ok": True}
 
-    def vorlabel_einfuegen(self, ergebnis: dict, von: str) -> dict:
+    def vorlabel_einfuegen(self, ergebnis: dict, von: str, klassen: list[int] | None = None) -> dict:
         """Vorhersagen eines Balkens ({Foto: Objekte}) in die Labels, nach vorlabeln.einfuegen. Objekte werden wie
         jede Eingabe geprüft (sie kommen auf dem Server vom Mac)."""
         if not isinstance(ergebnis, dict):
@@ -1192,7 +1192,7 @@ class Kette:
                 alt = self.label(f)
                 for o in neu:
                     o["a"] = "vorlabel"         # Modell, welches steht in q
-                objekte, z = vl.einfuegen((alt or {}).get("objekte", []), neu)
+                objekte, z = vl.einfuegen((alt or {}).get("objekte", []), neu, klassen)
                 for k in z:
                     zahl[k] += z[k]
                 zahl["fotos"] += 1

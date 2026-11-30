@@ -443,5 +443,36 @@ class UeberTunnel(unittest.TestCase):
         threading.Thread(target=self.eingang.serve_forever, daemon=True).start()
 
 
+def strich(x, y0, y1, b=0.003):
+    """Schmaler Riss als Umriss in Anteilen."""
+    return [[x, y0], [x + b, y0], [x + b, y1], [x, y1]]
+
+
+class EinfuegenNeu(unittest.TestCase):
+    """Jan 30.11.2026: nur gewählte Klassen ersetzen, doppelte Rissstücke weg."""
+
+    def test_nur_gewaehlte_klassen_ersetzen(self):
+        from aufnahme import vorlabeln as v
+        alt = [{"k": 1, "ok": False, "q": "KI-Sicht", "p": strich(0.1, 0.1, 0.2, 0.05)},
+               {"k": 6, "ok": False, "q": "KI-Sicht", "p": strich(0.5, 0.1, 0.4)}]
+        neu = [{"k": 6, "ok": False, "q": "m", "p": strich(0.7, 0.1, 0.4)}]
+        objekte, z = v.einfuegen(alt, neu, [6])
+        self.assertEqual([(o["k"], o["q"]) for o in objekte], [(1, "KI-Sicht"), (6, "m")])
+        self.assertEqual(z["ersetzt"], 1)
+        objekte, _ = v.einfuegen(alt, neu)
+        self.assertEqual([o["q"] for o in objekte], ["m"])
+
+    def test_doppelte_stuecke_derselben_klasse_fallen_weg(self):
+        from aufnahme import vorlabeln as v
+        lang = {"k": 6, "ok": False, "q": "m", "p": strich(0.5, 0.1, 0.5)}
+        stueck = {"k": 6, "ok": False, "q": "m", "p": strich(0.5015, 0.2, 0.3)}     # liegt fast ganz auf lang
+        daneben = {"k": 6, "ok": False, "q": "m", "p": strich(0.6, 0.2, 0.3)}
+        ast = {"k": 1, "ok": False, "q": "m", "p": strich(0.5, 0.2, 0.3)}           # andere Klasse bleibt
+        self.assertEqual(v.entdoppeln([stueck, lang, daneben, ast]), [lang, daneben, ast])
+        objekte, z = v.einfuegen([{"k": 6, "ok": True, "p": strich(0.5, 0.1, 0.5)}], [stueck, daneben])
+        self.assertEqual(len(objekte), 2)
+        self.assertEqual(z["neu"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -53,6 +53,14 @@ die können später als Dateien Eingabe werden).
 - Konfidenzschwelle geprüft (30.11.2026, Nachtläufe, ergebnis-training-30-11.md): verschiebt nur zwischen R und P, kein
   Modell erreicht R 0,7 bei brauchbarem P. Kompromiss n150 bei 0,15: Riss R 0,54 P 0,57 (Härtetest). Für Vorlabel 0,10
   bis 0,15 sinnvoll; in Neurolign ist sie je Vorlabel einstellbar (vorlabeln.py KONF 0,25, Bereich 0,05 bis 0,95).
+- Vorlabeln verbessert (Jan 30.11.2026, live, Test an B008 S3 07 mit nacht-n150 bei 15 %: 47 -> 38 Vorschläge):
+  vorlabeln.einfuegen ersetzt mit gewählten Klassen nur deren offene Vorlabel (Risse vom Modell, Äste von KI-Sicht
+  bleiben; Kette, Server, KI-Sicht reichen lauf/auftrag "klassen" durch) und entdoppelt Stücke derselben Klasse
+  (vorlabeln.doppelt: 80 % der Punkte höchstens 0,6 % der Bildseite vom anderen Umriss, das größere bleibt).
+  Labeln: bei Umrissen mit wenigen Punkten (Vorlabel) Klick auf den Rand fügt einen Punkt ein, Doppelklick auf
+  einen Punkt entfernt ihn (mindestens 3 bleiben); Doppelklick selbst erkannt (Chrome meldet detail 0), gilt auch
+  fürs Löschen von Rissen-Punkten. Empfehlung Vorlabel: erst Äste/Löcher der KI-Sicht bestätigen oder Risse-Klasse
+  wählen, dann Risse mit nacht-n150 bei 0,15.
 - Alle 13 Läufe fertig und ausgewertet (29.11.2026 spät, Mac, Ergebnisse unter data/laeufe/kreuz/): Zusammenfassung für
   den Call in docs/ergebnis-training-30-11.md. Riss R 0,2 bis 0,35 (Härtetest), Ast mit Riss 0,5, Äste lebend 0,41
   mit Kodytek-Start gegen 0,22 ohne, halbe Daten schlechter, seltene Klassen 0. Kein Beleg für Machbarkeit, aber
