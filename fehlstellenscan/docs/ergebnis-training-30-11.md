@@ -155,5 +155,16 @@ das U-Net sagt dort 12.486 Pixel vorher, 857 davon auf Riss (n150: 1.336, davon 
 - **Klebefugen-Risse:** Das U-Net sieht ein Drittel davon (16 von 51), ohne sie gelernt zu haben. Zählt man sie als
   richtig, steigt seine Härtetest-Präzision von 0,37 auf 0,51 (n150: 0,67 auf 0,73). Ein gemeinsames Pixelmodell für
   beide Rissklassen wäre einen Versuch wert, sobald es mehr Klebefugen-Beispiele im Training gibt.
-- Nicht geprüft: woran es auf B025 scheitert (Bild ansehen: Maserung, Belichtung, Schmutz?), mehrere Läufe mit anderer
-  Saat (ein Lauf schwankt, siehe Prüfgruppen-F1 zwischen den Epochen), Mittelung U-Net und n150.
+- **B025 angesehen** (Bilder: data/laeufe/kreuz/vorhersagen/riss-unet/bilder/, je Foto U-Net links, n150 rechts; grün
+  Riss markiert, blau Klebefugen-Riss markiert, gelb gefunden, rot vorhergesagt ohne Rissmarkierung). B025 ist altes,
+  grau verwittertes Holz mit tiefen Rillen und aufgerissenen Fasern, B023 frisches, glattes Holz. Die Fehlalarme des
+  U-Nets auf B025: ein Viertel (26 %) liegt höchstens 40 px von der Balkenkante zum Hintergrund (ausgefranste Kante,
+  Schatten; n150 17 % von viel weniger), der Rest vor allem auf aufgerissenen Fasern (S1_003) und entlang der Fuge
+  zwischen zwei Lamellen (S1_002, nicht markiert: vielleicht ein übersehener Klebefugen-Riss, das sollte ein Mensch
+  prüfen). Auf B023 liegen die roten Stellen meist auf oder neben markierten Klebefugen-Rissen.
+  Umgekehrt übersehen beide Modelle die feinen Risse im verwitterten Holz von B025 S1_001 fast ganz.
+  Folgerung: Das Modell kennt verwittertes, raues Altholz und ausgefranste Kanten zu wenig. Helfen würden Trainingsfotos
+  von solchem Holz (B004 bis B008 bestätigen, falls dort welches dabei ist) und Kantenbereiche als Hintergrund
+  ausblenden oder gezielt mitlernen. Gezählt mit einer groben Hintergrunderkennung (bläulich und dunkel), nicht exakt.
+- Nicht geprüft: mehrere Läufe mit anderer Saat (ein Lauf schwankt, siehe Prüfgruppen-F1 zwischen den Epochen),
+  Mittelung U-Net und n150.
