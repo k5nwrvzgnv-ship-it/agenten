@@ -42,12 +42,18 @@ LOCH = {"nagelloch", "bohrloch", "insektenfrass", "knot_missing"}
 RISS = {"crack", "riss_klebefuge"}
 
 
+def groesse(f: dict) -> str:
+    """Bildgröße für den Prompt; ohne Maßstab (0) lieber nichts als "0 x 0 mm"."""
+    if f.get("breite_mm") and f.get("hoehe_mm"):
+        return f"Bild etwa {f['breite_mm']:.0f} x {f['hoehe_mm']:.0f} mm"
+    return "Maße unbekannt"
+
+
 def prompt(fotos: list[dict], klassen: dict) -> str:
     """fotos: {name, datei (Pfad des Bilds mit Lineal), breite_mm, hoehe_mm, holz}. klassen: klassen.json."""
     aktiv = {k["schluessel"] for k in klassen["klassen"] if k["aktiv"]}
     liste = "\n".join(f"- {s}: {t}" for s, t in KLASSEN.items() if s in aktiv)
-    bilder = "\n".join(f"- {f['name']}: Datei {f['datei']}, Bild etwa {f['breite_mm']:.0f} x {f['hoehe_mm']:.0f} mm, "
-                       f"{f['holz']}" for f in fotos)
+    bilder = "\n".join(f"- {f['name']}: Datei {f['datei']}, {groesse(f)}, {f['holz']}" for f in fotos)
     return f"""Du markierst Fehlstellen auf Fotos von gebrauchten Holzbalken (Altholz) für ein Forschungsprojekt.
 Lies jedes Bild mit Read. Um jedes Bild liegt ein Lineal: oben und links 0 bis 100 Prozent der Bildbreite bzw. -höhe
 (lange Striche alle 10 %, kurze alle 5 %). Der dunkelblaue Grund neben dem Balken ist Hintergrund.

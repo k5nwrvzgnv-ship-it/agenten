@@ -73,7 +73,7 @@ def fotos_vorbereiten(kette: k.Kette, balken: list[str], ziel: Path, nur: int = 
                 cl.mit_lineal(z).save(ziel / "lese" / f"{f['name']}.jpg", quality=90)
             ergebnis.append({"name": f["name"], "bild": str(bild), "datei": str(ziel / "lese" / f"{f['name']}.jpg"),
                              "original": str(kette.ordner / b / original["datei"]), "zuschnitt": zuschnitt,
-                             "px_je_mm": original.get("px_je_mm") or 0, **masse(original, zuschnitt), "holz": f"{daten.get('holzart') or 'Holz'}, "
+                             "px_je_mm": px_je_mm(original, f["plan"]), **masse(original, zuschnitt, f["plan"]), "holz": f"{daten.get('holzart') or 'Holz'}, "
                                                                 f"{daten.get('name') or ''}".strip(", ")})
             if nur and len(ergebnis) >= nur:
                 break
@@ -84,9 +84,19 @@ def fotos_vorbereiten(kette: k.Kette, balken: list[str], ziel: Path, nur: int = 
     return ergebnis
 
 
-def masse(f: dict, zuschnitt) -> dict:
-    """Breite und Höhe des Zuschnitts in mm aus Fotogröße und px_je_mm (wie bilder.schneiden: hochkant wird gedreht)."""
-    b, h, pxmm = f.get("breite_px"), f.get("hoehe_px"), f.get("px_je_mm")
+def px_je_mm(f: dict, plan: dict | None = None) -> float:
+    """Maßstab des Fotos: eingetragen (Fotobox), sonst aus der Bildbreite in mm des Plans (voll_mm, bei
+    Einzelaufnahmen aus dem Standard-Bildwinkel geschätzt, wie server.py). 0, wenn beides fehlt."""
+    if f.get("px_je_mm"):
+        return f["px_je_mm"]
+    voll, b, h = (plan or {}).get("voll_mm"), f.get("breite_px"), f.get("hoehe_px")
+    return max(b, h) / voll if voll and b and h else 0
+
+
+def masse(f: dict, zuschnitt, plan: dict | None = None) -> dict:
+    """Breite und Höhe des Zuschnitts in mm aus Fotogröße und Maßstab (wie bilder.schneiden: hochkant wird gedreht).
+    0 x 0, wenn kein Maßstab bekannt ist (der Prompt sagt dann "Maße unbekannt")."""
+    b, h, pxmm = f.get("breite_px"), f.get("hoehe_px"), px_je_mm(f, plan)
     if not (b and h and pxmm):
         return {"breite_mm": 0.0, "hoehe_mm": 0.0}
     b, h = max(b, h), min(b, h)

@@ -807,8 +807,13 @@ class Kette:
             return ergebnis
 
     def fertig(self, f: dict) -> bool:
+        """Alle Objekte bestätigt. Ein Vorlabel, an dem noch kein Mensch etwas bestätigt hat, ist nie fertig, auch
+        leer nicht (sonst lernt das Training aus nie angesehenen Fotos, dass dort nichts ist; Jan 30.11.2026).
+        Leer bestätigen heißt: in Labeln speichern (dann ist "von" die Person)."""
         x = self.label(f)
-        return x is not None and all(o["ok"] for o in x["objekte"])
+        if x is None or (x.get("von") == "vorlabel" and not any(o.get("ok") for o in x["objekte"])):
+            return False
+        return all(o["ok"] for o in x["objekte"])
 
     def startmodell(self) -> str:
         eigen = self.wurzel / "runs" / "segment" / "kodytek-seg1-n1280" / "weights" / "best.pt"

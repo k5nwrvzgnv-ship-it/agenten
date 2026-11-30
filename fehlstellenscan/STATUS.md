@@ -38,8 +38,8 @@ die können später als Dateien Eingabe werden).
   (22 Fotos, 605 Objekte), „Nur Test“-Balken B023/B025 als Härtetest. aufnahme/kreuz.py (bauen, laufen) mit
   tests/test_kreuz.py gebaut, am Server an den echten Daten geprobt (105 Kacheln, 4 Gruppen); auf dem Mac noch nicht
   gelaufen. Offen: Auswertung der 12 Läufe (auswertung.py anpassen), Kodytek-Modell auf dem Mac prüfen.
-  Fund: Kette.fertig zählt ein leeres, nie angesehenes Vorlabel als fertig (7 Fotos B004/B007/B008); kreuz.py
-  schließt sie aus, das normale Training in Neurolign noch nicht (Vorschlag an Jan).
+  Behoben (Jan 30.11.2026): Kette.fertig zählt ein Vorlabel ohne bestätigtes Objekt nie als fertig, auch leer nicht
+  (betraf 7 Fotos B004/B007/B008, jetzt wieder offen). Leer bestätigen = in Labeln speichern. tests/test_fertig.py.
 - Nachtlauf 29./30.11.2026 fertig (alle fünf, Ergebnis in docs/ergebnis-training-30-11.md): 150 statt 40 Epochen hebt
   die Güte von 0,14 auf 0,22, Äste zusammen auf 0,28; s und m bringen nichts mehr; Risse R 0,35 bis 0,52 bei P 0,15
   bis 0,49. Weiter offen: IoU 0,3 für Risse, mehr bestätigte Fotos (B004 bis B008), Modelle mit Ast-Klasse sind
@@ -68,8 +68,9 @@ die können später als Dateien Eingabe werden).
   bei Felix, 23 bei KI-Sicht); Harz 0 von 4. Prompt mit Felix-Stil (Größen, kurze Rissstücke, zwei Beispielfotos):
   Riss R 0,28, Abplatzung R 0,65 aber P 0,49, sonst gleich; nicht übernommen. Engpass bei Rissen sind Claudes
   Kästchen selbst (nur 30 % von Felix' Rissen liegen in einem Kästchen), nicht die opencv-Linie. Skript lag im
-  Scratchpad (nicht im Repo). Offen: Einzelaufnahmen gehen mit „0 x 0 mm“ in den Prompt (vorlabel_claude.masse
-  kennt nur px_je_mm, nicht laengs_mm/quer_mm aus dem Plan).
+  Scratchpad (nicht im Repo). Behoben (Jan 30.11.2026): Einzelaufnahmen ohne px_je_mm bekommen den Maßstab aus
+  plan.voll_mm (vorlabel_claude.px_je_mm, aus dem Standard-Bildwinkel geschätzt, B023 etwa 297 x 285 mm); ganz ohne
+  Maßstab sagt der Prompt „Maße unbekannt“ (claudelabel.groesse).
 - Vorschlag erster Altholz-Test (20.11.2026, nicht entschieden): docs/plan-erster-test-altholz.md (iPhone-Fotos bei
   Felix, selbst labeln, Training auf dem Mac). Für die Gruppe gedacht, Rüdiger liest ihn über docs/.
 - Mögliche Umstrukturierung (Jan 22.11.2026, nicht entschieden): Die TU bietet an, wir machen die Software, sie
