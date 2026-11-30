@@ -254,7 +254,7 @@ def trainieren(probe: bool, epochen: int | None) -> None:
                 v.backward()
                 optim.step()
                 plan.step()
-                summe += float(v)
+                summe += v.item()
             e = pruefung(modell, val, dev)
             minuten = (time.time() - start) / 60
             schreiber.writerow([epoche, round(summe / schritte, 4), e["schwelle"], e["R"], e["P"], e["F1"],
