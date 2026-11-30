@@ -124,3 +124,36 @@ alle Werte in data/laeufe/kreuz/vorhersagen/schwellen.json). Riss, IoU 0,3, R / 
 - Für ein Vorlabel, das ein Mensch bestätigt, ist eine niedrigere Schwelle (0,10 bis 0,15) sinnvoll: Fehlalarme löscht
   man schnell, übersehene Risse muss man selbst zeichnen. Für eine Aussage „erkennt Risse“ ändert die Schwelle nichts.
 - Vorsicht: Die Schwelle ist hier an denselben Fotos gewählt, an denen gemessen wird, also leicht geschönt.
+
+## Pixelmodell nur für Risse (U-Net, 30.11.2026)
+Plan: docs/plan-riss-pixelmodell.md. U-Net mit ResNet34-Encoder (ImageNet), gleiche Kacheln und Aufteilung wie
+nacht-n150 (Training 84 Kacheln, Prüfgruppe B009/B013/B027 21 Kacheln, Härtetest B023/B025 54 Kacheln), 150 Epochen,
+49 min auf dem Mac (mps), bestes Modell nach Prüfgruppen-F1 (Epoche 137). Code: aufnahme/riss_pixel.py, mac/riss_unet.py.
+Gegenüber: nacht-n150 bei Schwelle 0,15 (dort sein bestes F1). Das U-Net ist sehr sicher (fast alle Pixel nahe 0 oder 1),
+seine Schwelle ändert kaum etwas, darum hier 0,5.
+
+| Messung | Teil | U-Net R / P | n150 R / P |
+|---|---|---|---|
+| Pixel, Mittellinie ±3 px (F1) | Prüfgruppe | 0,58 / 0,76 (0,66) | 0,49 / 0,67 (0,57) |
+| Pixel, Mittellinie ±3 px (F1) | Härtetest | 0,67 / 0,37 (0,48) | 0,59 / 0,67 (0,62) |
+| Objekte, IoU 0,3 | Prüfgruppe | 0,30 / 0,48 | 0,27 / 0,51 |
+| Objekte, IoU 0,3 | Härtetest | 0,57 / 0,26 | 0,54 / 0,57 |
+| Klebefugen-Risse als Riss gesehen | Härtetest | 16 von 51 | 2 von 51 |
+
+Wo die Fehlalarme im Härtetest liegen (Anteil der vorhergesagten Mittellinie, ±3 px): U-Net 37 % auf Riss, 14 % auf
+Klebefugen-Riss, 4 % auf anderen Objekten, 45 % auf freiem Holz; n150 67 %, 6 %, 10 %, 18 %. Fast alles davon in B025:
+das U-Net sagt dort 12.486 Pixel vorher, 857 davon auf Riss (n150: 1.336, davon 331).
+
+- **Ziel verfehlt.** Laut Plan sollte das U-Net beim Härtetest etwa R 0,79 bei P 0,59 erreichen. Es erreicht R 0,67 bei
+  P 0,37. Der Recall steigt um 0,08 bis 0,09 (Pixel) bzw. 0,03 (Objekte), nicht um 0,15.
+- **Die Vermutung „die Auflösung ist schuld“ stimmt so nicht.** Mit voller Auflösung findet das Modell kaum mehr Risse.
+  Beide Modelle übersehen etwa ein Drittel bis zur Hälfte der Risslänge. Das spricht für zu wenige oder zu
+  uneinheitliche Beispiele, nicht für die falsche Bauart.
+- **Auf bekannten Balkenarten präziser, auf einem fremden Balken unsicherer.** In der Prüfgruppe ist das U-Net
+  deutlich präziser (P 0,76 gegen 0,67, F1 0,66 gegen 0,57). Dort wurde aber auch das beste Modell gewählt, das schönt
+  leicht. Auf B025 markiert es viel freies Holz als Riss: Es verallgemeinert schlechter auf ein neues Holzbild.
+- **Klebefugen-Risse:** Das U-Net sieht ein Drittel davon (16 von 51), ohne sie gelernt zu haben. Zählt man sie als
+  richtig, steigt seine Härtetest-Präzision von 0,37 auf 0,51 (n150: 0,67 auf 0,73). Ein gemeinsames Pixelmodell für
+  beide Rissklassen wäre einen Versuch wert, sobald es mehr Klebefugen-Beispiele im Training gibt.
+- Nicht geprüft: woran es auf B025 scheitert (Bild ansehen: Maserung, Belichtung, Schmutz?), mehrere Läufe mit anderer
+  Saat (ein Lauf schwankt, siehe Prüfgruppen-F1 zwischen den Epochen), Mittelung U-Net und n150.
