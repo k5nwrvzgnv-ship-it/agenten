@@ -19,11 +19,15 @@ from pathlib import Path
 if __package__:
     from . import fugen as fu
     from . import klassen as kl
+    from . import koerperlabel as kla
+    from . import modelle as mo
     from . import saetze as sa
     from . import vorlabeln as vl
 else:
     import fugen as fu
     import klassen as kl
+    import koerperlabel as kla
+    import modelle as mo
     import saetze as sa
     import vorlabeln as vl
 
@@ -33,7 +37,8 @@ KLASSEN = ["live_knot", "dead_knot", "knot_missing", "knot_with_crack", "crack",
 TEILE = ("train", "val", "test", "raus")
 NICHT_IM_LAUF = ("test", "raus")       # "raus" (Jan 29.11.2026): ganz aus dem Durchlauf, auch nicht im Labeln
 EPOCHEN = 60
-LAUFEND = ("bauen", "training", "pruefen")
+EPOCHEN_WAHL = {60: None, 150: 50}     # Epochen -> Geduld (Abbruch nach so vielen Epochen ohne Besserung)
+LAUFEND = ("bauen", "training", "pruefen", "haerte")
 VLAUFEND = ("holen", "rechnen")
 HIER = Path(__file__).resolve().parent
 
@@ -244,6 +249,9 @@ def koerper_veraltet(ordner: Path, namen: list[str]) -> bool:
         return True                                     # Körper von vor den feinen Kacheln (27.11.2026)
     if any("auswahl" not in s for s in json.loads(ziel.read_text(encoding="utf-8")).get("seiten", {}).values()):
         return True                                     # Körper von vor der Auswahl fürs Labeln (27.11.2026)
+    if any(x.get("a_mm") is not None and "abb" not in x for s in json.loads(ziel.read_text(encoding="utf-8")).get("seiten", {}).values()
+           for x in s.get("auswahl", [])):
+        return True                                     # Körper von vor den Fehlstellen in 3D (30.11.2026)
     # koerper.py dabei: neue Rechnung (Serie, senkrecht, Jan 27.11.2026) rechnet alte Körper von selbst neu
     for q in [ordner / "balken.json", Path(__file__).with_name("koerper.py"), Path(__file__).with_name("auswahl.py")] + [ordner / "zuschnitt" / f"{n}.jpg" for n in namen]:
         if not q.exists() or q.stat().st_mtime_ns > stand:
@@ -406,6 +414,8 @@ class Kette:
         self.vlauf: dict | None = None          # Vorlabeln: ein Lauf auf einmal (Mac)
         self.vprozess: subprocess.Popen | None = None
         self._modelle: dict = {}
+        self._register: dict = {}
+        self._kurz: dict = {}
 
     # ------------------------------------------------------ Klassen (klassen.json)
     def klassen(self) -> dict:
@@ -753,6 +763,9 @@ class Kette:
                     raise ValueError(f"Körper ging nicht: {text[-1] if text else e}") from e
             daten = json.loads(ziel.read_text(encoding="utf-8"))
             daten["stand"] = ziel.stat().st_mtime_ns
+        # Fehlstellen bei jeder Anfrage frisch aus den Labels (ändern sich ohne neuen Körper)
+        daten["fehlstellen"] = kla.fehlstellen(daten, {f["name"]: (lb or {}).get("objekte") if (lb := self.label(f)) else None
+                                                       for f in fotos(b)})
         return daten
 
     # ------------------------------------------------------ Training
@@ -819,6 +832,18 @@ class Kette:
         eigen = self.wurzel / "runs" / "segment" / "kodytek-seg1-n1280" / "weights" / "best.pt"
         return str(eigen) if eigen.exists() else "yolo11n-seg.pt"
 
+    def startpfad(self, start: str | None) -> str:
+        """Gewähltes Startmodell -> Pfad für yolo: Grundmodell (yolo11n-seg ...) oder eigener Lauf mit best.pt
+        (weitertrainieren). Ohne Wahl wie bisher (Kodytek, wenn da)."""
+        if not start:
+            return self.startmodell()
+        if start in mo.GRUNDMODELLE:
+            return mo.GRUNDMODELLE[start]
+        pt = self.wurzel / "runs" / "segment" / str(start) / "weights" / "best.pt"
+        if not re.fullmatch(r"[\w.-]+", str(start)) or not pt.exists():
+            raise ValueError("Unbekanntes Startmodell.")
+        return str(pt)
+
     def stand(self) -> dict:
         with self.schloss:
             teile, balken, fertige = self.teile(), [], []
@@ -870,6 +895,10 @@ class Kette:
                 raise ValueError("Es läuft schon ein Training.")
             if self.vlauf and self.vlauf["status"] in VLAUFEND:
                 raise ValueError("Es läuft gerade ein Vorlabeln.")
+            startpfad = self.startpfad(daten.get("start"))
+            epochen = daten.get("epochen", EPOCHEN)
+            if epochen not in EPOCHEN_WAHL:
+                raise ValueError("Unbekannte Dauer.")
             wahl = daten.get("saetze", ["altholz"])
             bekannt = {"altholz", *(x["id"] for x in self.saetze())}
             if not isinstance(wahl, list) or not wahl or not all(isinstance(x, str) and x in bekannt for x in wahl):
@@ -912,7 +941,16 @@ class Kette:
             auftrag["dazu"] = {t: [str(b) for o in fremd for b in sa.bilder_in(o, t) if b.stem not in doppelt]
                                for t in ("train", "val")}
             auftrag["saetze"] = wahl
-            self.lauf = {"name": name, "status": "bauen", "pruefung": art, "fehler": "", "epochen": EPOCHEN,
+            # Härtetest: fertige Fotos der Balken "Nur Test", nie im Training; jedes Modell wird zusätzlich darauf
+            # geprüft, damit Modelle vergleichbar sind (Modellregister)
+            if "altholz" in wahl:
+                auftrag["bilder"] += [
+                    {"name": f["name"], "balken": f["balken"], "teil": "test",
+                     "bild": str(self.ordner / f["balken"] / "zuschnitt" / f"{f['name']}.jpg"),
+                     "objekte": self.label(f)["objekte"]}
+                    for f in self.alle() if teile[f["balken"]]["teil"] == "test" and self.fertig(f)]
+            auftrag["start"], auftrag["epochen"], auftrag["geduld"] = startpfad, epochen, EPOCHEN_WAHL[epochen]
+            self.lauf = {"name": name, "status": "bauen", "pruefung": art, "fehler": "", "epochen": epochen,
                          "ordner": str(self.wurzel / "runs" / "segment" / name)}
             if art == "balken":                 # Aufteilung nach Balken bleibt ab jetzt, damit Läufe vergleichbar sind
                 for i in {f["balken"] for f in fertige}:
@@ -932,8 +970,11 @@ class Kette:
                 subprocess.run([str(self.python), str(HIER / "bilder.py"), "bauen", str(plan)], check=True, stdout=log,
                                stderr=subprocess.STDOUT, cwd=self.wurzel, timeout=1800)
                 befehl = [str(self.yolo), "segment", "train", f"data={auftrag['ziel']}/data.yaml",
-                          f"model={self.startmodell()}", f"epochs={EPOCHEN}", "imgsz=1280", "batch=2", "workers=2",
+                          f"model={auftrag.get('start') or self.startmodell()}",
+                          f"epochs={auftrag.get('epochen', EPOCHEN)}", "imgsz=1280", "batch=2", "workers=2",
                           "device=mps", f"project={self.wurzel / 'runs' / 'segment'}", f"name={lauf['name']}"]
+                if auftrag.get("geduld"):
+                    befehl.append(f"patience={auftrag['geduld']}")
                 ende = self._prozess(lauf, "training", befehl, log)
             with self.schloss:
                 if lauf["status"] == "training" and ende:
@@ -952,8 +993,19 @@ class Kette:
                     print(f"Lauf {lauf['name']}: Altholz-Prüfung Code {ende_pruef}", file=sys.stderr)
                     with self.schloss:
                         lauf["fehler"] = f"Altholz-Prüfung ging nicht: {self._letzte_zeile(pruef_log)}"
+            haerte = Path(auftrag["ziel"]) / "haerte.yaml"
+            if ende == 0 and haerte.exists() and lauf["status"] != "abgebrochen":
+                lauf_ordner = Path(lauf["ordner"])
+                befehl = [str(self.yolo), "segment", "val", f"data={haerte}",
+                          f"model={lauf_ordner / 'weights' / 'best.pt'}", "imgsz=1280", "batch=2", "workers=2",
+                          "device=mps", f"project={lauf_ordner}", "name=haerte", "exist_ok=True"]
+                h_log = self.ordner / f"{lauf['name']}-haerte.log"
+                with h_log.open("w", encoding="utf-8") as log:
+                    if self._prozess(lauf, "haerte", befehl, log):
+                        with self.schloss:
+                            lauf["fehler"] = f"Härtetest ging nicht: {self._letzte_zeile(h_log)}"
             with self.schloss:
-                if lauf["status"] in ("training", "pruefen"):
+                if lauf["status"] in ("training", "pruefen", "haerte"):
                     lauf["status"] = "fertig"
         except (OSError, ValueError, subprocess.SubprocessError) as e:
             print(f"Lauf {lauf['name']}: {e}", file=sys.stderr)
@@ -985,6 +1037,98 @@ class Kette:
             if self.prozess and self.prozess.poll() is None:
                 os.killpg(self.prozess.pid, 15)
             return self.stand()
+
+    # ------------------------------------------------------ Modellregister und Datenüberblick (aufnahme/modelle.py)
+    def daten(self) -> dict:
+        """Daten heute für die Trainingsseite: je Balken Teil, Fotos, fertige und offene Fotos, Objekte je Klasse;
+        Summen, Prüfliste zur Aufteilung, Vorschlag; jetzt = Fingerabdruck jedes fertigen Fotos (Vergleich mit den
+        Modellen). Fertig heißt von einem Menschen bestätigt (Kette.fertig)."""
+        with self.schloss:
+            teile, balken, jetzt = self.teile(), [], {}
+            for i in self.ids():
+                t = teile[i]
+                objekte: dict[int, int] = {}
+                fertig = offen = 0
+                for f in self.gezeigt(self.lesen(i)):
+                    ok, zahl, fa = self._foto_kurz(f)
+                    if not ok:
+                        offen += 1
+                        continue
+                    fertig += 1
+                    for kk, n in zahl.items():
+                        objekte[kk] = objekte.get(kk, 0) + n
+                    if t["teil"] != "raus":
+                        jetzt[f["name"]] = {"balken": i, "teil": t["teil"], "fa": fa}
+                balken.append({"id": i, "teil": t["teil"], "fest": t["fest"], "fertig": fertig, "offen": offen,
+                               "objekte": objekte})
+            k = self.klassen()
+            namen = {x["id"]: x["name"] for x in k["klassen"]}
+            haerte = mo.menge([n for n, f in jetzt.items() if f["teil"] == "test"])
+            return {"balken": balken, "summen": mo.summen(balken), "hinweise": mo.hinweise(balken, namen),
+                    "vorschlag": mo.vorschlag(balken), "haerte_id": haerte["id"] if haerte else None,
+                    "klassen": [{"id": x["id"], "schluessel": x["schluessel"], "name": x["name"]} for x in k["klassen"]],
+                    "jetzt": jetzt}
+
+    def _foto_kurz(self, f: dict) -> tuple[bool, dict, str | None]:
+        """(fertig, Objekte je Klasse, Fingerabdruck) eines Fotos, gemerkt bis sich Label oder Zuschnitt ändern."""
+        p = self.label_pfad(f)
+        stempel = (p.stat().st_mtime_ns if p.exists() else 0, json.dumps((f.get("plan") or {}).get("zuschnitt")))
+        alt = self._kurz.get(p)
+        if alt and alt[0] == stempel:
+            return alt[1]
+        ok = self.fertig(f)
+        x = self.label(f) if ok else None
+        zahl: dict[int, int] = {}
+        for o in (x or {}).get("objekte", []):
+            zahl[o["k"]] = zahl.get(o["k"], 0) + 1
+        wert = (ok, zahl, mo.fingerabdruck(x["objekte"]) if x else None)
+        self._kurz[p] = (stempel, wert)
+        return wert
+
+    def _verlauf_von(self, foto: str) -> list[dict]:
+        """Gespeicherte Stände eines Fotos, auf den heutigen Zuschnitt umgerechnet (wie Kette.label)."""
+        try:
+            f = self.foto(foto)
+        except ValueError:
+            return []
+        p = self.label_pfad(f).with_suffix(".verlauf.jsonl")
+        if not p.exists():
+            return []
+        ergebnis = []
+        for z in p.read_text(encoding="utf-8").splitlines():
+            try:
+                e = json.loads(z)
+            except json.JSONDecodeError:
+                continue
+            if f.get("plan") and "zuschnitt" in e:
+                e = label_umrechnen(e, f["plan"].get("zuschnitt"))
+            ergebnis.append(e)
+        return ergebnis
+
+    def register(self) -> list[dict]:
+        """Alle Modelle in runs/segment mit best.pt, neueste zuerst. Gelesen nur, wenn sich best.pt oder ein Log
+        ändert. Läufe ohne Auftrag (kreuz-, nacht-) bekommen den Labelstand aus dem Verlauf zur Bauzeit."""
+        ergebnis = []
+        for pt in (self.wurzel / "runs" / "segment").glob("*/weights/best.pt"):
+            lauf = pt.parents[1]
+            name = lauf.name
+            if self.lauf and self.lauf["name"] == name and self.lauf["status"] in LAUFEND:
+                continue
+            logs = [self.ordner / f"{name}.log", *sorted(self.wurzel.glob(f"datensaetze/*/plaene/{name}.log"))]
+            extra = [self.ordner / f"{name}-altholz.log", self.ordner / f"{name}-haerte.log", self.ordner / f"{name}.json"]
+            stempel = tuple(x.stat().st_mtime_ns if x.exists() else 0 for x in [pt, *logs, *extra])
+            if self._register.get(name, (None,))[0] != stempel:
+                plan = self.ordner / f"{name}.json"
+                auftrag = json.loads(plan.read_text(encoding="utf-8")) if plan.exists() else None
+                e = mo.eintrag(lauf, logs, auftrag, extra[0], extra[1])
+                daten = mo.yaml_werte((lauf / "args.yaml").read_text(encoding="utf-8")).get("data") \
+                    if (lauf / "args.yaml").exists() else None
+                if not auftrag and daten and Path(daten).exists():
+                    zeit = datetime.fromtimestamp(Path(daten).stat().st_mtime).isoformat(timespec="seconds")
+                    mo.stand_ergaenzen(e, zeit, self._verlauf_von)
+                self._register[name] = (stempel, e)
+            ergebnis.append(self._register[name][1])
+        return sorted(ergebnis, key=lambda e: -(e["zeit"] or 0))
 
     # ------------------------------------------------------ Vorlabeln (docs/plan-vorlabeln.md)
     def modelle(self) -> list[dict]:

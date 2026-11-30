@@ -726,11 +726,13 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   15 mm näher an der Linse als eingetragen), S4 −0,7 %. Geprüft auf dem Server (Playwright, axe), nicht auf dem Mac.
   Nicht geprüft: echter Balken mit mehreren Fotos je Seite (nur künstlich), Feinabgleich am Bildinhalt fehlt (Lage
   längs nur aus mitte_mm). Kleine Seitenbilder S1_k.jpg bis S4_k.jpg (480 px breit) für die Galerie.
-  Feste Ansichten und Koordinatensystem (Jan 30.11.2026): neben 1-4 zwei Knöpfe für die Stirnseiten (links = x 0,
-  rechts; Tasten 5/6), gedrückt zeigt die Fläche vorn. Schalter Achsen (Taste K, im Browser gemerkt): x längs ab dem
-  linken Ende (Bildanfang), y in die Tiefe, z nach oben, Ursprung vorn unten links (Kante Seite 3/4), Teilstriche in mm,
-  Achsen auf verdeckten Kanten gestrichelt. SVG über der Bühne aus der laufenden Matrix von #kk. Geprüft mit Playwright
-  an B002-Kopie (1440/390 px, axe ohne Befund), nicht am Mac.
+  Ansichtswürfel, hochkant, Koordinatensystem (Jan 30.11.2026, „wie bei Fusion 360“): Balken steht hochkant, Seite i
+  liegt nach rotateX(90°·(i-1)), Seite 1 vorn, Höhe (Seiten 1/3) senkrecht. Würfel oben rechts dreht mit, Flächen 1-4
+  und Stirnseiten (schraffiert) wie am Balken, jede Fläche 3 x 3 geteilt: Mitte = Fläche, Rand = Kante (45°),
+  Ecke = Ecke, 26 Ansichten (blickAuf). Abgewandte Würfelflächen nehmen keine Klicks (Chrome trifft sonst Rückseiten).
+  Schalter Achsen (Taste K, im Browser gemerkt): x längs ab dem linken Ende (Bildanfang), y = Breite in die Tiefe,
+  z = Höhe nach oben, Ursprung vorn unten links (Kante Seite 1/4), Teilstriche in mm, verdeckte Achsen gestrichelt.
+  Geprüft mit Playwright an B002-Kopie (Klicks auf Fläche, Kante, Ecke; 1440/390 px, axe ohne Befund), nicht am Mac.
 - Galerie (Jan 26.11.2026, „gleichzeitig Gruppen fürs Training zuordnen, per Drag and Drop“): /galerie (nur Mac-Modus,
   in der Navigation nach Aufnahme), Kette.galerie, /api/galerie. Drei Spalten Training / Prüfung / Nur Test (teile.json,
   wie die Trainingsseite), neueste Balken zuerst. Ziehen oder Pfeil links/rechts auf der Karte setzt den Teil
@@ -925,6 +927,39 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   Fotobox-Balken vom Mac auf dem Server (Fotos der iPhone-App als HEIC wären dort nicht zuschneidbar).
 - Offen: Datenschutz: Fotos liegen bei
   Contabo, Henri und Felix sehen alle Balken.
+
+## Neurolign: Trainingsseite mit Modellregister (Jan 30.11.2026)
+- Anlass (Jan 30.11.): Kreuz- und Nachtläufe gingen nur per Terminal. Die Seite soll zeigen, welche Daten bereitstehen,
+  wie man sie aufteilt (mit Hilfe), welche Modelle es gibt, was sie können und was in sie eingeflossen ist (auch
+  Labelstand), und wie man Modelle durch Weitertrainieren kombiniert. Keine Vorgaben aus dem Wochenende fest verdrahtet.
+- aufnahme/modelle.py (Bordmittel, tests/test_modelle.py): Fingerabdruck je Foto (Klasse und Umriss auf 1e-4, ohne
+  ok/a/g/m), Datenstand eines Modells (aus aufnahmen/altholz-N.json; bei kreuz-/nacht-Läufen aus der data.yaml und
+  dem Verlauf der Labels zur Bauzeit des Datensatzes), Vergleich mit heute (gleich, geaendert, teil, weg, neu,
+  unbekannt), alle Abschlusstabellen eines Logs (Training, dann Härtetest), Prüf- und Härtetest-Menge mit Kennung
+  (Hash der Fotonamen), Prüfliste zur Aufteilung und Vorschlag (gierig mit Tausch, je Klasse nahe 20 % Prüfung,
+  feste, Nur Test und Raus bleiben; ohne Härtetest wird erst einer mit etwa 15 % gezogen).
+- kette.py: daten() (je Balken Teil, fest, fertig, offen, Objekte je Klasse; jetzt = Fingerabdrücke; gemerkt je
+  Labeldatei), register() (alle runs/segment/*/weights/best.pt, Logs aus aufnahmen/ oder datensaetze/*/plaene/),
+  starten nimmt start (Grundmodell yolo11n/s/m-seg oder eigener Lauf = weitertrainieren) und epochen (60 oder 150 mit
+  patience 50). Jedes Training baut die fertigen Fotos der Balken „Nur Test“ als images/test und haerte.yaml mit und
+  prüft best.pt danach darauf (Zustand „haerte“, Log aufnahmen/altholz-N-haerte.log). bilder.py: Teil test.
+- Wege: GET /api/daten (immer lokal, auf dem Server aus der Hauptablage), GET /api/modelle (Mac: Register mit
+  Vergleich; Server: durch den Tunnel, letzter Stand in aufnahmen/modelle-mac.json, Vergleich gegen die Labels des
+  Servers, ohne Mac mac:false und stand_vom). tunnel.WEGE um GET /api/modelle ergänzt.
+- Seite training.html/js/css: links Daten (Teilleiste, Prüfliste, Vorschlag mit Haken und Rückgängig, Klassen je
+  Teil, Balken mit Teil oder Schloss), rechts neues Training und Modellliste (sortierbar nach Zeit oder Güte; Güte =
+  Masken-mAP50-95 auf dem Härtetest, Recall der vier häufigsten Klassen mit Balken, bestes je Klasse umrandet,
+  andere Härtetest-Menge blass), Detail mit Stammbaum, Kurve, R/P je Klasse für Prüfung und Härtetest, Datenstand
+  als Kästchen je Foto, Knopf Weitertrainieren. Teilfarben: Training hell, Prüfung cyan, Nur Test magenta.
+- Befund an echten Daten (Kopie): 14 der bestätigten Fotos gelten gegenüber den Kreuzläufen als „Label geändert“,
+  weil das Zusammenlegen von Ast tot in Ast die Labels ohne Verlaufseintrag umgeschrieben hat (echte Änderung).
+- Geprüft: 413 Tests (neu: test_modelle, Kette mit Härtetest/Start/Weitertrainieren, Server ohne Mac), ruff;
+  Seite an einer Kopie der echten Labels und der 18 Läufe (Prüfmengen aus plan.json nachgebaut) bei 1440 und 390 px
+  gerendert, axe ohne Befund. Nicht geprüft: echter Mac (Logs und data.yaml dort, yolo val auf dem Härtetest),
+  Dienst auf dem Server nicht neu gestartet (Python-Änderung wirkt erst nach Neustart, Seite sofort).
+- Offen (Vorschläge): Nachprüfen alter Modelle auf dem heutigen Härtetest (damit alle vergleichbar bleiben, Klassen
+  der Modelle müssen dafür zugeordnet werden); Kreuzprobe (kreuz.py) als Lauf von der Seite; Zusammenlegen von
+  Klassen fürs Training wählbar; Notiz je Modell; Vorlabel-Modell direkt aus dem Detail wählen.
 
 ## Neurolign: Übergabe an Henri und Felix, Barrierefreiheit (28.11.2026)
 - Zugänge stehen: /etc/caddy/Caddyfile hat den Block neurolign.meldro.de mit basicauth jan, henri, felix (bcrypt),

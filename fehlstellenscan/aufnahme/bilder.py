@@ -1,5 +1,6 @@
 """Bildrechnung der Kette, läuft in der Trainings-.venv (Pillow, numpy, opencv, kein ultralytics):
   python bilder.py schneiden <Foto> <Ziel.jpg> <klein.jpg> <Zuschnitt als JSON>
+  python bilder.py vorschau <Foto> <Vorschau.jpg>   Größe als JSON, Vorschau 2400 px (Server, ohne sips)
   python bilder.py bauen <Auftrag.json>       Auftrag schreibt kette.py
   python bilder.py kacheln <Ziel> <Zuschnitt.jpg> ...   Kacheln fürs Vorlabeln, Größen in <Ziel>/groessen.json"""
 
@@ -14,9 +15,17 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
+try:                                  # Server: HEIC vom iPhone in voller Auflösung (Jan 28.11.2026); der Mac nimmt sips
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+except ImportError:
+    pass
+
 if __package__:
+    from . import fugen as fu
     from . import vorlabeln as vl
 else:
+    import fugen as fu
     import vorlabeln as vl
 
 KACHEL = 1280
@@ -38,6 +47,18 @@ def schneiden(quelle: Path, ziel: Path, klein: Path, zuschnitt: list[float] | No
     vorlaeufig.replace(ziel)
     bild.thumbnail((320, 320))
     bild.save(klein, "JPEG", quality=85)
+
+
+def vorschau(quelle: Path, ziel: Path) -> dict:
+    """Wie sips am Mac: gespeicherte Größe des Originals, JPEG-Vorschau (lange Seite 2400 px, EXIF-Lage angewandt)."""
+    with Image.open(quelle) as roh:
+        groesse = {"breite": roh.width, "hoehe": roh.height}
+        bild = ImageOps.exif_transpose(roh).convert("RGB")
+    bild.thumbnail((2400, 2400))
+    vorlaeufig = ziel.with_suffix(".tmp")
+    bild.save(vorlaeufig, "JPEG", quality=85)
+    vorlaeufig.replace(ziel)
+    return groesse
 
 
 def raster(laenge: int) -> list[int]:
@@ -72,7 +93,8 @@ def bauen(auftrag: dict) -> dict:
         raise FileExistsError(f"{ziel} gibt es schon, nichts überschrieben")
     zahl: dict = {"pruefung": auftrag["pruefung"], "kacheln": Counter(), "objekte": Counter(), "balken": {},
                   "saetze": auftrag.get("saetze", ["altholz"])}
-    for t in ("train", "val"):
+    teile = ("train", "val", "test") if any(e["teil"] == "test" for e in auftrag["bilder"]) else ("train", "val")
+    for t in teile:                         # test: Härtetest (Balken "Nur Test"), nie im Training
         (ziel / "images" / t).mkdir(parents=True)
         (ziel / "labels" / t).mkdir(parents=True)
     altholz_val = []
@@ -117,6 +139,9 @@ def bauen(auftrag: dict) -> dict:
         (ziel / "altholz.yaml").write_text(f"path: {json.dumps(str(ziel))}\ntrain: {wege['train']}\nval: val_altholz.txt\n"
                                            "names:\n" + "".join(f"  {i}: {n}\n" for i, n in enumerate(auftrag["klassen"])))
         zahl["altholz_val"] = len(altholz_val)
+    if "test" in teile:                     # kette.py prüft best.pt nach dem Training damit (Modellregister)
+        (ziel / "haerte.yaml").write_text(f"path: {json.dumps(str(ziel))}\ntrain: images/test\nval: images/test\n"
+                                          "names:\n" + "".join(f"  {i}: {n}\n" for i, n in enumerate(auftrag["klassen"])))
     (ziel / "bericht.json").write_text(json.dumps(zahl, ensure_ascii=False, indent=1))
     return zahl
 
@@ -138,6 +163,10 @@ def kacheln_vorlabeln(ziel: Path, bilder: list[Path]) -> dict:
 if __name__ == "__main__":
     if sys.argv[1] == "kacheln":
         kacheln_vorlabeln(Path(sys.argv[2]), [Path(x) for x in sys.argv[3:]])
+    elif sys.argv[1] == "vorschau":
+        print(json.dumps(vorschau(Path(sys.argv[2]), Path(sys.argv[3]))))
+    elif sys.argv[1] == "fugen":                  # bilder.py fugen <zuschnitt.jpg> '{"abstand_mm":..,"laengs_mm":..}'
+        print(json.dumps(fu.vorschlag(Path(sys.argv[2]), **json.loads(sys.argv[3]))))
     elif sys.argv[1] == "schneiden":
         schneiden(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]), json.loads(sys.argv[5]))
     else:

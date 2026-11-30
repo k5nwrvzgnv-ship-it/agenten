@@ -475,6 +475,48 @@ class TestWeg(unittest.TestCase):
         self.assertEqual({p.name[:4] for p in (d / "val").iterdir()}, {b})
         self.assertEqual(self.ruf("/api/teil", {"balken": a, "teil": "val"})[0], 400)
 
+    def test_haertetest_startmodell_und_register(self):
+        a, na = self.balken(("1", "2"))
+        b, nb = self.balken(("1",))
+        c, nc = self.balken(("1",))
+        self.ruf("/api/teil", {"balken": b, "teil": "val"})
+        self.ruf("/api/teil", {"balken": c, "teil": "test"})
+        for n in na + nb + nc:
+            self.ruf("/api/label", {"name": n, "objekte": [{"k": 4, "ok": True, "p": DREIECK}]})
+        self.assertEqual(self.ruf("/api/training", {"start": "gibtsnicht"})[0], 400)
+        self.assertEqual(self.ruf("/api/training", {"epochen": 7})[0], 400)
+        self.ruf("/api/training", {"start": "yolo11n-seg", "epochen": 150})
+        self.assertEqual(self.warte()["status"], "fertig")
+        d = self.wurzel / "datensaetze" / "altholz-1"
+        self.assertEqual({p.name[:4] for p in (d / "images" / "test").iterdir()}, {c})   # Härtetest, nie im Training
+        self.assertIn("val: images/test", (d / "haerte.yaml").read_text())
+        aufrufe = (self.wurzel / "aufrufe.txt").read_text().splitlines()
+        self.assertIn("model=yolo11n-seg.pt epochs=150", aufrufe[0])
+        self.assertIn("patience=50", aufrufe[0])
+        self.assertTrue(any("segment val" in z and "haerte.yaml" in z for z in aufrufe))
+        self.assertTrue((self.ordner / "altholz-1-haerte.log").exists())
+        lauf = self.wurzel / "runs" / "segment" / "altholz-1"
+        (lauf / "weights").mkdir(exist_ok=True)
+        (lauf / "weights" / "best.pt").write_bytes(b"x")
+        m = self.ruf("/api/modelle")[1]["modelle"]
+        self.assertEqual([e["name"] for e in m], ["altholz-1"])
+        e = m[0]
+        self.assertEqual({f: x["teil"] for f, x in e["stand"]["fotos"].items()},
+                         {**{n: "train" for n in na}, **{n: "val" for n in nb}, **{n: "test" for n in nc}})
+        self.assertEqual(e["vergleich"]["zahl"]["gleich"], 4)
+        self.assertEqual(e["haerte"]["gesamt"]["map50"], 0.746)          # Tabelle aus altholz-1-haerte.log
+        self.ruf("/api/label", {"name": na[0], "objekte": [{"k": 4, "ok": True, "p": [[0.5, 0.5], [0.6, 0.5], [0.6, 0.6]]}]})
+        v = self.ruf("/api/modelle")[1]["modelle"][0]["vergleich"]
+        self.assertEqual((v["fotos"][na[0]], v["zahl"]["gleich"]), ("geaendert", 3))
+        dt = self.ruf("/api/daten")[1]
+        self.assertEqual((dt["summen"]["train"], dt["summen"]["val"], dt["summen"]["test"]), ({"4": 2}, {"4": 1}, {"4": 1}))
+        self.assertTrue(dt["haerte_id"])
+        self.ruf("/api/training", {"start": "altholz-1", "epochen": 60})       # weitertrainieren
+        self.assertEqual(self.warte()["name"], "altholz-2")
+        zeile = (self.wurzel / "aufrufe.txt").read_text().splitlines()[-2]
+        self.assertIn(f"model={lauf / 'weights' / 'best.pt'} epochs=60", zeile)
+        self.assertNotIn("patience", zeile)
+
     def test_unfertige_und_fehler(self):
         _, namen = self.balken(("1", "2"))
         self.ruf("/api/label", {"name": namen[0], "objekte": [{"k": 1, "ok": False, "p": DREIECK}]})

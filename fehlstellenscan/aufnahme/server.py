@@ -35,12 +35,14 @@ if __package__:
     from . import kette as k
     from . import kisicht as ki
     from . import logik as l
+    from . import modelle as mo
     from . import tunnel as t
     from . import zugang as z
 else:
     import kette as k
     import kisicht as ki
     import logik as l
+    import modelle as mo
     import tunnel as t
     import zugang as z
 
@@ -874,6 +876,27 @@ def abgleich_runter(werk: Werk) -> None:
             raise ValueError(f"Labels vom Server holen ging nicht: {letzte[0]}")
 
 
+def modelle_server(server, werk: Werk, ich: str) -> dict:
+    """Server: Register vom Mac (Modelle liegen dort), zuletzt gesehener Stand in aufnahmen/modelle-mac.json, damit
+    die Seite die Modelle auch ohne Mac zeigt. Verglichen wird mit den Labels hier (Hauptablage)."""
+    ablage = werk.kette.ordner / "modelle-mac.json"
+    status, inhalt = t.weiterreichen("GET", "/api/modelle", None, server.schluessel, ich, server.mac_port)
+    mac = False
+    try:
+        j = json.loads(inhalt) if status == 200 else None
+    except json.JSONDecodeError:
+        j = None
+    if isinstance(j, dict) and isinstance(j.get("modelle"), list):
+        mac = True
+        k.schreiben(ablage, {"zeit": datetime.now().isoformat(timespec="seconds"), "modelle": j["modelle"]})
+    elif ablage.exists():
+        j = json.loads(ablage.read_text(encoding="utf-8"))
+    else:
+        j = {"modelle": []}
+    return {"mac": mac, "stand_vom": None if mac else j.get("zeit"),
+            "modelle": mo.mit_vergleich(j["modelle"], werk.kette.daten()["jetzt"])}
+
+
 def training_starten(werk: Werk, daten: dict) -> dict:
     """Mac: erst die Labels vom Server holen (wenn eingerichtet), dann das Training starten. Scheitert der Abgleich,
     startet nichts: sonst trainiert der Mac auf altem Stand."""
@@ -903,7 +926,7 @@ def vorlabel_abholen(server, inhalt: bytes) -> bytes:
             schon = server.abgeholt.get((lauf["id"], b))
             if schon is None:
                 try:
-                    schon = server.werk.kette.vorlabel_einfuegen(e["ergebnis"], "vorlabel")["neu"]
+                    schon = server.werk.kette.vorlabel_einfuegen(e["ergebnis"], "vorlabel", lauf.get("klassen"))["neu"]
                 except (ValueError, OSError) as x:
                     print(f"Vorlabel {b} nicht eingefügt: {x}", file=sys.stderr)
                     e["status"], e["fehler"] = "fehler", f"Einfügen ging nicht: {x}"
@@ -1077,6 +1100,10 @@ class Anfrage(BaseHTTPRequestHandler):
             return self.antwort(200, {"kodytek": len(werk.kette.kodytek())})
         if weg == "/api/training":
             return self.zum_mac("GET", weg, None, ich)
+        if weg == "/api/daten":                          # Daten heute: der Server ist die Hauptablage der Labels
+            return self.antwort(200, werk.kette.daten())
+        if weg == "/api/modelle":
+            return self.antwort(200, modelle_server(self.server, werk, ich))
         if weg == "/api/vorlabeln":
             status, inhalt = t.weiterreichen("GET", weg, None, self.server.schluessel, ich, self.server.mac_port)
             if status == 200:
@@ -1162,6 +1189,8 @@ class Anfrage(BaseHTTPRequestHandler):
             return self.antwort(403, {"fehler": "Nicht erlaubt."})
         try:
             if methode == "GET":
+                if weg == "/api/modelle":
+                    return self.antwort(200, {"modelle": werk.kette.register()})
                 return self.antwort(200, werk.kette.vorlabeln_stand(True) if weg == "/api/vorlabeln"
                                     else werk.kette.stand())
             daten = json.loads(self.koerper(1_000_000))
@@ -1204,6 +1233,11 @@ class Anfrage(BaseHTTPRequestHandler):
             return self.antwort(200, werk.kette.klassen_stand())
         if weg == "/api/training":
             return self.antwort(200, werk.kette.stand())
+        if weg == "/api/daten":
+            return self.antwort(200, werk.kette.daten())
+        if weg == "/api/modelle":
+            return self.antwort(200, {"mac": True, "modelle": mo.mit_vergleich(werk.kette.register(),
+                                                                                werk.kette.daten()["jetzt"])})
         if weg == "/api/vorlabeln":
             return self.antwort(200, werk.kette.vorlabeln_stand())
         if weg == "/api/galerie":

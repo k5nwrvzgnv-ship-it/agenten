@@ -377,6 +377,23 @@ class Tunnel(unittest.TestCase):
         self.eingang = s.tunnel_eingang_bauen(self.mac.werk, 0, SCHLUESSEL)   # für tearDown
         threading.Thread(target=self.eingang.serve_forever, daemon=True).start()
 
+    def test_modelle_vom_mac_bleiben_sichtbar_ohne_mac(self):
+        lauf = self.mac.werk.kette.wurzel / "runs" / "segment" / "nacht-n150"
+        (lauf / "weights").mkdir(parents=True)
+        (lauf / "weights" / "best.pt").write_bytes(b"x")
+        (lauf / "args.yaml").write_text("model: yolo11n-seg.pt\nepochs: 150\n")
+        st, m = self.vom_server("GET", "/api/modelle")
+        self.assertEqual((st, m["mac"], [e["name"] for e in m["modelle"]]), (200, True, ["nacht-n150"]))
+        self.assertIn("vergleich", m["modelle"][0])
+        self.assertEqual(self.vom_server("GET", "/api/daten")[1]["balken"], [])     # Daten vom Server selbst
+        self.eingang.shutdown()
+        self.eingang.server_close()
+        st, m = self.vom_server("GET", "/api/modelle")
+        self.assertEqual((st, m["mac"], [e["name"] for e in m["modelle"]]), (200, False, ["nacht-n150"]))
+        self.assertTrue(m["stand_vom"])
+        self.eingang = s.tunnel_eingang_bauen(self.mac.werk, 0, SCHLUESSEL)   # für tearDown
+        threading.Thread(target=self.eingang.serve_forever, daemon=True).start()
+
     def test_abgleich_scheitert_dann_kein_start(self):
         skript = Path(self.ordner.name) / "abgleich.sh"
         skript.write_text("echo 'ssh: keine Verbindung' >&2; exit 255\n")
