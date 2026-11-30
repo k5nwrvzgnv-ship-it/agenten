@@ -49,7 +49,7 @@ RISS_ANTEIL = 0.6           # so viele Ausschnitte liegen um einen Risspixel (Ri
 LERNRATE = 3e-4
 EPOCHEN, EPOCHEN_PROBE = 150, 2
 GEDULD = 50                 # wie die Nachtläufe: Abbruch nach 50 Epochen ohne Besserung
-VAL_SCHWELLEN = (0.3, 0.5, 0.7)
+VAL_SCHWELLEN = (0.3, 0.5, 0.7, 0.85)     # Probe 30.11.: bestes F1 lag am oberen Rand (0,7)
 SAAT = 20261130
 MITTEL = np.array([0.485, 0.456, 0.406], dtype=np.float32)    # ImageNet
 STREUUNG = np.array([0.229, 0.224, 0.225], dtype=np.float32)
