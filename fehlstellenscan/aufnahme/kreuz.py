@@ -9,8 +9,11 @@ und prüfen jedes Modell zusätzlich als Härtetest.
   python kreuz.py laufen <aufnahmen-Ordner>    Läufe nacheinander, vorhandene (best.pt) werden übersprungen
   python kreuz.py nacht <aufnahmen-Ordner>     Nachtlauf (Jan 29.11.2026): n, s, m mit 150 Epochen, Aufteilung wie
                                                kreuz-g2, dazu n und s mit zusammengelegten Ästen (kreuz-1-aeste)
+  python kreuz.py vorhersagen <aufnahmen-Ordner>   Mac: jedes fertige Modell sagt Prüfgruppe und Härtetest vorher,
+                                               mit Markierung und Bildgrößen nach datensaetze/kreuz-vorhersagen
+  python kreuz.py auswerten <vorhersagen-Ordner>   Server: R und P je Klasse mit IoU 0,3 und 0,5 (Risse sind schmal)
 
-Läuft von Hand auf dem Mac. Kein Claude, kein Netz außer den Standardmodellen (yolo11n/s/m-seg.pt) beim ersten Mal."""
+Läuft von Hand auf dem Mac (außer auswerten). Kein Claude, kein Netz außer den Standardmodellen beim ersten Mal."""
 
 import json
 import os
@@ -37,6 +40,11 @@ NACHT = [("nacht-n150", "yolo11n-seg.pt", False), ("nacht-n150-aeste", "yolo11n-
          ("nacht-s150", "yolo11s-seg.pt", False), ("nacht-s150-aeste", "yolo11s-seg.pt", True),
          ("nacht-m150", "yolo11m-seg.pt", False)]
 KODYTEK = "kodytek-seg1-n1280"
+VORHERSAGEN = "kreuz-vorhersagen"
+VOR_KONF = 0.05                     # Vorhersagen tief speichern, die Schwelle wählt erst die Auswertung
+IOU_SCHWELLEN = (0.3, 0.5)          # 0,3 für schmale Risse (Konzept), 0,5 wie üblich
+KONF = 0.25
+AST_GRUPPE = {0, *AESTE}            # Ast lebend und die drei anderen Astklassen von kreuz-1
 STANDARD = "yolo11n-seg.pt"
 
 
@@ -286,13 +294,195 @@ def bauen(ordner: Path) -> None:
         print(f"  Gruppe {lauf['name']}: prüft {', '.join(lauf['val'])} ({sum(zahl[b] for b in lauf['val'])} Objekte)")
 
 
+# ---------------------------------------------------------------- Vorhersagen (Mac) und Auswertung mit IoU 0,3 (Server)
+
+def yaml_wert(text: str, schluessel: str) -> str | None:
+    """Ein einfacher Wert `schluessel: wert` aus args.yaml oder data.yaml (ohne yaml-Paket), Anführungszeichen weg."""
+    t = re.search(rf"^{schluessel}:\s*(.+?)\s*$", text, flags=re.M)
+    return t[1].strip("'\"") if t else None
+
+
+def namen_aus_yaml(text: str) -> list[str]:
+    namen = {int(t[1]): t[2].strip("'\"") for t in re.finditer(r"^  (\d+):\s*(.+?)\s*$", text, flags=re.M)}
+    return [namen.get(i, str(i)) for i in range(max(namen) + 1)] if namen else []
+
+
+def listen_eines_laufs(lauf_ordner: Path) -> dict[str, Path]:
+    """Aus args.yaml des Laufs: Bildlisten {"pruef": val.txt, "haerte": haerte.txt}. Härtetest liegt in plaene/ neben
+    dem Ordner der data.yaml. Ist val schon der Härtetest (kreuz-alle), gibt es nur "haerte"."""
+    daten = Path(yaml_wert((lauf_ordner / "args.yaml").read_text(encoding="utf-8"), "data"))
+    val = Path(yaml_wert(daten.read_text(encoding="utf-8"), "val"))
+    haerte = daten.parent.parent / "haerte.txt"
+    if daten.name == "haerte.yaml":
+        haerte = daten.parent / "haerte.txt"
+    listen = {}
+    if val.resolve() != haerte.resolve():
+        listen["pruef"] = val
+    if haerte.exists():
+        listen["haerte"] = haerte
+    return listen
+
+
+def label_von_bild(bild: Path) -> Path:
+    """.../images/<teil>/x.jpg -> .../labels/<teil>/x.txt (Aufbau von bilder.bauen)."""
+    return bild.parent.parent.parent / "labels" / bild.parent.name / f"{bild.stem}.txt"
+
+
+def vorhersagen(wurzel: Path, ziel: Path) -> dict[str, str]:
+    """Jeder Lauf unter runs/segment mit best.pt und args.yaml (kreuz-*, nacht-*): yolo predict auf Prüfgruppe und
+    Härtetest. Je Lauf und Teil nach ziel: vorhersage/labels/*.txt (mit Konfidenz), markierung/*.txt, groessen.json;
+    je Lauf data.yaml (Klassennamen). Vorhandenes (groessen.json) wird übersprungen."""
+    from PIL import Image
+    yolo = str(wurzel / ".venv" / "bin" / "yolo")
+    ergebnis = {}
+    for lauf_ordner in sorted((wurzel / "runs" / "segment").glob("*")):
+        pt = lauf_ordner / "weights" / "best.pt"
+        if not (lauf_ordner.name.startswith(("kreuz-", "nacht-")) and pt.exists()
+                and (lauf_ordner / "args.yaml").exists()):
+            continue
+        name = lauf_ordner.name
+        listen = listen_eines_laufs(lauf_ordner)
+        daten = Path(yaml_wert((lauf_ordner / "args.yaml").read_text(encoding="utf-8"), "data"))
+        (ziel / name).mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(daten, ziel / name / "data.yaml")
+        for teil, liste in listen.items():
+            ort = ziel / name / teil
+            if (ort / "groessen.json").exists():
+                continue
+            befehl = [yolo, "segment", "predict", f"model={pt}", f"source={liste}", f"conf={VOR_KONF}",
+                      "imgsz=1280", "device=mps", "save=False", "save_txt=True", "save_conf=True",
+                      f"project={ort}", "name=vorhersage", "exist_ok=True", "verbose=False"]
+            ende = subprocess.run(befehl, cwd=wurzel).returncode
+            if ende:
+                ergebnis[f"{name}/{teil}"] = f"Fehler (Code {ende})"
+                continue
+            (ort / "markierung").mkdir(exist_ok=True)
+            groessen = {}
+            for z in liste.read_text(encoding="utf-8").splitlines():
+                if not z.strip():
+                    continue
+                bild = Path(z.strip())
+                label = label_von_bild(bild)
+                ziel_label = ort / "markierung" / f"{bild.stem}.txt"
+                if label.exists():
+                    shutil.copyfile(label, ziel_label)
+                else:
+                    ziel_label.write_text("", encoding="utf-8")
+                with Image.open(bild) as b:
+                    groessen[bild.stem] = list(b.size)
+            (ort / "groessen.json").write_text(json.dumps(groessen, indent=1), encoding="utf-8")
+            ergebnis[f"{name}/{teil}"] = f"{len(groessen)} Kacheln"
+        print(f"{name}: " + ", ".join(f"{k.split('/')[1]} {v}" for k, v in ergebnis.items()
+                                       if k.startswith(name + "/")), flush=True)
+    return ergebnis
+
+
+def zaehlen(markiert: list, vorhergesagt: list, iou_schwelle: float, konf: float = KONF,
+            gruppe: dict[int, int] | None = None) -> dict[int, list[int]]:
+    """Ein Bild: Objekte als [(klasse, Punkte, konfidenz oder None)]. Vorhersagen ab konf nach Konfidenz absteigend
+    nehmen das noch freie markierte Objekt derselben Klasse mit der höchsten Masken-IoU ab der Schwelle. gruppe
+    bildet Klassen vorher zusammen (z. B. alle Äste). Ergebnis: klasse -> [markiert, vorhergesagt, treffer]."""
+    from auswertung import iou
+    g = gruppe or {}
+    mark = [(g.get(k, k), p) for k, p, _ in markiert]
+    vor = sorted([(g.get(k, k), p, c) for k, p, c in vorhergesagt if c is None or c >= konf],
+                 key=lambda o: -(1.0 if o[2] is None else o[2]))
+    zahl: dict[int, list[int]] = {}
+    for k, _ in mark:
+        zahl.setdefault(k, [0, 0, 0])[0] += 1
+    frei = set(range(len(mark)))
+    for k, pv, _ in vor:
+        zahl.setdefault(k, [0, 0, 0])[1] += 1
+        werte = [(iou(pv, mark[j][1]), j) for j in frei if mark[j][0] == k]
+        werte = [w for w in werte if w[0] >= iou_schwelle]
+        if werte:
+            frei.discard(max(werte)[1])
+            zahl[k][2] += 1
+    return zahl
+
+
+def summe(je_bild: list[dict[int, list[int]]]) -> dict[int, list[int]]:
+    gesamt: dict[int, list[int]] = {}
+    for z in je_bild:
+        for k, (a, b, c) in z.items():
+            s = gesamt.setdefault(k, [0, 0, 0])
+            s[0] += a
+            s[1] += b
+            s[2] += c
+    return gesamt
+
+
+def quote(zaehler: int, nenner: int) -> float | None:
+    return round(zaehler / nenner, 3) if nenner else None
+
+
+def teil_auswerten(ort: Path, namen: list[str], konf: float = KONF) -> dict:
+    """Ein Lauf, ein Teil: je IoU-Schwelle und Klasse markiert, vorhergesagt, R, P; dazu "ast (alle)", wenn der
+    Datensatz die getrennten Astklassen hat (Treffer mit vertauschter Astklasse zählen dort als gefunden)."""
+    import masken as m
+    groessen = json.loads((ort / "groessen.json").read_text(encoding="utf-8"))
+    bilder = []
+    for stem, (breite, hoehe) in sorted(groessen.items()):
+        mark = m.objekte_aus_label((ort / "markierung" / f"{stem}.txt").read_text(encoding="utf-8"), breite, hoehe)
+        datei = ort / "vorhersage" / "labels" / f"{stem}.txt"
+        vor = m.objekte_aus_vorhersage(datei.read_text(encoding="utf-8"), breite, hoehe) if datei.exists() else []
+        bilder.append((mark, vor))
+    getrennt = len(namen) > max(AST_GRUPPE) and namen[0] != "ast"
+    ergebnis = {}
+    for s in IOU_SCHWELLEN:
+        zahl = summe([zaehlen(a, b, s, konf) for a, b in bilder])
+        tabelle = {namen[k] if k < len(namen) else str(k): {"markiert": a, "vorhergesagt": b, "treffer": c,
+                                                             "R": quote(c, a), "P": quote(c, b)}
+                   for k, (a, b, c) in sorted(zahl.items())}
+        if getrennt:
+            gruppe = {k: 0 for k in AST_GRUPPE}
+            a, b, c = summe([zaehlen(x, y, s, konf, gruppe) for x, y in bilder]).get(0, [0, 0, 0])
+            tabelle["ast (alle)"] = {"markiert": a, "vorhergesagt": b, "treffer": c, "R": quote(c, a), "P": quote(c, b)}
+        ergebnis[str(s)] = tabelle
+    return {"kacheln": len(bilder), "konfidenz": konf, "iou": ergebnis}
+
+
+def auswerten(ordner: Path, konf: float = KONF) -> dict:
+    """Alle Läufe im Vorhersage-Ordner; schreibt iou-auswertung.json dorthin."""
+    gesamt = {}
+    for lauf in sorted(p for p in ordner.iterdir() if (p / "data.yaml").exists()):
+        namen = namen_aus_yaml((lauf / "data.yaml").read_text(encoding="utf-8"))
+        gesamt[lauf.name] = {teil.name: teil_auswerten(teil, namen, konf)
+                             for teil in sorted(lauf.iterdir()) if (teil / "groessen.json").exists()}
+    (ordner / "iou-auswertung.json").write_text(json.dumps(gesamt, ensure_ascii=False, indent=1), encoding="utf-8")
+    return gesamt
+
+
+def text(gesamt: dict, klassen: tuple[str, ...] = ("crack", "ast (alle)", "ast", "nagelloch")) -> str:
+    """Kurztabelle: je Lauf und Teil die genannten Klassen, R / P bei IoU 0,3 und 0,5 (alle in der JSON-Datei)."""
+    zeilen = [f"{'Lauf':22} {'Teil':7} {'Klasse':18} {'mark':>5}  R/P IoU 0,3   R/P IoU 0,5"]
+    for lauf, teile in gesamt.items():
+        for teil, e in teile.items():
+            t3, t5 = e["iou"]["0.3"], e["iou"]["0.5"]
+            for k in t3:
+                if k not in klassen:
+                    continue
+                f = lambda z: "-" if z is None else f"{z:.2f}"  # noqa: E731
+                zeilen.append(f"{lauf:22} {teil:7} {k:18} {t3[k]['markiert']:5}  {f(t3[k]['R'])} / {f(t3[k]['P'])}"
+                              f"   {f(t5[k]['R'])} / {f(t5[k]['P'])}")
+    return "\n".join(zeilen)
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] not in ("bauen", "laufen", "nacht"):
+    if len(sys.argv) != 3 or sys.argv[1] not in ("bauen", "laufen", "nacht", "vorhersagen", "auswerten"):
         raise SystemExit(__doc__)
     ort = Path(sys.argv[2]).expanduser().resolve()
+    if sys.argv[1] == "auswerten":
+        print(text(auswerten(ort)))
+        print(f"\nAlle Klassen: {ort / 'iou-auswertung.json'}")
+        raise SystemExit(0)
     saetze = ort.parent / "datensaetze"
     if sys.argv[1] == "bauen":
         bauen(ort)
+    elif sys.argv[1] == "vorhersagen":
+        ziel = saetze / VORHERSAGEN
+        vorhersagen(ort.parent, ziel)
+        print(f"Fertig: {ziel}")
     elif sys.argv[1] == "laufen":
         laufen(ort.parent, saetze / SATZ / "plaene")
     else:

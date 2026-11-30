@@ -44,6 +44,12 @@ die können später als Dateien Eingabe werden).
   die Güte von 0,14 auf 0,22, Äste zusammen auf 0,28; s und m bringen nichts mehr; Risse R 0,35 bis 0,52 bei P 0,15
   bis 0,49. Weiter offen: IoU 0,3 für Risse, mehr bestätigte Fotos (B004 bis B008), Modelle mit Ast-Klasse sind
   nicht fürs Vorlabel in Neurolign nutzbar.
+- Risse mit IoU 0,3 (30.11.2026, gebaut, Ergebnis offen): `kreuz.py vorhersagen <aufnahmen>` am Mac lässt jedes
+  fertige Modell (kreuz-*, nacht-*) Prüfgruppe und Härtetest vorhersagen (conf 0,05, mit Markierung und Bildgrößen,
+  nach datensaetze/kreuz-vorhersagen). `kreuz.py auswerten <ordner>` am Server (ohne ultralytics, ohne Claude) zählt
+  je Klasse R/P bei Konfidenz 0,25 mit IoU 0,3 und 0,5, dazu „ast (alle)“; schreibt iou-auswertung.json. Eigene
+  Zuordnung, darum weichen die 0,5-Zahlen von den ultralytics-Logs ab (die nehmen die Schwelle mit bestem F1).
+  Ablauf für Jan: kreuz.py per scp auf den Mac, dort vorhersagen, Ordner per scp nach data/laeufe/kreuz/vorhersagen.
 - Alle 13 Läufe fertig und ausgewertet (29.11.2026 spät, Mac, Ergebnisse unter data/laeufe/kreuz/): Zusammenfassung für
   den Call in docs/ergebnis-training-30-11.md. Riss R 0,2 bis 0,35 (Härtetest), Ast mit Riss 0,5, Äste lebend 0,41
   mit Kodytek-Start gegen 0,22 ohne, halbe Daten schlechter, seltene Klassen 0. Kein Beleg für Machbarkeit, aber

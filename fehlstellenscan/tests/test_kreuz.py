@@ -198,5 +198,73 @@ class Dateien(unittest.TestCase):
         self.assertIn("name=haerte", aufrufe)
 
 
+def quadrat(x, y, a, b=None):
+    import numpy as np
+    b = b or a
+    return np.array([[x, y], [x + a, y], [x + a, y + b], [x, y + b]], dtype=float)
+
+
+class IouAuswertung(unittest.TestCase):
+    def test_schmaler_riss_zaehlt_erst_bei_iou_0_3(self):
+        # markiert 100 x 3, vorhergesagt 100 x 9 darüber: IoU 0,4 (Raster mit Rand), also Treffer nur bei 0,3
+        mark = [(4, quadrat(0, 0, 100, 3), None)]
+        vor = [(4, quadrat(0, 0, 100, 9), 0.6)]
+        self.assertEqual(kz.zaehlen(mark, vor, 0.3)[4], [1, 1, 1])
+        self.assertEqual(kz.zaehlen(mark, vor, 0.5)[4], [1, 1, 0])
+
+    def test_konfidenz_und_jede_markierung_nur_einmal(self):
+        mark = [(4, quadrat(0, 0, 20), None)]
+        vor = [(4, quadrat(0, 0, 20), 0.9), (4, quadrat(1, 1, 20), 0.8), (4, quadrat(0, 0, 20), 0.1)]
+        self.assertEqual(kz.zaehlen(mark, vor, 0.3)[4], [1, 2, 1])
+
+    def test_ast_gruppe_zaehlt_vertauschte_astklasse(self):
+        mark = [(1, quadrat(0, 0, 20), None)]
+        vor = [(3, quadrat(0, 0, 20), 0.9)]
+        self.assertEqual(kz.zaehlen(mark, vor, 0.5)[1], [1, 0, 0])
+        self.assertEqual(kz.zaehlen(mark, vor, 0.5, gruppe={k: 0 for k in kz.AST_GRUPPE})[0], [1, 1, 1])
+
+    def test_listen_eines_laufs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            w = Path(tmp)
+            plaene = w / "satz" / "plaene"
+            (plaene / "kreuz-g1").mkdir(parents=True)
+            (plaene / "haerte.txt").write_text("x\n")
+            (plaene / "kreuz-g1" / "val.txt").write_text("y\n")
+            (plaene / "kreuz-g1" / "data.yaml").write_text(f'path: "{w}"\nval: "{plaene / "kreuz-g1" / "val.txt"}"\n')
+            (plaene / "haerte.yaml").write_text(f'val: "{plaene / "haerte.txt"}"\n')
+            lauf = w / "runs" / "kreuz-g1"
+            lauf.mkdir(parents=True)
+            (lauf / "args.yaml").write_text(f"task: segment\ndata: {plaene / 'kreuz-g1' / 'data.yaml'}\n")
+            self.assertEqual(kz.listen_eines_laufs(lauf), {"pruef": plaene / "kreuz-g1" / "val.txt",
+                                                           "haerte": plaene / "haerte.txt"})
+            (lauf / "args.yaml").write_text(f"data: {plaene / 'haerte.yaml'}\n")
+            self.assertEqual(kz.listen_eines_laufs(lauf), {"haerte": plaene / "haerte.txt"})
+        self.assertEqual(kz.label_von_bild(Path("/s/images/val/B023_1.jpg")), Path("/s/labels/val/B023_1.txt"))
+
+    def test_auswerten_ordner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            o = Path(tmp)
+            teil = o / "nacht-n150" / "haerte"
+            (teil / "markierung").mkdir(parents=True)
+            (teil / "vorhersage" / "labels").mkdir(parents=True)
+            namen = ["live_knot", "dead_knot", "knot_missing", "knot_with_crack", "crack"]
+            (o / "nacht-n150" / "data.yaml").write_text("path: x\nnames:\n" + "".join(
+                f"  {i}: {n}\n" for i, n in enumerate(namen)))
+            (teil / "groessen.json").write_text(json.dumps({"a": [100, 100], "b": [100, 100]}))
+            (teil / "markierung" / "a.txt").write_text("4 0 0 1 0 1 0.03 0 0.03\n1 0 0.5 0.2 0.5 0.2 0.7 0 0.7\n")
+            (teil / "markierung" / "b.txt").write_text("")
+            (teil / "vorhersage" / "labels" / "a.txt").write_text(
+                "4 0 0 1 0 1 0.09 0 0.09 0.7\n0 0 0.5 0.2 0.5 0.2 0.7 0 0.7 0.9\n")
+            ergebnis = kz.auswerten(o)
+            e = ergebnis["nacht-n150"]["haerte"]
+            self.assertEqual(e["kacheln"], 2)
+            self.assertEqual(e["iou"]["0.3"]["crack"]["R"], 1.0)
+            self.assertEqual(e["iou"]["0.5"]["crack"]["R"], 0.0)
+            self.assertEqual(e["iou"]["0.5"]["dead_knot"]["R"], 0.0)
+            self.assertEqual(e["iou"]["0.5"]["ast (alle)"]["R"], 1.0)
+            self.assertTrue((o / "iou-auswertung.json").exists())
+            self.assertIn("crack", kz.text(ergebnis))
+
+
 if __name__ == "__main__":
     unittest.main()
