@@ -49,3 +49,28 @@ Vorlabels und fehlen. 16 Fotos trainieren, 6 Fotos (B023, B025) sind Härtetest 
   Datenbedarf, nicht die Grenze des Ansatzes.
 - Der Weg zu mehr Daten: Vorlabeln mit KI-Sicht, Menschen bestätigen (B004 bis B008, 384 Fotos warten).
 - Nicht geprüft: IoU 0,3 für Risse, Konfidenzschwelle (Standard statt 0,25), Prüfung der Modelle auf B004 bis B008.
+
+## Nachtlauf (29./30.11.2026): länger trainiert, größere Modelle, Äste zusammengelegt
+Gleiche Aufteilung wie kreuz-g2 (Prüfgruppe B009, B013, B027; Härtetest B023, B025), 150 Epochen mit Abbruch bei
+50 Epochen ohne Besserung, Start von den COCO-Gewichten. Gütezahl = Masken-mAP50-95 auf der Prüfgruppe.
+
+| Lauf | Epochen (beste) | Güte Prüfgruppe | Riss Härtetest R / P | Ast Härtetest R / P |
+|---|---|---|---|---|
+| g2, 40 Epochen, Start yolo11n | 40 (39) | 0,139 | 0,27 / 0,70 | Ast lebend 0,17 / 0,63 |
+| n, 150 Epochen | 150 (140) | 0,221 | 0,52 / 0,22 | Ast lebend 0,30 / 0,72 |
+| n, Äste zusammen | 93 (84) | 0,282 | 0,35 / 0,46 | Ast 0,42 / 0,58 |
+| s, 150 Epochen | 132 (82) | 0,220 | 0,40 / 0,49 | Ast lebend 0,10 / 0,56 |
+| s, Äste zusammen | 117 (84) | 0,274 | 0,37 / 0,41 | Ast 0,36 / 0,84 |
+| m, 150 Epochen | 105 (97) | 0,220 | 0,51 / 0,15 | Ast lebend 0,07 / 0,75 |
+
+- Länger trainieren war der größte Gewinn: Güte 0,14 auf 0,22 ohne ein neues Foto.
+- Äste zusammenlegen bringt noch einmal etwa 0,05 bis 0,06 (0,22 auf 0,28) und die beste Astzahl (Ast R 0,42 P 0,58;
+  mit Modell s R 0,36 P 0,84).
+- Größere Modelle (s, m) helfen bei dieser Datenmenge nicht: gleiche Güte wie n, nach etwa 80 bis 100 Epochen kein
+  Fortschritt mehr, m ist beim Ast sogar schlechter.
+- Risse: R 0,35 bis 0,52, aber P nur 0,15 bis 0,49. Das Modell findet mehr, liefert aber viele falsche. Weiter unter
+  dem Ziel (R 0,7). Kein Durchbruch.
+- Nagel-/Schraubloch in der Prüfgruppe (19 Objekte, ohne Überlappung gezählt): R 0,63 bis 0,90, P 0,75 bis 0,90. Mit
+  genug Beispielen lernbar. Härtetest hat nur 7, dort keine Aussage.
+- Abplatzung, Klebefuge, Bohrloch: weiter keine Aussage.
+- Unsicherheit: eine Aufteilung, ein Durchlauf je Modell. Unterschiede unter etwa 0,05 können Zufall sein.
