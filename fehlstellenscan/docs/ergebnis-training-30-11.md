@@ -74,3 +74,31 @@ Gleiche Aufteilung wie kreuz-g2 (Prüfgruppe B009, B013, B027; Härtetest B023, 
   genug Beispielen lernbar. Härtetest hat nur 7, dort keine Aussage.
 - Abplatzung, Klebefuge, Bohrloch: weiter keine Aussage.
 - Unsicherheit: eine Aufteilung, ein Durchlauf je Modell. Unterschiede unter etwa 0,05 können Zufall sein.
+
+## Risse mit IoU 0,3 (30.11.2026)
+Alle 18 Modelle haben am Mac Prüfgruppe und Härtetest vorhergesagt, ausgewertet am Server mit `kreuz.py auswerten`
+(eigene Zuordnung der Masken, Konfidenz fest 0,25). Deshalb weichen die Zahlen bei IoU 0,5 etwas von den Tabellen
+oben ab (ultralytics nennt R/P bei der Schwelle mit bestem F1). Alle Klassen: data/laeufe/kreuz/vorhersagen/iou-auswertung.json.
+
+| Lauf | Riss Härtetest (113) R / P, IoU 0,3 | IoU 0,5 | Riss Prüfgruppe R / P, IoU 0,3 | IoU 0,5 |
+|---|---|---|---|---|
+| Kodytek-Start, Mittel g1 bis g4 | 0,20 / 0,57 | 0,14 / 0,39 | 0,12 / 0,65 (702) | 0,06 / 0,32 |
+| yolo11n-Start, Mittel g1 bis g4 | 0,23 / 0,77 | 0,21 / 0,73 | 0,15 / 0,61 (702) | 0,09 / 0,38 |
+| Kodytek, halbe Daten | 0,24 / 0,40 | 0,04 / 0,08 | 0,21 / 0,44 (702) | 0,07 / 0,14 |
+| n, 150 Epochen | 0,42 / 0,74 | 0,36 / 0,63 | 0,18 / 0,65 (151) | 0,11 / 0,40 |
+| n, Äste zusammen | 0,33 / 0,66 | 0,27 / 0,55 | 0,19 / 0,74 | 0,11 / 0,44 |
+| s, 150 Epochen | 0,34 / 0,76 | 0,31 / 0,70 | 0,27 / 0,64 | 0,16 / 0,38 |
+| s, Äste zusammen | 0,57 / 0,38 | 0,48 / 0,32 | 0,28 / 0,51 | 0,19 / 0,34 |
+| m, 150 Epochen | 0,49 / 0,40 | 0,42 / 0,35 | 0,28 / 0,57 | 0,20 / 0,40 |
+
+Prüfgruppe der kreuz-Läufe: alle vier Gruppen zusammengezählt (jedes Foto einmal), bei den Nachtläufen nur Gruppe g2.
+
+- IoU 0,3 hebt den Riss-Recall um etwa 0,05 bis 0,10, auf der Prüfgruppe teils auf das Doppelte, aber auf niedrigem
+  Stand. Bestes Ergebnis: R 0,57 (s, Äste zusammen), dann aber P 0,38. Ausgewogen am besten ist n mit 150 Epochen:
+  R 0,42 bei P 0,74.
+- Schluss: Die strenge Messung erklärt nur einen kleinen Teil. Die Modelle übersehen die meisten Risse wirklich, sie
+  setzen sie nicht nur ungenau. Ziel R 0,7 bleibt weit weg. Nach dem Erfolgskriterium: „schlecht“ bis knapp „offen“
+  (nur die Nachtläufe im Härtetest erreichen 0,4).
+- Auffällig: Die Prüfgruppen-Risse (vor allem B021 mit vielen feinen Rissen) sind viel schwerer als der Härtetest.
+- Äste (alle Astklassen zusammen gezählt, vertauschte Astklasse = gefunden): Härtetest R 0,34 bis 0,43, IoU 0,3 ändert
+  dort kaum etwas. Äste scheitern am Finden, nicht an der Form.
