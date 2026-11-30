@@ -50,6 +50,9 @@ die können später als Dateien Eingabe werden).
   IoU 0,3 hebt Riss-R nur um etwa 0,05 bis 0,10: bestes n150 R 0,42 P 0,74, s-Äste R 0,57 P 0,38 (Härtetest);
   Prüfgruppe 0,12 bis 0,28. Die Modelle übersehen Risse wirklich. Vorhersagen ab 0,05 liegen dort, eine andere
   Konfidenzschwelle lässt sich ohne Mac prüfen (kreuz.KONF bzw. auswerten(ordner, konf)).
+- Konfidenzschwelle geprüft (30.11.2026, Nachtläufe, ergebnis-training-30-11.md): verschiebt nur zwischen R und P, kein
+  Modell erreicht R 0,7 bei brauchbarem P. Kompromiss n150 bei 0,15: Riss R 0,54 P 0,57 (Härtetest). Für Vorlabel 0,10
+  bis 0,15 sinnvoll; in Neurolign ist sie je Vorlabel einstellbar (vorlabeln.py KONF 0,25, Bereich 0,05 bis 0,95).
 - Alle 13 Läufe fertig und ausgewertet (29.11.2026 spät, Mac, Ergebnisse unter data/laeufe/kreuz/): Zusammenfassung für
   den Call in docs/ergebnis-training-30-11.md. Riss R 0,2 bis 0,35 (Härtetest), Ast mit Riss 0,5, Äste lebend 0,41
   mit Kodytek-Start gegen 0,22 ohne, halbe Daten schlechter, seltene Klassen 0. Kein Beleg für Machbarkeit, aber

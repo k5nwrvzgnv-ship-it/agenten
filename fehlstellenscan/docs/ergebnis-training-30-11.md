@@ -102,3 +102,25 @@ Prüfgruppe der kreuz-Läufe: alle vier Gruppen zusammengezählt (jedes Foto ein
 - Auffällig: Die Prüfgruppen-Risse (vor allem B021 mit vielen feinen Rissen) sind viel schwerer als der Härtetest.
 - Äste (alle Astklassen zusammen gezählt, vertauschte Astklasse = gefunden): Härtetest R 0,34 bis 0,43, IoU 0,3 ändert
   dort kaum etwas. Äste scheitern am Finden, nicht an der Form.
+
+## Konfidenzschwelle (30.11.2026)
+Dieselben Vorhersagen der Nachtläufe, nur die Schwelle verändert (`kreuz.teil_auswerten(ordner, namen, konf)`,
+alle Werte in data/laeufe/kreuz/vorhersagen/schwellen.json). Riss, IoU 0,3, R / P:
+
+| Lauf | Teil | 0,05 | 0,10 | 0,15 | 0,25 (Standard) | 0,35 |
+|---|---|---|---|---|---|---|
+| n, 150 Epochen | Härtetest | 0,62 / 0,32 | 0,57 / 0,46 | 0,54 / 0,57 | 0,42 / 0,74 | 0,31 / 0,85 |
+| n, 150 Epochen | Prüfgruppe | 0,40 / 0,32 | 0,33 / 0,44 | 0,27 / 0,51 | 0,18 / 0,65 | 0,15 / 0,74 |
+| s, 150 Epochen | Härtetest | 0,56 / 0,39 | 0,50 / 0,52 | 0,48 / 0,64 | 0,34 / 0,76 | 0,25 / 0,82 |
+| s, Äste zusammen | Härtetest | 0,73 / 0,12 | 0,68 / 0,20 | 0,64 / 0,28 | 0,57 / 0,38 | 0,53 / 0,51 |
+| m, 150 Epochen | Härtetest | 0,66 / 0,14 | 0,60 / 0,22 | 0,55 / 0,27 | 0,49 / 0,40 | 0,41 / 0,49 |
+
+- Die Schwelle verschiebt nur zwischen Finden und Fehlalarm. Kein Modell erreicht R 0,7 bei brauchbarer Präzision.
+  R 0,68 gibt es nur mit P 0,20 (vier von fünf Funden falsch).
+- Bester Kompromiss für Risse: n mit 150 Epochen bei 0,15: R 0,54, P 0,57 im Härtetest (Standard 0,25: 0,42 / 0,74).
+  Auf der Prüfgruppe bleibt es schwach (R 0,27 bei P 0,51).
+- Äste (n, Härtetest, IoU 0,3): 0,05 gibt R 0,47 P 0,51, 0,25 gibt R 0,37 P 0,70. Nagelloch (Prüfgruppe) bleibt über alle
+  Schwellen bei R 0,90.
+- Für ein Vorlabel, das ein Mensch bestätigt, ist eine niedrigere Schwelle (0,10 bis 0,15) sinnvoll: Fehlalarme löscht
+  man schnell, übersehene Risse muss man selbst zeichnen. Für eine Aussage „erkennt Risse“ ändert die Schwelle nichts.
+- Vorsicht: Die Schwelle ist hier an denselben Fotos gewählt, an denen gemessen wird, also leicht geschönt.
