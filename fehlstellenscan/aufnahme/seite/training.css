@@ -43,6 +43,11 @@ tr.ohne td{color:var(--l)}
 .zelle{position:relative;font-variant-numeric:tabular-nums;background:linear-gradient(90deg,var(--pr) calc(var(--q)*100%),transparent 0) no-repeat left bottom 4px/100% 2px}.nichts{color:var(--ra)}
 #liste .zelle{min-width:56px}#liste th{white-space:normal!important;vertical-align:bottom;line-height:1.25}#liste td{white-space:nowrap}#liste td:nth-child(2){color:var(--l);font-size:13px}#liste .zelle{width:84px}.zelle.best{background-color:color-mix(in srgb,var(--pr) 22%,transparent);color:var(--w);font-weight:600}
 .stand{display:flex;width:72px;height:6px;margin-top:4px;margin-left:auto}
+/* Kreuzvalidierung: Gruppenzeile mit Pfeil, Einzelläufe eingerückt, Spanne min bis max unter dem Mittel */
+.kgruppe{display:inline-flex;align-items:center;gap:4px}.kgruppe .ic{width:16px;height:16px;transition:transform .15s}.kgruppe[aria-expanded=true] .ic{transform:rotate(90deg)}
+.kgruppe .anzahl{display:inline;color:var(--l);font-weight:400}
+#liste tr.glied td{border-bottom-color:transparent;padding-top:3px;padding-bottom:3px}#liste tr.glied td:first-child{padding-left:28px}#liste tr.glied .mname{font-weight:400;color:var(--t)}
+.spanne{position:absolute;left:calc(var(--a)*100%);width:calc((var(--b) - var(--a))*100%);bottom:9px;height:2px;background:var(--l);opacity:.6}
 #bester{font-size:14px}#bester b{color:var(--t);font-weight:500}
 /* Zustände des Datenstands */
 .z-gleich{background:var(--ra)}.z-geaendert{background:var(--gelb)}.z-teil{background:var(--pr)}.z-neu{background:transparent;box-shadow:inset 0 0 0 1.5px var(--gr)}

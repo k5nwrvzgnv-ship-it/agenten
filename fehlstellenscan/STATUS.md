@@ -98,8 +98,9 @@ die können später als Dateien Eingabe werden).
   `systemd-run --user --scope -p MemoryMax=1500M .venv/bin/python aufnahme/ergebnis.py bauen
   data/laeufe/kreuz/vorhersagen data/neurolign/aufnahmen` (30 s, alle 19 Läufe). Aufgeräumt: Balkentabelle eingeklappt.
   Lesehilfe für die Gruppe: docs/lesehilfe-training.md. Geprüft mit Playwright am echten Dienst und an Kopie
-  (1440/390), Prüfer in frischem Kontext, eine Korrekturrunde (Tooltips). Offen, Jan entscheidet: die zwölf kreuz-Läufe
-  in der Modellliste zu drei Zeilen (standard, kodytek, halb) mit Mittelwert zusammenfassen. axe meldet zwei alte
+  (1440/390), Prüfer in frischem Kontext, eine Korrekturrunde (Tooltips). Modellliste (Jan 30.11.2026 „Ja, zusammenfassen“):
+  kreuz-g1..g4-<Art> als eine Zeile kreuz-<Art> mit Mittel (Güte, R je Klasse, Spanne min bis max als graue Linie),
+  aufklappbar (training.js KREUZ, gruppe); „Bestes je Klasse“ vergleicht die Mittel. axe meldet zwei alte
   Kontrastbefunde (blasse Modellzeilen, legend im Trainingsformular ohne Mac).
 - Vorlabeln verbessert (Jan 30.11.2026, live, Test an B008 S3 07 mit nacht-n150 bei 15 %: 47 -> 38 Vorschläge):
   vorlabeln.einfuegen ersetzt mit gewählten Klassen nur deren offene Vorlabel (Risse vom Modell, Äste von KI-Sicht

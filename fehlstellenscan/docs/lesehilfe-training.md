@@ -48,7 +48,8 @@ zeigt die Seite überall zuerst den Härtetest.
 - **nacht-…**: Nachtläufe 29./30.11., Größe n/s/m, 150 Epochen, Prüfung B009/B013/B027. „-aeste“: alle Äste als eine
   Klasse. nacht-n150 ist derzeit das beste Gesamtmodell.
 - **kreuz-g1 bis g4**: Kreuzvalidierung. Vier Läufe derselben Art, jeder mit einer anderen Balkengruppe als Prüfung.
-  Einzeln sagen sie wenig, zusammen zeigen sie, wie stark das Ergebnis von den Balken abhängt. „standard“ = Start
+  Einzeln sagen sie wenig, zusammen zeigen sie, wie stark das Ergebnis von den Balken abhängt. Darum stehen sie in der
+  Liste als eine Zeile je Art. „standard“ = Start
   yolo11n, „kodytek“ = Start vom Kodytek-Modell, „halb“ = nur halbe Trainingsdaten.
 - **kreuz-alle**: alle Balken im Training, Prüfung = Härtetest.
 - **riss-unet**: Pixelmodell nur für Risse (Abschnitt Risse), im Ergebnis mit wählbar.
@@ -57,9 +58,10 @@ zeigt die Seite überall zuerst den Härtetest.
 
 - Neu: Ergebnis ganz oben. Die alten Rissbilder je Lauf unten sind weg (das Ergebnis zeigt dasselbe genauer und für
   alle Klassen). Die Balkentabelle ist eingeklappt (braucht man nur zum Umverteilen der Teile).
-- Offen, zum Entscheiden: Die Modellliste zeigt 21 Läufe flach. Die zwölf kreuz-Läufe ließen sich zu drei Zeilen
-  (standard, kodytek, halb) mit Mittelwert und Streuung zusammenfassen, aufklappbar zu den vier Einzelläufen.
-  Das wäre die größte Entlastung der Seite.
+- Die zwölf kreuz-Läufe stehen in der Modellliste als drei Zeilen (kreuz-standard, kreuz-kodytek, kreuz-halb) mit
+  dem Mittel der vier Läufe. Die graue Linie unter einer Zahl zeigt die Spanne vom schlechtesten bis zum besten Lauf
+  (Maus darüber nennt die Werte). Pfeil aufklappen zeigt g1 bis g4 einzeln; ein Einzellauf lässt sich wie jedes Modell
+  anklicken und im Ergebnis ansehen. „Bestes je Klasse“ vergleicht die Mittel, nicht den glücklichsten Einzellauf.
 
 ## Nach neuen Vorhersagen vom Mac
 

@@ -68,25 +68,43 @@ function spalten(){// die häufigsten Klassen im Training heute, als Spalten der
 function klasseVon(e,s){const q=e.haerte||e.pruef;if(!q)return null;return q.klassen[s]||Object.entries(q.klassen).find(([k])=>ALIAS[k]===s)?.[1]||null}
 function standLeiste(v){const z=v.zahl,n=Object.values(z).reduce((a,b)=>a+b,0)||1;
  return `<span class="leiste stand" role="img" aria-label="${Object.entries(z).filter(([,c])=>c).map(([k,c])=>`${c} ${ZUST[k]}`).join(', ')}">${Object.entries(z).filter(([,c])=>c).map(([k,c])=>`<i class="z-${k}" style="flex:${c}"></i>`).join('')}</span>`}
+/* Kreuzvalidierung (Jan 30.11.2026): die vier Läufe einer Art (kreuz-g1-standard ... kreuz-g4-standard) sind eine Zeile mit
+   Mittelwerten, aufklappbar. Einzeln sagen sie wenig, zusammen zeigen sie die Streuung über die Balkengruppen. */
+const KREUZ=/^kreuz-g\d+-(.+)$/;let OFFEN=new Set;
+const mittel=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+function gruppe(art,glieder){const vg=glieder.every(vergleichbar),q=x=>x.haerte||x.pruef;
+ const kl=s=>{const w=glieder.map(e=>klasseVon(e,s)).filter(Boolean);return w.length?{r:mittel(w.map(k=>k.r)),p:mittel(w.map(k=>k.p)),objekte:w[0].objekte,von:Math.min(...w.map(k=>k.r)),bis:Math.max(...w.map(k=>k.r)),n:w.length}:null};
+ return{gruppe:true,name:'kreuz-'+art,art,glieder,zeit:Math.max(...glieder.map(e=>e.zeit||0)),eltern:[...new Set(glieder.map(e=>e.eltern))].join(', '),
+  fotos:glieder.map(e=>Object.keys(e.stand.fotos).length),map:mittel(glieder.map(guete).filter(x=>x!=null)),vg,kl}}
 function malModelle(){
- if(!M)return;const L=[...M.modelle],cols=spalten();
- L.sort(SORT==='guete'?(a,b)=>(vergleichbar(b)-vergleichbar(a))||((guete(b)??-1)-(guete(a)??-1)):(a,b)=>(b.zeit||0)-(a.zeit||0));
- const best={};for(const s of cols){let w=-1;for(const e of L.filter(vergleichbar)){const k=klasseVon(e,s);if(k&&k.r>w){w=k.r;best[s]=e.name}}}
- $('mstand').innerHTML=M.mac?`${zahl(L.length)} Modelle`:`${ic('macaus','Mac nicht erreichbar')}<span>Stand vom ${M.stand_vom?new Date(M.stand_vom).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'–'}</span>`;
- const fs=document.activeElement&&document.activeElement.dataset.m;
- $('liste').innerHTML=`<caption class="nurvor">Modelle. Güte und Klassen: Recall auf dem Härtetest, blass auf einer anderen Prüfmenge.</caption><thead><tr>
-  <th><button type="button" class="sort" data-sort="zeit" aria-pressed="${SORT==='zeit'}">Modell</button></th><th>Start</th><th title="Fotos im Modell; Leiste: Stand gegen heute">Fotos</th>
-  <th><button type="button" class="sort" data-sort="guete" aria-pressed="${SORT==='guete'}" title="Masken-mAP50-95 auf dem Härtetest">Güte</button></th>
-  ${cols.map(s=>`<th title="Recall auf dem Härtetest: Anteil der Objekte, die das Modell findet">${esc(kname(s))} <small>R</small></th>`).join('')}</tr></thead><tbody>${L.map(e=>{const vg=vergleichbar(e);
-  return `<tr class="${e.name===WAHL?'gewaehlt':''} ${vg?'':'fremd'}"><td><button type="button" class="mname" data-m="${esc(e.name)}" aria-pressed="${e.name===WAHL}">${esc(e.name)}</button><small>${datum(e.zeit)}</small></td>
+ if(!M)return;const cols=spalten(),arten={},oben=[];
+ for(const e of M.modelle){const m=KREUZ.exec(e.name);if(m)(arten[m[1]]=arten[m[1]]||[]).push(e);else oben.push(e)}
+ for(const [a,g] of Object.entries(arten))if(g.length>1)oben.push(gruppe(a,g.sort((x,y)=>x.name.localeCompare(y.name))));else oben.push(...g);
+ const gw=x=>x.gruppe?x.map:guete(x),vgl=x=>x.gruppe?x.vg:vergleichbar(x),kw=(x,s)=>x.gruppe?x.kl(s):klasseVon(x,s);
+ oben.sort(SORT==='guete'?(a,b)=>(vgl(b)-vgl(a))||((gw(b)??-1)-(gw(a)??-1)):(a,b)=>(b.zeit||0)-(a.zeit||0));
+ const best={};for(const s of cols){let w=-1;for(const e of oben.filter(vgl)){const k=kw(e,s);if(k&&k.r>w){w=k.r;best[s]=e.name}}}
+ $('mstand').innerHTML=M.mac?`${zahl(M.modelle.length)} Modelle`:`${ic('macaus','Mac nicht erreichbar')}<span>Stand vom ${M.stand_vom?new Date(M.stand_vom).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'–'}</span>`;
+ const fs=document.activeElement&&(document.activeElement.dataset.m||document.activeElement.dataset.g),fa=document.activeElement&&document.activeElement.dataset.g?'g':'m';
+ const zelle=(k,s,name,g)=>`<td class="zelle ${best[s]===name?'best':''}" style="--q:${k?k.r:0}" title="${k?(g?`Mittel aus ${k.n} Läufen: Recall ${dez(k.r)} (${dez(k.von)} bis ${dez(k.bis)}) · Precision ${dez(k.p)} · ${k.objekte} Objekte`:`Recall ${dez(k.r)} · Precision ${dez(k.p)} · ${k.objekte} Objekte`):'Klasse nicht im Modell'}">${k?dez(k.r):'<span class="nichts">–</span>'}${k&&g?`<span class="spanne" style="--a:${k.von};--b:${k.bis}" aria-hidden="true"></span>`:''}</td>`;
+ const zeile=(e,glied)=>{const vg=vergleichbar(e);
+  return `<tr class="${e.name===WAHL?'gewaehlt':''} ${vg?'':'fremd'} ${glied?'glied':''}"><td><button type="button" class="mname" data-m="${esc(e.name)}" aria-pressed="${e.name===WAHL}">${esc(glied?e.name.replace(/^kreuz-(g\d+)-.*$/,'$1'):e.name)}</button>${glied?'':`<small>${datum(e.zeit)}</small>`}</td>
    <td>${esc(e.eltern)}</td><td>${zahl(Object.keys(e.stand.fotos).length)}${standLeiste(e.vergleich)}</td>
    <td class="guete" ${vg?'':'title="Andere Prüfmenge, nicht vergleichbar"'}>${dez(guete(e),3)}</td>
-   ${cols.map(s=>{const k=klasseVon(e,s);return `<td class="zelle ${best[s]===e.name?'best':''}" style="--q:${k?k.r:0}" title="${k?`Recall ${dez(k.r)} · Precision ${dez(k.p)} · ${k.objekte} Objekte`:'Klasse nicht im Modell'}">${k?dez(k.r):'<span class="nichts">–</span>'}</td>`}).join('')}</tr>`}).join('')}</tbody>`;
- if(fs)document.querySelector(`[data-m="${CSS.escape(fs)}"]`)?.focus();
+   ${cols.map(s=>zelle(klasseVon(e,s),s,e.name,false)).join('')}</tr>`};
+ $('liste').innerHTML=`<caption class="nurvor">Modelle. Güte und Klassen: Recall auf dem Härtetest, blass auf einer anderen Prüfmenge. Kreuzvalidierung als Mittel über vier Läufe, aufklappbar.</caption><thead><tr>
+  <th><button type="button" class="sort" data-sort="zeit" aria-pressed="${SORT==='zeit'}">Modell</button></th><th>Start</th><th title="Fotos im Modell; Leiste: Stand gegen heute">Fotos</th>
+  <th><button type="button" class="sort" data-sort="guete" aria-pressed="${SORT==='guete'}" title="Masken-mAP50-95 auf dem Härtetest">Güte</button></th>
+  ${cols.map(s=>`<th title="Recall auf dem Härtetest: Anteil der Objekte, die das Modell findet">${esc(kname(s))} <small>R</small></th>`).join('')}</tr></thead><tbody>${oben.map(x=>{
+  if(!x.gruppe)return zeile(x,false);const auf=OFFEN.has(x.art)||x.glieder.some(e=>e.name===WAHL),fv=Math.min(...x.fotos),fb=Math.max(...x.fotos);
+  return `<tr class="kreuz ${x.vg?'':'fremd'}"><td><button type="button" class="mname kgruppe" data-g="${esc(x.art)}" aria-expanded="${auf}" title="${auf?'Einzelläufe zuklappen':'Einzelläufe aufklappen'}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>${esc(x.name)} <small class="anzahl">${x.glieder.length}</small></button><small>${datum(x.zeit)}</small></td>
+   <td>${esc(x.eltern)}</td><td title="Fotos je Lauf">${fv===fb?zahl(fv):`${zahl(fv)}–${zahl(fb)}`}</td><td class="guete" title="Mittel aus ${x.glieder.length} Läufen">${dez(x.map,3)}</td>
+   ${cols.map(s=>zelle(x.kl(s),s,x.name,true)).join('')}</tr>${auf?x.glieder.map(e=>zeile(e,true)).join(''):''}`}).join('')}</tbody>`;
+ if(fs)document.querySelector(`[data-${fa}="${CSS.escape(fs)}"]`)?.focus();
  const b=Object.entries(best);$('bester').innerHTML=b.length?'Bestes je Klasse auf dem Härtetest: '+b.map(([s,n])=>`${esc(kname(s))} <b>${esc(n)}</b>`).join(', '):'';
  malStart();malDetail();
 }
 $('liste').onclick=e=>{const s=e.target.closest('[data-sort]');if(s){SORT=s.dataset.sort;return malModelle()}
+ const g=e.target.closest('[data-g]');if(g){const a=g.dataset.g;if(OFFEN.has(a)||g.getAttribute('aria-expanded')==='true'){OFFEN.delete(a);if(WAHL&&KREUZ.exec(WAHL)?.[1]===a)WAHL=null}else OFFEN.add(a);return malModelle()}
  const m=e.target.closest('[data-m]');if(m){WAHL=WAHL===m.dataset.m?null:m.dataset.m;malModelle();if(WAHL)$('detail').scrollIntoView({block:'nearest',behavior:'smooth'})}};
 
 function kurve(w,beste){if(w.length<2)return'';const b=240,h=48,mx=Math.max(...w)||1,x=i=>i/(w.length-1)*b,y=v=>h-2-v/mx*(h-6);
