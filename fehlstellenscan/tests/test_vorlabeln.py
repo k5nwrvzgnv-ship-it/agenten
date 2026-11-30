@@ -104,7 +104,7 @@ class Logik(unittest.TestCase):
         self.assertEqual(vl.namen_aus_yaml("names: ['a', 'b']\n"), {0: "a", 1: "b"})
         self.assertEqual(vl.namen_aus_yaml("names: {0: a, 2: c}\n"), {0: "a", 2: "c"})
         d = kls.standard()
-        kls.weg(d, 9, 0, 0)                                     # overgrown gelöscht
+        kls.weg(d, 9, None, 0)                                  # overgrown gelöscht, ohne Ziel
         self.assertEqual(vl.zuordnung({0: "live_knot", 4: "crack", 9: "overgrown", 5: "unbekannt"}, d),
                          {0: 0, 4: 4})
         # altholz-Modell: Nummer = ID, auch wenn eine Klasse umbenannt ist (Schlüssel bleibt)
@@ -123,6 +123,14 @@ class Logik(unittest.TestCase):
         # altholz-Modell mit den neuen Klassen: Nummer = ID, auch 18 und 19
         z = vl.zuordnung(dict(enumerate(kls.schluessel_liste(d))), d)
         self.assertEqual((z[18], z[19], len(z)), (18, 19, 20))
+
+    def test_zuordnung_zusammengelegt(self):
+        # Ast tot in Ast gelegt (Jan 30.11.2026): Modelle mit dead_knot labeln weiter vor, als Ast; ohne Ziel fällt weg
+        d = kls.standard()
+        kls.weg(d, 1, 0, 5)
+        kls.weg(d, 7, None, 0)
+        z = vl.zuordnung({0: "live_knot", 1: "dead_knot", 2: "marrow", 3: "crack"}, d)
+        self.assertEqual(z, {0: 0, 1: 0, 3: 4})
 
     def test_modell_wahl(self):
         k = {"name": vl.STANDARD_MODELL, "zahl": None, "zeit": 1}

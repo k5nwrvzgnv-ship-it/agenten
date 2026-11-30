@@ -554,6 +554,12 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   Bohrloch, Metall, Fuge (heile Klebefuge, nötig gegen Fugen als Riss) und der Rest bleiben. Abgrenzungen als Entwurf
   in docs/labelrichtlinie.md. Seite Training zeigt bei IDs ab 18 den Schlüssel (feste Namensliste dort, alte Namen).
   Mac bekommt die Datei mit `neurolign_abgleich.sh runter`.
+- Nur noch „Ast“ (Jan 30.11.2026, lebend/tot verwirrt mehr als es hilft, Training legt Äste ohnehin zusammen): auf dem
+  Server 0 live_knot heißt „Ast“, 1 dead_knot „Ast tot“ ist gelöscht mit Ziel Ast (425 Objekte, kv 1 gemerkt, jetzt
+  943 Ast). „Ast mit Riss“ und „Astloch“ bleiben. Sicherung davor: data/neurolign/sicherung-klassen-20261130-*.
+  klassen.wirksam folgt dem Zusammenlegen: Vorlabeln ordnet dead_knot eines Modells dem Ast zu; der KI-Sicht-Prompt
+  beschreibt live_knot dann als jeden Ast ohne Riss (claudelabel.AST_ALLE). Beides wirkt erst nach Neustart von
+  fehlstellenscan-neurolign. Zurück: Klassenfenster Rückgängig (solange keine andere Klassenänderung folgte).
   Daten (Suche 27.11.): Kodytek deckt Äste, Riss Lamelle, Harzgalle. Für Abplatzung, Nagel-/Schraubloch, Riss
   Klebefuge, Insektenloch kein brauchbarer offener Satz: beschichtetes Holz (Zenodo 15679291, 335 Rohbilder, nur
   Boxen, Platten, CC BY-NC-ND), MVTec AD wood (wenige Bilder, CC BY-NC-SA), Oulu nur Äste, Roboflow-Sätze ungeprüft.
@@ -720,6 +726,11 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   15 mm näher an der Linse als eingetragen), S4 −0,7 %. Geprüft auf dem Server (Playwright, axe), nicht auf dem Mac.
   Nicht geprüft: echter Balken mit mehreren Fotos je Seite (nur künstlich), Feinabgleich am Bildinhalt fehlt (Lage
   längs nur aus mitte_mm). Kleine Seitenbilder S1_k.jpg bis S4_k.jpg (480 px breit) für die Galerie.
+  Feste Ansichten und Koordinatensystem (Jan 30.11.2026): neben 1-4 zwei Knöpfe für die Stirnseiten (links = x 0,
+  rechts; Tasten 5/6), gedrückt zeigt die Fläche vorn. Schalter Achsen (Taste K, im Browser gemerkt): x längs ab dem
+  linken Ende (Bildanfang), y in die Tiefe, z nach oben, Ursprung vorn unten links (Kante Seite 3/4), Teilstriche in mm,
+  Achsen auf verdeckten Kanten gestrichelt. SVG über der Bühne aus der laufenden Matrix von #kk. Geprüft mit Playwright
+  an B002-Kopie (1440/390 px, axe ohne Befund), nicht am Mac.
 - Galerie (Jan 26.11.2026, „gleichzeitig Gruppen fürs Training zuordnen, per Drag and Drop“): /galerie (nur Mac-Modus,
   in der Navigation nach Aufnahme), Kette.galerie, /api/galerie. Drei Spalten Training / Prüfung / Nur Test (teile.json,
   wie die Trainingsseite), neueste Balken zuerst. Ziehen oder Pfeil links/rechts auf der Karte setzt den Teil

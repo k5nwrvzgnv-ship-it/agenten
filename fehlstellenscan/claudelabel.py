@@ -38,6 +38,8 @@ KLASSEN = {
                      "offene Fraßgänge",
     "verbindung": "Alte Holzverbindung: Zapfenloch, Kerve, Blatt, Versatz",
 }
+# Ast tot zusammengelegt (Jan 30.11.2026, Feld in): Ast lebend steht dann für alle Äste ohne Riss
+AST_ALLE = "Ast ohne Riss, egal ob fest verwachsen (hell) oder tot (dunkel, oft mit dunklem Ring)"
 LOCH = {"nagelloch", "bohrloch", "insektenfrass", "knot_missing"}
 RISS = {"crack", "riss_klebefuge"}
 
@@ -52,7 +54,12 @@ def groesse(f: dict) -> str:
 def prompt(fotos: list[dict], klassen: dict) -> str:
     """fotos: {name, datei (Pfad des Bilds mit Lineal), breite_mm, hoehe_mm, holz}. klassen: klassen.json."""
     aktiv = {k["schluessel"] for k in klassen["klassen"] if k["aktiv"]}
-    liste = "\n".join(f"- {s}: {t}" for s, t in KLASSEN.items() if s in aktiv)
+    texte = dict(KLASSEN)
+    tot = next((k for k in klassen["klassen"] if k["schluessel"] == "dead_knot"), None)
+    lebend = next((k for k in klassen["klassen"] if k["schluessel"] == "live_knot"), None)
+    if tot and lebend and not tot["aktiv"] and tot.get("in") == lebend["id"]:
+        texte["live_knot"] = AST_ALLE
+    liste = "\n".join(f"- {s}: {t}" for s, t in texte.items() if s in aktiv)
     bilder = "\n".join(f"- {f['name']}: Datei {f['datei']}, {groesse(f)}, {f['holz']}" for f in fotos)
     return f"""Du markierst Fehlstellen auf Fotos von gebrauchten Holzbalken (Altholz) für ein Forschungsprojekt.
 Lies jedes Bild mit Read. Um jedes Bild liegt ein Lineal: oben und links 0 bis 100 Prozent der Bildbreite bzw. -höhe

@@ -59,6 +59,21 @@ def schluessel_liste(d: dict) -> list[str]:
     return [namen.get(i, f"frei_{i}") for i in range(max(namen) + 1)]
 
 
+def wirksam(d: dict, kid) -> int | None:
+    """Aktive Klasse, in der die Objekte von kid heute stehen: kid selbst oder das Ziel des Zusammenlegens (Feld in,
+    auch über mehrere Schritte). Gelöscht ohne Ziel oder Ziel nicht mehr aktiv: None."""
+    gesehen = set()
+    while kid is not None and kid not in gesehen:
+        gesehen.add(kid)
+        k = next((k for k in d["klassen"] if k["id"] == kid), None)
+        if k is None:
+            return None
+        if k["aktiv"]:
+            return kid
+        kid = k.get("in")
+    return None
+
+
 def klasse(d: dict, kid) -> dict:
     for k in d["klassen"]:
         if k["id"] == kid and not isinstance(kid, bool):

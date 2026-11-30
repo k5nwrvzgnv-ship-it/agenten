@@ -104,6 +104,17 @@ class TestKlassen(unittest.TestCase):
         with self.assertRaises(ValueError):
             kl.zurueck(d)
 
+    def test_wirksam_folgt_dem_zusammenlegen(self):
+        d = kl.standard()
+        self.assertEqual(kl.wirksam(d, 1), 1)
+        kl.weg(d, 1, 0, 5)                                   # Ast tot -> Ast lebend
+        self.assertEqual(kl.wirksam(d, 1), 0)
+        kl.weg(d, 0, 3, 5)                                   # zwei Schritte
+        self.assertEqual(kl.wirksam(d, 1), 3)
+        kl.weg(d, 7, None, 0)                                # ohne Ziel
+        self.assertIsNone(kl.wirksam(d, 7))
+        self.assertIsNone(kl.wirksam(d, 99))
+
     def test_objekte_umhaengen_und_zurueck(self):
         o = [{"k": 5}, {"k": 4}, {"k": 5}]
         self.assertEqual(kl.objekte_umhaengen(o, 5, 4), 2)

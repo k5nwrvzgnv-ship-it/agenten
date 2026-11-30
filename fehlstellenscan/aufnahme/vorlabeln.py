@@ -11,6 +11,11 @@ Mac. Getestet in tests/test_vorlabeln.py.
 
 import re
 
+if __package__:
+    from . import klassen as kl
+else:
+    import klassen as kl
+
 KACHEL = 1280
 UEBERLAPPUNG = 256
 MAX_PUNKTE = 200
@@ -285,9 +290,10 @@ def namen_aus_yaml(text: str) -> dict[int, str]:
 
 
 def zuordnung(namen: dict[int, str], klassen: dict) -> dict[int, int]:
-    """YOLO-Nummer des Modells -> feste ID aus klassen.json, über den Schlüssel. Nur aktive Klassen."""
-    ids = {k["schluessel"]: k["id"] for k in klassen["klassen"] if k["aktiv"]}
-    return {nr: ids[n] for nr, n in namen.items() if n in ids}
+    """YOLO-Nummer des Modells -> feste ID aus klassen.json, über den Schlüssel. Nur aktive Klassen; eine
+    zusammengelegte Klasse landet in ihrer Zielklasse (Jan 30.11.2026: Ast tot -> Ast)."""
+    ids = {k["schluessel"]: kl.wirksam(klassen, k["id"]) for k in klassen["klassen"]}
+    return {nr: ids[n] for nr, n in namen.items() if ids.get(n) is not None}
 
 
 def modell_wahl(modelle: list[dict]) -> str | None:

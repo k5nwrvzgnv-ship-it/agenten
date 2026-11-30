@@ -28,6 +28,15 @@ class TestClaudelabel(unittest.TestCase):
         self.assertNotIn("- insektenfrass:", p)
         self.assertIn("F1: Datei /x/F1.jpg", p)
 
+    def test_prompt_ast_zusammengelegt(self):
+        f = [{"name": "F1", "datei": "/x/F1.jpg", "breite_mm": 280, "hoehe_mm": 300, "holz": "Kiefer"}]
+        self.assertIn("- live_knot: Ast, fest verwachsen", cl.prompt(f, self.d))
+        kl.weg(self.d, 1, 0, 5)                               # Ast tot -> Ast (Jan 30.11.2026)
+        p = cl.prompt(f, self.d)
+        self.assertIn(f"- live_knot: {cl.AST_ALLE}", p)
+        self.assertNotIn("- dead_knot:", p)
+        self.assertIn("- knot_with_crack:", p)
+
     def test_antwort_lesen(self):
         text = ('Hier: {"fotos": {"F1": [{"k": "nagelloch", "box": [52, 10, 50, 12], "s": 1.4},'
                 '{"k": "gibtsnicht", "box": [1, 1, 2, 2]}, {"k": "crack", "box": [5, 5, 5, 9]},'
