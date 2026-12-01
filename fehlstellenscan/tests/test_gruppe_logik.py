@@ -180,7 +180,7 @@ class TestGrenzen(unittest.TestCase):
         karte = gl.lese_ordner_karte(HIER, wurzel)
         for pfad in karte:
             teile = pfad.relative_to(wurzel).parts
-            self.assertIn(teile[0], ("fehlstellenscan", "holzbalkenscan"))
+            self.assertIn(teile[0], ("fehlstellenscan", "holzbalkenscan", "uni"))
             self.assertNotIn(teile[0], gl.NIE_LESEN)
             self.assertNotEqual(pfad, HIER)  # nie der ganze Agent-Ordner (claude_lauf lehnt das ab)
             self.assertNotEqual(pfad, HIER / "data")  # data/gruppe/mails hält Mails aus Jans Postfach

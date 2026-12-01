@@ -237,6 +237,8 @@ die können später als Dateien Eingabe werden).
 - Telegram-Bot @nichtsotiefruedigerbot („Rüdiger“, eigener Token, Privacy mode an) für die Gruppe des
   Forschungsprojekts. Jan, Henri und Felix fragen mit /frage <Text> oder per Antwort auf Rüdiger. Code: gruppe.py
   (Telegram per urllib, Long-Polling, kein neues Paket), gruppe_logik.py (rein, tests/test_gruppe_logik.py).
+- Lesezugriff auf uni/ (Jan 01.12.2026, Datenschutz kein Thema): Normen liegen in uni/data/normen/ (DIN 4074-1 bis -5,
+  EN 14080/14081 mit Textfassung). Nur NIE_LESEN-Rest (finance, lia, ...) bleibt gesperrt; .env immer gesperrt.
 - Dienst fehlstellenscan-gruppe.service (Vorlage systemd/, dauerhaft, MemoryMax 1G, OnFailure=ausfall@).
 - Zugang (.env): GRUPPE_BOT_TOKEN, GRUPPE_CHAT_ID (-1004382420400, „Forschungsprojekt: Lamellen-Scan“),
   GRUPPE_NUTZER_IDS (Jan 486792619). Henri und Felix: Spricht jemand Rüdiger in dieser Gruppe an, der nicht

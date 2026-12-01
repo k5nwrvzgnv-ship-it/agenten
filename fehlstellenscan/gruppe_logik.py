@@ -42,7 +42,8 @@ MAX_STILPROBEN = 10
 
 
 # Ordner anderer Agenten und Personen, die Rüdiger nie lesen darf (Test prüft lese_ordner_karte dagegen).
-NIE_LESEN = ("uni", "finance", "lia", "posteingang", "dokumente", "shared", "kleinanzeigen")
+# Ausnahme (Jan 01.12.2026): uni/ darf er lesen (Normen, Kursunterlagen), Datenschutz kein Thema.
+NIE_LESEN = ("finance", "lia", "posteingang", "dokumente", "shared", "kleinanzeigen")
 
 
 def lese_ordner_karte(hier: Path, wurzel: Path) -> dict[Path, str]:
@@ -64,6 +65,8 @@ def lese_ordner_karte(hier: Path, wurzel: Path) -> dict[Path, str]:
         daten / "datensaetze": "gebaute Probedatensätze (bericht.json, DATENKARTE.md, data.yaml)",
         daten / "modelle": "Modelle für Vorhersagen",
         daten / "gruppe" / "dateien": "Fotos und Dateien, die jemand in die Gruppe geschickt hat",
+        wurzel / "uni": "Agent Uni: Normen (data/normen/, u. a. DIN 4074-1 bis -5, EN 14080, EN 14081 mit Textfassung "
+                        ".pdf.txt, Übersicht uebersicht.md) und Kursunterlagen (data/kurse/)",
         wurzel / "holzbalkenscan": "Prüfstand für Felix' Verfahren (Streifenbilder aus Fotoreihen), mit STATUS.md",
     }
 
