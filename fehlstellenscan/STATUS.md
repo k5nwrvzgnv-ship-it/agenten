@@ -29,6 +29,7 @@ die können später als Dateien Eingabe werden).
   Arbeiten mit 3.500 Bildern. (3) Verdeckte Nägel, innere Fäule, A-Kategorien sieht keine Kamera. (4) WIn-Altholz
   (FNR, HNEE-koordiniert, NIR-Handscanner) ist Anknüpfungspunkt für die Bewerbung.
 - Recherche Trainingsprotokoll (01.12.2026): docs/recherche-training-optimierung.md (Befund, Quellen, Rangliste E1-E8), docs/plan-trainingsagent.md (Protokoll Trainings-Agent, nicht gebaut). Kern: Fehler vor allem verwittertes Holz und uneinheitliche Klassengrenzen; bisherige Unterschiede nicht entscheidbar (best.pt auf der Prüfgruppe gewählt, Seed-Rauschen unbekannt); zuerst E1 Referenz mit Seeds, E2 Mensch gegen Mensch.
+- Recherche Normfrage Ast (01.12.2026): docs/recherche-normfrage-ast.md, gegengeprüft. Normtext nicht gelesen. Belegt ist nur: DIN 4074-1:2026-05 ersetzt 2012-06, die Änderungsliste nennt keine Äste; DIN 4074-3:2025-06 regelt Apparate (Nachweis mechanische Eigenschaften und Reproduzierbarkeit). Aus Sekundärquellen: Astrinde zählt zum Ast, Astloch wie Ast, verwachsen/nicht verwachsen egal; Kantholz kleinster Durchmesser je Seite durch Seitenbreite, Kantenast mit Bogenhöhe (S7 3/5, S10 2/5, S13 1/5); Bretter kantenparallel mit 150-mm-Astansammlung. Altholz nur BW-Leitfaden. Vorschläge V1-V8 für die Labelrichtlinie, nicht entschieden. Offen für Henri: Normtext 5.1, dunkler Ring ohne Rinde, „Flügelast“. Notiz für Code: auswertung.py setzt die kurze Ellipsenachse ohne Einschränkung mit dem Normmaß gleich; bei Kantenästen falsch (Bogenhöhe), bei Brettern ist das Normmaß kantenparallel.
 - Recherche Industriekamera und Licht fürs Training (01.12.2026): docs/recherche-kamera-licht.md, gegengeprüft.
   Befunde: Licht (Richtung, Streiflicht für Risse) zählt schon beim Training mehr als die Kamera; Gerätewechsel kann
   die Leistung etwa halbieren (Pathologie), darum Endmodell mit Endkamera; jetzt kein Kauf, erst Versuch A (Streiflicht
@@ -177,7 +178,7 @@ die können später als Dateien Eingabe werden).
   Felix, Äste nummerieren, 5 Äste doppelt messen; diese Balken nur Test), docs/labelrichtlinie.md (Entwurf,
   Henri und Felix lesen gegen), auswertung.py. Henri und Felix haben Windows und Mac (X-AnyLabeling passt).
   Phase 1: läuft seit 23.11.2026 auf Jans Mac (Abschnitt Werkbank). Offen: Freigabe X-AnyLabeling (Phase 2);
-  Normfrage, was zum Ast zählt.
+  Normfrage, was zum Ast zählt (Recherche 01.12.2026 da, Normtext fehlt noch).
 - Werkbank als Web-App (Jan 24.11.2026, Entwurf, nicht entschieden): docs/bauplan-werkbank-web.md, klickbarer Entwurf
   unterlagen/werkbank-entwurf/. Jan hat ein KI-Rechenzentrum zugesagt bekommen (GPU und Datenregeln offen).
   Sechs Looks auf der neuen Bedienung mit Bedienfeld: unterlagen/werkbank-looks/ (befund.md). Seit 25.11.2026 gegen UI/UX-Regeln überarbeitet.
