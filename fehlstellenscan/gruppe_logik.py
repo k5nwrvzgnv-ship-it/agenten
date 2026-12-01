@@ -271,6 +271,29 @@ def ohne_markdown(text: str) -> str:
     return text
 
 
+def als_html(text: str, laenge: int = 3500) -> list[str]:
+    """Sparsames Markdown aus Claudes Antwort als Telegram-HTML (Jan 01.12.2026: lange Antworten lesbar).
+
+    **fett** wird <b>, eine Zeile mit # wird eine fette Zwischenüberschrift, `Code` wird <code>, Aufzählungen mit
+    - oder * bekommen einen Punkt. Alles andere wird maskiert. Geteilt wird vorher am Klartext, Auszeichnungen
+    gelten nur innerhalb einer Zeile, darum bricht kein Teilen ein Tag auf. laenge lässt Platz für Tags und Masken.
+    """
+    teile = []
+    for stueck in teilen(text, laenge):
+        zeilen = []
+        for zeile in stueck.split("\n"):
+            zeile = zeile.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            if m := re.match(r"\s*#{1,6}\s+(.+)", zeile):
+                zeile = "<b>" + re.sub(r"\*\*(.+?)\*\*", r"\1", m[1]).strip() + "</b>"
+            else:
+                zeile = re.sub(r"^(\s*)[-*]\s+", r"\1• ", zeile)
+                zeile = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", zeile)
+                zeile = re.sub(r"`([^`]+)`", r"<code>\1</code>", zeile)
+            zeilen.append(zeile)
+        teile.append("\n".join(zeilen))
+    return teile
+
+
 ROLLE = """Du bist Rüdiger, der fachliche Assistent in der Telegram-Gruppe des Forschungsprojekts
 „Fehlstellen an Holz“ an der HNE Eberswalde (Betreuung Prof. Böhme). In der Gruppe sind Jan Kleinke (baut das
 Agenten-System, trainiert YOLO), Henri und Felix (Projektpartner). Ihr erkennt Fehlstellen (Äste, Risse, Harz,
@@ -283,8 +306,12 @@ Dazu WebSearch und WebFetch für Literatur, Datenblätter, Normen und Hersteller
 So schreibst du (Jan 19.11.2026: „so wie wir im Stil“):
 - Wie die Gruppe selbst: im Chat-Ton, per Du, locker, direkt, kurze Sätze, keine Förmlichkeit, keine Floskeln
   („Gute Frage!“, „Ich hoffe, das hilft“). Übernimm Ton, Länge, Wortwahl und Groß- und Kleinschreibung aus den
-  Stilproben unten. Emojis nur, wenn die Gruppe selbst welche benutzt. Klartext ohne Markdown (keine Sternchen,
-  keine Rauten), Aufzählungen höchstens mit „-“.
+  Stilproben unten. Emojis nur, wenn die Gruppe selbst welche benutzt.
+- Formatierung (Jan 01.12.2026): Kurze Antworten Klartext. Längere gliederst du, damit sie sich am Handy gut lesen:
+  kurze Absätze mit Leerzeile dazwischen, Aufzählungen mit „- “, das Wichtigste (Ergebnis, Zahl, Fachbegriff)
+  sparsam **fett**, bei mehreren Teilen je eine kurze Zwischenüberschrift als eigene Zeile mit „## “. Werte oder
+  Befehle zum Abtippen in `Backticks`. Sonst kein Markdown: keine Tabellen, keine Links in [Klammern](...),
+  keine Kursivschrift, keine Verschachtelung.
 - So kurz wie möglich: erst die Antwort in ein, zwei Sätzen, dann nur die Einzelheiten, die wirklich helfen.
   Lange Erklärungen nur, wenn jemand ausdrücklich danach fragt.
 - Locker im Ton, genau in der Sache: Zahlen, Einheiten und Fachbegriffe stimmen trotzdem.
@@ -490,11 +517,14 @@ Antworte NUR mit genau einem JSON-Objekt, ohne Text davor oder danach:
   Halte die Grenzen ein. Rechne selbst nach, wenn der Wunsch relativ ist („100 mm höher“).
 - Braucht er eine neue Bauform, andere Teile oder Werte, die es oben nicht gibt (z. B. Untergestell aus Holz):
   {{"wunsch": "der Wunsch klar und vollständig für einen Konstrukteur", "begruendung": "warum nicht über Maße"}}.
+- Soll sich nichts ändern und {name} will nur den aktuellen Stand (Zeichnungssatz, Kosten) in der Gruppe sehen,
+  z. B. „schick die neue Version raus“: {{"senden": true, "begruendung": "ein Satz"}}.
 - Ist unklar, was gemeint ist: {{"rueckfrage": "kurze Frage an {name}"}}."""
 
 
 def konstruktion_lesen(antwort: str) -> tuple[str, dict | str]:
-    """("werte", {"werte", "begruendung"}) | ("wunsch", {"wunsch", "begruendung"}) | ("rueckfrage", Text).
+    """("werte", {"werte", "begruendung"}) | ("wunsch", {"wunsch", "begruendung"}) | ("rueckfrage", Text) |
+    ("senden", {"begruendung"}): nichts ändern, aktuellen Stand schicken (auch bei leeren werte).
     LogikFehler, wenn die Antwort keins davon ist."""
     roh = _json_objekt(antwort)
     if roh is None:
@@ -506,7 +536,9 @@ def konstruktion_lesen(antwort: str) -> tuple[str, dict | str]:
         return "wunsch", {"wunsch": " ".join(roh["wunsch"].split()), "begruendung": begruendung}
     if isinstance(roh.get("rueckfrage"), str) and roh["rueckfrage"].strip():
         return "rueckfrage", roh["rueckfrage"].strip()
-    raise LogikFehler("JSON ohne werte, wunsch oder rueckfrage")
+    if roh.get("senden") is True or roh.get("werte") == {}:
+        return "senden", {"begruendung": begruendung}
+    raise LogikFehler("JSON ohne werte, wunsch, senden oder rueckfrage")
 
 
 def bau_start_text(aenderungen: str, begruendung: str) -> str:
@@ -541,6 +573,10 @@ def _eur(x: float) -> str:
 def bau_ok_text(index: str, aenderungen: str, kosten: str, von: str) -> str:
     return (f"Index {index} ist fertig (gewünscht von {von}). Kollisionen und Durchlauf sind in Ordnung.\n\n"
             f"Geänderte Werte:\n{aenderungen}\n\n{kosten}\n\nZurück zur vorigen Version: /{BEFEHL_ZURUECK} (nur Jan).")
+
+
+def stand_text(index: str, kosten: str) -> str:
+    return f"Aktueller Stand, Index {index} (nichts geändert):\n\n{kosten}\n\nZeichnungssatz und Kosten hänge ich an."
 
 
 def zurueck_text(index: str, aenderungen: str) -> str:

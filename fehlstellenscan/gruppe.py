@@ -54,6 +54,7 @@ VERLAUF = DATEN / "verlauf.jsonl"
 UNBEKANNT = DATEN / "unbekannt.jsonl"
 GESENDET_ORDNER = "Gesendete Elemente"
 KONSTRUKTION = HIER / "data" / "konstruktion"  # aenderungen.json, wuensche.jsonl, versionen/<Index>/
+KONSTRUKTION_DOCS = HIER / "docs" / "konstruktion"  # Satz des Code-Stands (Index ae.CODE_INDEX)
 
 LESE_ORDNER = gl.lese_ordner_karte(HIER, WURZEL)
 SPIEGEL_DATEIEN = ("STATUS.md", "agent.py", "datensatz.py", "auswertung.py", "gruppe_logik.py", "requirements.txt")
@@ -104,6 +105,15 @@ def senden(chat_id: int, text: str, antwort_auf: int | None = None) -> list[int]
                 if antwort_auf and i == 0 else None)
         ids.append(m["message_id"])
     return ids
+
+
+def antwort_senden(chat_id: int, text: str, antwort_auf: int | None = None) -> list[int]:
+    """Claudes Antwort formatiert senden; lehnt Telegram das HTML ab, als Klartext ohne Markdown."""
+    try:
+        return senden_html(chat_id, gl.als_html(text), antwort_auf)
+    except TelegramFehler as f:
+        logger.warning("HTML abgelehnt, sende Klartext: %s", f)
+        return senden(chat_id, gl.ohne_markdown(text), antwort_auf)
 
 
 def senden_html(chat_id: int, teile: list[str], antwort_auf: int | None = None,
@@ -264,11 +274,11 @@ def frage_bearbeiten(a: gl.Anfrage) -> None:
             eingereicht, ergebnis = False, konstruktion_beginnen(a.name, a.chat_id, a.nachricht_id, kwunsch,
                                                                  verlauf + [{"name": a.name, "frage": a.text}])
         else:
-            eingereicht, ergebnis = False, gl.ohne_markdown(e.text)
+            eingereicht, ergebnis = False, e.text
     if eingereicht:  # Antworten auf den Entwurf sind Änderungswünsche, keine Fortsetzung der Sitzung
         antwort, ids = entwurf_zeigen(ergebnis, a.chat_id, a.nachricht_id), []
     else:
-        antwort, ids = ergebnis, senden(a.chat_id, ergebnis, a.nachricht_id)
+        antwort, ids = gl.ohne_markdown(ergebnis), antwort_senden(a.chat_id, ergebnis, a.nachricht_id)
     with _schloss:
         s = stand_lesen()
         for i in ids:
@@ -498,6 +508,10 @@ def konstruktion_beginnen(name: str, chat_id: int, nachricht_id: int, wunsch: st
         return "Daraus konnte ich keine Änderung machen. Beschreib bitte genauer, was anders werden soll."
     if art == "rueckfrage":
         return inhalt
+    if art == "senden":
+        (bau_q or _bau_q).put({"art": "senden", "von": name, "chat_id": chat_id, "nachricht_id": nachricht_id})
+        logger.info("Konstruktion: %s will den Stand %s sehen", name, akt["index"])
+        return f"Mach ich, Index {akt['index']} kommt gleich."
     if art == "wunsch":
         ordner.mkdir(parents=True, exist_ok=True)
         with open(ordner / "wuensche.jsonl", "a", encoding="utf-8") as f:
@@ -530,13 +544,29 @@ def _satz(ordner: Path, index: str) -> list[tuple[Path, str]]:
             (ordner / "listen" / "uebersicht.md", f"scanner-kosten-{index}.md")]
 
 
-def bau_ausfuehren(auftrag: dict, ordner: Path = KONSTRUKTION) -> tuple[str, list[tuple[Path, str]]]:
-    """Einen Bauauftrag ausführen: ("aendern") prüfen, bauen, Version eintragen; ("zurueck") vorige Version.
-    Gibt (Text, Dateien als (Pfad, Name)) für die Gruppe zurück."""
+def satz_ordner(index: str, ordner: Path = KONSTRUKTION, docs: Path = KONSTRUKTION_DOCS) -> Path:
+    """Ordner mit Zeichnungssatz und Listen eines Index: versionen/<Index>, beim Code-Stand docs/konstruktion."""
+    eigen = ordner / "versionen" / index
+    return eigen if (eigen / "zeichnungssatz-scanner.pdf").is_file() or index != ae.CODE_INDEX else docs
+
+
+def bau_ausfuehren(auftrag: dict, ordner: Path = KONSTRUKTION,
+                   docs: Path = KONSTRUKTION_DOCS) -> tuple[str, list[tuple[Path, str]]]:
+    """Einen Bauauftrag ausführen: ("aendern") prüfen, bauen, Version eintragen; ("zurueck") vorige Version;
+    ("senden") aktuellen Satz ohne Änderung. Gibt (Text, Dateien als (Pfad, Name)) für die Gruppe zurück."""
     pfad = ordner / "aenderungen.json"
     versionen = ordner / "versionen"
     daten = ae.lesen(pfad)
     akt = ae.aktuell(daten)
+    if auftrag["art"] == "senden":
+        satz = satz_ordner(akt["index"], ordner, docs)
+        if not (satz / "zeichnungssatz-scanner.pdf").is_file():
+            logger.error("Konstruktion: kein Satz für Index %s in %s", akt["index"], satz)
+            return gl.FEHLER, []
+        dateien = _satz(satz, akt["index"])
+        if satz == docs and (docs / "README.md").is_file():
+            dateien.append((docs / "README.md", f"scanner-erlaeuterung-{akt['index']}.md"))
+        return gl.stand_text(akt["index"], gl.kosten_text(_summen(satz) or {}, None)), dateien
     if auftrag["art"] == "zurueck":
         try:
             daten_neu, ziel = ae.zurueck(daten)

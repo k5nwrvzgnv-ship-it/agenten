@@ -307,7 +307,8 @@ die können später als Dateien Eingabe werden).
 - Konstruktion ändern (Jan 01.12.2026, „Ja, so umbauen“, committet 8ad878e): Bittet jemand
   Freigeschaltetes um eine Änderung an der Konstruktion, antwortet Claude {"konstruktion_auftrag": ...}. Ein
   zweiter Lauf (ohne Werkzeuge, gl.prompt_konstruktion mit ae.werte_tabelle) gibt nur JSON: {"werte", "begruendung"},
-  {"wunsch", ...} oder {"rueckfrage"}. Python prüft Schlüssel, Art und Grenzen (konstruktion/aenderungen.py,
+  {"wunsch", ...}, {"rueckfrage"} oder {"senden": true} (auch leere werte; 01.12. nach Jans „hau die neue Version
+  raus“: aktueller Satz ohne Neubau in die Gruppe, PDF, Kosten, beim Code-Stand auch README aus docs/konstruktion). Python prüft Schlüssel, Art und Grenzen (konstruktion/aenderungen.py,
   SCHLUESSEL: Kameraabstände, z0_welt, joch_x, Balkenbereich mit laenge_min/laenge_max/masse_max,
   bahn.segment/rollen/stuetzen/fuss), Bedingungen (auslegung.bahn_probleme: Rollenlücke <= laenge_min/2, Rolle
   hinter dem Schwerpunkt in der Startlage, Böcke im Segment und neben den Rollen, Kippsicherheit) und

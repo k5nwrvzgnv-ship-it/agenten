@@ -210,6 +210,21 @@ class TestText(unittest.TestCase):
         self.assertEqual(gl.ohne_markdown("## Kamera\n**Zeilenkamera** mit `66 kHz`"),
                          "Kamera\nZeilenkamera mit 66 kHz")
 
+    def test_als_html(self):
+        text = "## **Kamera**\nNimm die **Zeilenkamera** mit `66 kHz`.\n\n- Pixel < 5 µm & 10 Bit\n  * Objektiv"
+        self.assertEqual(gl.als_html(text), ["<b>Kamera</b>\nNimm die <b>Zeilenkamera</b> mit <code>66 kHz</code>."
+                                             "\n\n• Pixel &lt; 5 µm &amp; 10 Bit\n  • Objektiv"])
+        self.assertEqual(gl.als_html("a*b*c und 3 * 4"), ["a*b*c und 3 * 4"])
+
+    def test_als_html_teilt_ohne_tags_zu_brechen(self):
+        text = ("Satz mit **fett** und <Klammer>. " * 20 + "\n\n") * 10
+        teile = gl.als_html(text, 600)
+        self.assertGreater(len(teile), 1)
+        for t in teile:
+            self.assertEqual(t.count("<b>"), t.count("</b>"))
+            self.assertLessEqual(len(t), 4096)
+        self.assertIn("Formatierung", gl.ROLLE)
+
     def test_mailauftrag_erkennen(self):
         self.assertEqual(gl.mailauftrag_aus('{"mail_auftrag": "Jan an Böhme:  Termin  Dienstag"}'),
                          "Jan an Böhme: Termin Dienstag")
@@ -323,7 +338,15 @@ class TestKonstruktion(unittest.TestCase):
         art, inhalt = gl.konstruktion_lesen('{"wunsch": "Untergestell aus Holz", "begruendung": "neue Bauform"}')
         self.assertEqual((art, inhalt["wunsch"]), ("wunsch", "Untergestell aus Holz"))
         self.assertEqual(gl.konstruktion_lesen('{"rueckfrage": "Wie hoch?"}'), ("rueckfrage", "Wie hoch?"))
-        for schlecht in ("Text", '{"werte": {}}', '{"werte": [1]}', '{"etwas": 1}', "[1, 2]"):
+        self.assertEqual(gl.konstruktion_lesen('{"senden": true, "begruendung": "nur zeigen"}'),
+                         ("senden", {"begruendung": "nur zeigen"}))
+        # Rüdiger 01.12.: "hau die neue Version raus" kam als leere Werte, das heißt ebenfalls senden
+        self.assertEqual(gl.konstruktion_lesen('{"werte": {}, "begruendung": "schon Index B"}')[0], "senden")
+        self.assertIn('"senden": true', gl.prompt_konstruktion("schick raus", "Jan", "- x", "B", []))
+        t = gl.stand_text("B", "Kosten brutto je Variante:\n- C: 662 EUR, t")
+        self.assertIn("Index B", t)
+        self.assertIn("662 EUR", t)
+        for schlecht in ("Text", '{"senden": "ja"}', '{"werte": [1]}', '{"etwas": 1}', "[1, 2]"):
             with self.assertRaises(gl.LogikFehler, msg=schlecht):
                 gl.konstruktion_lesen(schlecht)
 
