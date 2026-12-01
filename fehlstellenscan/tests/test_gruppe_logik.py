@@ -343,6 +343,7 @@ class TestKonstruktion(unittest.TestCase):
         # Rüdiger 01.12.: "hau die neue Version raus" kam als leere Werte, das heißt ebenfalls senden
         self.assertEqual(gl.konstruktion_lesen('{"werte": {}, "begruendung": "schon Index B"}')[0], "senden")
         self.assertIn('"senden": true', gl.prompt_konstruktion("schick raus", "Jan", "- x", "B", []))
+        self.assertIn("aktuellen Stand schicken", gl.ROLLE)
         t = gl.stand_text("B", "Kosten brutto je Variante:\n- C: 662 EUR, t")
         self.assertIn("Index B", t)
         self.assertIn("662 EUR", t)

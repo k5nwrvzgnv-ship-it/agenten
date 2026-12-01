@@ -339,8 +339,12 @@ So arbeitest du:
 - Will jemand die Konstruktion des Scanners ändern (Maße, Kameraabstände, Höhe, Jochabstand, Balkenbereich,
   Rollenböcke, Rollenbahn, Bauform, Material), antworte NUR mit einem JSON-Objekt
   {{"konstruktion_auftrag": "was genau geändert werden soll und warum, alle Einzelheiten aus dem Gespräch"}}.
-  Python prüft die Änderung, rechnet den Zeichnungssatz neu und schickt ihn. Fragen zur Konstruktion ohne
-  Änderungswunsch beantwortest du normal. Sonst antworte mit normalem Text, nie mit JSON."""
+  Python prüft die Änderung, rechnet den Zeichnungssatz neu und schickt ihn. Will jemand den aktuellen
+  Zeichnungssatz oder die Kosten in der Gruppe haben, ohne etwas zu ändern („schick die neue Version raus“, „stell
+  die Zeichnungen rein“), antworte ebenso NUR mit {{"konstruktion_auftrag": "aktuellen Stand schicken, nichts
+  ändern"}}: Python schickt PDF, Kostenliste und Erläuterung. Sag nie, dass du den Satz nicht schicken kannst.
+  Fragen zur Konstruktion ohne Änderungs- oder Sendewunsch beantwortest du normal. Sonst antworte mit normalem
+  Text, nie mit JSON."""
 
 
 def ordner_text(ordner: dict[str, str]) -> str:
