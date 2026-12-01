@@ -214,6 +214,13 @@ Offen, wartet auf Jan:
   - Nicht im Test: Kommentare an den Agenten, Webhooks, weitere Agenten, Felix und Henri. Abnahme nach Jans Eindruck, keine Messung.
 
 ## Offene Punkte
+- Bedarf aus fehlstellenscan (01.12.2026, Hauptordner-Chat): agentkit/tests/test_schreibschutz
+  (test_jede_datei_geschuetzt_oder_ausnahme) ist rot seit Commit c27b202. Er hat die Quellen der iPhone-App
+  fehlstellenscan/aufnahme/app/ ins Repo gebracht (8 Dateien: *.swift, project.pbxproj, Info.plist,
+  Assets.xcassets/**/Contents.json, icon-1024.png), für die claude_lauf.GESCHUETZT kein Muster hat. Vorschlag: in
+  GESCHUETZT "*.swift", "*.pbxproj", "*.plist", "*.xcassets/**" ergänzen (Code bzw. Projektdatei, Claude soll dort
+  nie schreiben). Eine AUSNAHME geht nicht, weil die nur .md/.txt zulässt. Bis dahin bleibt der nächtliche Prüflauf rot;
+  Commits in fehlstellenscan/ gehen durch (der Hook prüft nur die Bereiche im Commit).
 - Bedarf aus fehlstellenscan (29.11.2026): shared/arbeitsplatz test_app.TestRecherchen.test_recherche_steht_am_ort
   liest den echten Verbrauch von heute. Hatte der Agent fehlstellenscan an dem Tag Claude-Läufe, steht
   „fehlstellen“ in <main> (Klappe Verbrauch) und der Test wird rot (29.11. nach drei KI-Sicht-Läufen). Der Test
