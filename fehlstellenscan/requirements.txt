@@ -3,3 +3,5 @@ numpy==2.5.4
 pillow==13.0.0
 # Masken zu Polygonen (masken.py), Jan 19.11.2026; headless: ohne Fenster, gleiche Version wie auf dem Mac
 opencv-python-headless==5.0.0.93
+# HEIC vom iPhone auf dem Server lesen (bilder.py), Jan 28.11.2026
+pillow-heif==1.9.0

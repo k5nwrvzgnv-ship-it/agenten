@@ -26,18 +26,18 @@ const MS=(()=>{
   if(echt()){const h=26,ecke=[P(0,0),P(n,0),P(n,h),P(0,h)];g+=`<path class="zk" d="M${ecke.join('L')}Z" fill="#f2c230" fill-opacity=".5" stroke="${DUNKEL}" stroke-width="${z}"/>`;
    const fein=1/z>=4,halb=5/z>=5,schritt=fein?1:halb?5:10,ziffer=[1,2,5,10,20,50].find(k=>k*10/z>=26)||100;let t='',zi='';
    for(let mm=0;mm<=n+1e-6;mm+=schritt){const r=Math.round(mm),lang=r%10==0?13:r%5==0?9:5;t+=`M${P(mm,0)}L${P(mm,lang)}`;
-    if(r%10==0&&(r/10)%ziffer==0&&r>0&&n-mm>2*z*10){const q=P(mm,20);zi+=`<text x="${q[0]}" y="${q[1]}" font-size="${11*z}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${ang} ${q[0]} ${q[1]})" fill="#1b1b1b">${r/10}</text>`}}
+    if(r%10==0&&(r/10)%ziffer==0&&r>0&&n-mm>2*z*10){const q=P(mm,20);zi+=`<text font-size="11" text-anchor="middle" dominant-baseline="middle" transform="translate(${q[0]} ${q[1]}) rotate(${ang}) scale(${z})" fill="#1b1b1b">${r/10}</text>`}}
    g+=`<path d="${t}" stroke="#1b1b1b" stroke-width="${z}" fill="none" pointer-events="none"/>${zi}`}
   else g+=`<path class="zk" d="M${l.a}L${l.b}" stroke="transparent" stroke-width="${20*z}"/><path d="M${l.a}L${l.b}" stroke="${DUNKEL}" stroke-width="${4*z}" pointer-events="none"/><path d="M${l.a}L${l.b}" stroke="#f2c230" stroke-width="${2*z}" pointer-events="none"/>`;
   for(const[e,q]of[['a',l.a],['b',l.b]])g+=`<circle cx="${q[0]}" cy="${q[1]}" r="${5*z}" fill="#f2c230" stroke="${DUNKEL}" stroke-width="${1.5*z}" pointer-events="none"/><circle class="ze" data-ze="${e}" cx="${q[0]}" cy="${q[1]}" r="${hr}" fill="transparent"/>`;
   const q=P(n/2,echt()?-14:-12),dreh=ang>90||ang<-90?ang+180:ang;
-  g+=`<text x="${q[0]}" y="${q[1]}" font-size="${13*z}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${dreh} ${q[0]} ${q[1]})" fill="#fff" stroke="#000" stroke-width="${4*z}" paint-order="stroke" stroke-linejoin="round" pointer-events="none">${txt}</text>`;
+  g+=`<text font-size="13" text-anchor="middle" dominant-baseline="middle" transform="translate(${q[0]} ${q[1]}) rotate(${dreh}) scale(${z})" fill="#fff" stroke="#000" stroke-width="4" paint-order="stroke" stroke-linejoin="round" pointer-events="none">${txt}</text>`;
   return`<g class="zollstock">${g}</g>`}
  /* Knöpfe in der Werkzeugleiste: Zustand als gedrückter Knopf, Weite als gedrückte Zahl, Länge als Feld */
  function leiste(){$('raster').setAttribute('aria-pressed',raster);$('raster').classList.toggle('wartet',raster&&!echt());$('weiten').hidden=!raster||!echt();for(const b of $('weiten').querySelectorAll('button'))b.setAttribute('aria-pressed',+b.dataset.w==weite);
   $('zoll').setAttribute('aria-pressed',an);const l=id&&L[id],f=$('zl-l');$('einm').hidden=!an||!!setzen||!l;if(l&&(document.activeElement!=f||!f.value))f.placeholder=echt()?zahl(laenge(l)):'';
-  $('bild').classList.toggle('setzen',!!setzen)}
- function zollAn(neu){an=neu;setzen=an&&!(id&&L[id])?[]:null;maus=null;zug=null;bildZ();leiste()}
+  $('bild').classList.toggle('setzen',!!setzen);$('bild').classList.toggle('messen',an)}
+ function zollAn(neu){an=neu;if(!an&&id)delete L[id];setzen=an&&!(id&&L[id])?[]:null;maus=null;zug=null;bildZ();leiste()}
  function rasterAn(neu){raster=neu;merken();if(raster&&!echt()&&!an)zollAn(true);bildZ();leiste()}
  /* Zeiger: true heißt, der Zollstock hat das Ereignis genommen */
  function runter(e,a){if(!an)return false;if(setzen){setzen.push(a);if(setzen.length==2){L[id]={a:setzen[0],b:setzen[1]};setzen=null;maus=null;bildZ();leiste();$('zl-l').focus({preventScroll:true})}else bildZ();return true}
@@ -61,4 +61,6 @@ const MS=(()=>{
  return{rasterSvg,linealSvg,leiste,runter,zieh,hoch,einmessen,setzt:()=>!!setzen,an:()=>an,
   raster:()=>rasterAn(!raster),zoll:()=>zollAn(!an),weite:w=>{weite=w;merken();bildZ();leiste()},
   foto:()=>{zug=null;maus=null;setzen=an&&!L[id]?[]:null},
-  abbrechen:()=>{if(setzen){zollAn(false);return true}return false}}})();
+  abbrechen:()=>{if(an){zollAn(false);return true}return false},
+  neu:a=>{if(!an)return;setzen=[a];maus=null;bildZ();leiste()},
+  loeschen:()=>{if(!an)return;delete L[id];setzen=[];maus=null;bildZ();leiste()}}})();

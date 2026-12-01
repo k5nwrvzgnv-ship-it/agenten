@@ -83,6 +83,36 @@ class TestLogik(unittest.TestCase):
         with self.assertRaises(ValueError):
             l.richtung_pruefen("quer")
 
+    def test_abstand_aus_zwei_hoehen(self):
+        # echte Box: Linse bis Rolle 583 mm, Faktor 0,75; Bildseite auf der Fläche = (583 - h) / 0,75
+        def q(h):
+            return (583 - h) / 0.75
+        rolle, faktor = l.abstand_aus_zwei_hoehen(100, q(100), 230, q(230))
+        self.assertAlmostEqual(rolle, 583)
+        self.assertAlmostEqual(faktor, 0.75)
+        with self.assertRaises(ValueError):
+            l.abstand_aus_zwei_hoehen(100, q(100), 110, q(110))
+        with self.assertRaises(ValueError):
+            l.abstand_aus_zwei_hoehen(100, q(100), 230, q(100) + 50)
+
+    def test_rand_klemmen_und_plan(self):
+        self.assertEqual(l.rand_klemmen([0.1856, 0.0, 0.6317, 1.0], 0.03, 0.07), [0.1856, 0.03, 0.6317, 0.9])
+        self.assertEqual(l.rand_klemmen(None, 0.03, 0.07), [0.0, 0.03, 1.0, 0.9])
+        innen = [0.1, 0.2, 0.5, 0.5]
+        self.assertIs(l.rand_klemmen(innen, 0.03, 0.07), innen)          # schon innen: bleibt
+        z = l.rand_klemmen(None, 0.03, 0.07)
+        self.assertEqual(l.rand_klemmen(z, 0.03, 0.07), z)               # zweimal = einmal
+        for z, schlecht in ((None, (0.5, 0)), (None, (-0.1, 0)), ([0.0, 0.5, 1.0, 0.15], (0.0, 0.44))):
+            with self.assertRaises(ValueError):
+                l.rand_klemmen(z, *schlecht)
+        b = {"laenge_mm": 1000.0, "breite_mm": 200.0, "hoehe_mm": 100.0}
+        p = l.plan(b, "1", 600, l.FAKTOR_START, None, [0.1, 0.0, 0.8, 1.0], "kurz")
+        n = l.plan_rand(p, 0.03, 0.07)
+        self.assertAlmostEqual(n["quer_mm"], p["quer_mm"] * 0.9)
+        self.assertAlmostEqual(n["feld_mm"], n["quer_mm"])                 # Schieberichtung kurz = quer
+        self.assertEqual(n["mitten_mm"], p["mitten_mm"])
+        self.assertIs(l.plan_rand(n, 0.03, 0.07), n)
+
     def test_zuschnitt_aus_mass(self):
         # Mitte bleibt, Größe folgt den cm; voll 800 mm längs, also 600 mm quer
         z = l.zuschnitt_aus_mass([0.1, 0.0, 0.8, 1.0], 800, 400, 300)
@@ -303,6 +333,54 @@ class TestServer(unittest.TestCase):
         self.assertNotEqual(seiten["1"]["plan"].get("richtung", "lang"), "kurz")   # Seite mit Foto bleibt
         self.assertEqual(self.ruf("/api/einstellungen", {"richtung": "x"})[0], 400)
 
+    def test_serie(self):
+        b = self.balken()
+        status, antwort = self.ruf("/api/serie", {"balken": b, "seite": "1", "an": True})
+        self.assertEqual(status, 200, antwort)
+        self.assertEqual(len(antwort["seiten"]["1"]["plan"]["mitten_mm"]), 1)
+        for nr in range(3):
+            f = self.handy()
+            status, antwort = self.ruf("/api/ausloesen", {"balken": b, "seite": "1", "nr": nr})
+            f.join(5)
+            self.assertEqual(status, 200, antwort)
+            time.sleep(1.1)
+        seite = antwort["balken"]["seiten"]["1"]
+        self.assertEqual(sorted(seite["fotos"]), ["0", "1", "2"])
+        self.assertEqual(len(seite["plan"]["mitten_mm"]), 4)
+        self.assertTrue(seite["plan"]["serie"])
+        self.assertEqual(self.ruf("/api/serie", {"balken": b, "seite": "1", "an": False})[0], 400)
+        # ganze Serie verwerfen und neu: Seite leer, bleibt Serie, Dateien in verworfen/, Rückgängig holt alles
+        status, antwort = self.ruf("/api/serie-neu", {"balken": b, "seite": "1"})
+        self.assertEqual(status, 200, antwort)
+        seite_neu = antwort["balken"]["seiten"]["1"]
+        self.assertEqual(seite_neu["fotos"], {})
+        self.assertTrue(seite_neu["plan"]["serie"])
+        self.assertEqual(len(seite_neu["plan"]["mitten_mm"]), 1)
+        self.assertEqual(self.ruf("/api/serie-neu", {"balken": b, "seite": "1"})[0], 400)
+        status, antwort = self.ruf("/api/serie-zurueck", {"balken": b, "seite": "1"})
+        self.assertEqual(status, 200, antwort)
+        self.assertEqual(antwort["balken"]["seiten"]["1"]["fotos"], seite["fotos"])
+        self.assertEqual(self.ruf("/api/serie-zurueck", {"balken": b, "seite": "1"})[0], 400)
+
+    def test_zwei_hoehen_ergeben_abstand(self):
+        b = self.balken()            # BALKEN: Breit- und Schmalseite liegen verschieden hoch
+        self.ruf(f"/api/datei?balken={b}&seite=1&nr=0", JPG)
+        stand = self.ruf("/api/stand")[1]["balken"][0]["seiten"]
+        echt_rolle, echt_faktor = 583.0, 0.75
+        for seite in ("1", "2"):
+            h = stand[seite]["plan"]["hoch_mm"]
+            voll = (echt_rolle - h) / echt_faktor          # so groß ist die lange Bildseite wirklich
+            status, antwort = self.ruf("/api/massstab", {"balken": b, "seite": seite, "anteil": 0.5, "strecke_mm": voll / 2})
+            self.assertEqual(status, 200, antwort)
+        e = antwort["einstellungen"]
+        self.assertAlmostEqual(e["kamera_rolle_mm"], echt_rolle, delta=0.2)
+        self.assertAlmostEqual(e["faktor"], echt_faktor, places=3)
+        self.assertIn("zwei Höhen", antwort["hinweis"])
+        p1 = antwort["balken"][0]["seiten"]["1"]["plan"]      # Seite mit Foto ist mitgerechnet
+        self.assertAlmostEqual(p1["voll_mm"], (echt_rolle - p1["hoch_mm"]) / echt_faktor, delta=0.5)
+        self.ruf("/api/einstellungen", {"kamera_rolle_mm": 600})
+        self.assertEqual(self.server.werk.einst["messungen"], [])
+
     def test_bildfeld_von_hand(self):
         b = self.balken()
         voll = self.ruf("/api/stand")[1]["balken"][0]["seiten"]["2"]["plan"]["voll_mm"]
@@ -320,6 +398,61 @@ class TestServer(unittest.TestCase):
         self.assertIn("ohne Fotos", antwort["fehler"])
         self.assertEqual(self.server.werk.einst["zuschnitt"], vorher)
         self.assertEqual(self.ruf("/api/zuschnitt", {"balken": b, "seite": "2", "bildfeld_mm": 300})[0], 400)
+
+    def test_einzelaufnahmen(self):
+        status, b = self.ruf("/api/balken", {"laenge_mm": None, "breite_mm": None, "hoehe_mm": None})
+        self.assertEqual(status, 200, b)
+        self.assertTrue(b["einzeln"])
+        self.assertEqual(b["name"], "Einzelaufnahmen")
+        self.assertIsNone(b["laenge_mm"])
+        self.assertEqual(b["seiten"]["1"]["plan"]["mitten_mm"], [0.0])
+        for nr in range(3):
+            f = self.handy()
+            status, antwort = self.ruf("/api/ausloesen", {"balken": b["id"], "seite": "1", "nr": nr})
+            f.join(5)
+            self.assertEqual(status, 200, antwort)
+        s1 = antwort["balken"]["seiten"]["1"]
+        self.assertEqual(len(s1["fotos"]), 3)
+        self.assertEqual(len(s1["plan"]["mitten_mm"]), 4)          # immer ein Platz frei
+        self.assertIn("_einzeln_", s1["fotos"]["2"]["datei"])
+        self.assertEqual(self.ruf("/api/ausloesen", {"balken": b["id"], "seite": "2", "nr": 0})[0], 400)
+        self.assertEqual(self.ruf("/api/serie", {"balken": b["id"], "seite": "1", "an": True})[0], 400)
+        # Name ändern geht, Maße bleiben leer
+        status, neu = self.ruf("/api/balken", {"id": b["id"], "name": "Spannende Äste"})
+        self.assertEqual((status, neu["name"], neu["laenge_mm"]), (200, "Spannende Äste", None))
+        # Teilweise ausgefüllte Maße sind weiter ein Fehler
+        self.assertEqual(self.ruf("/api/balken", {"laenge_mm": 1000.0})[0], 400)
+        # Löschen und Zurückholen wie bei hochgeladenen Fotos
+        self.assertEqual(self.ruf("/api/loeschen", {"balken": b["id"], "seite": "1", "nr": 2})[0], 200)
+        self.assertEqual(self.ruf("/api/zurueck", {"balken": b["id"], "seite": "1", "nr": 2})[0], 200)
+        # Galerie: immer Training, kein Körper
+        werk = self.server.werk
+        self.ruf("/api/balken", BALKEN)
+        teile = werk.kette.teile()
+        self.assertEqual(teile[b["id"]]["teil"], "train")
+        with self.assertRaises(ValueError):
+            werk.kette.koerper(b["id"])
+
+    def test_einzelaufnahmen_zuschnitt_und_massstab(self):
+        b = self.ruf("/api/balken", {"laenge_mm": None, "breite_mm": None, "hoehe_mm": None})[1]["id"]
+        # Zuschnitt und Maßstab im Livebild gelten fürs nächste Foto
+        self.assertEqual(self.ruf("/api/zuschnitt", {"balken": b, "zuschnitt": [0.1, 0.1, 0.5, 0.5]})[0], 200)
+        status, st = self.ruf("/api/massstab", {"balken": b, "seite": "1", "anteil": 0.5, "strecke_mm": 200})
+        self.assertEqual(status, 200, st)
+        plan = st["balken"][0]["seiten"]["1"]["plan"]
+        self.assertEqual((plan["zuschnitt"], plan["voll_mm"], plan["laengs_mm"]), ([0.1, 0.1, 0.5, 0.5], 400.0, 200.0))
+        self.ruf(f"/api/datei?balken={b}&seite=1&nr=0", JPG)
+        foto = self.server.werk.lesen(b)["seiten"]["1"]["fotos"]["0"]
+        self.assertEqual((foto["plan"]["zuschnitt"], foto["plan"]["voll_mm"]), ([0.1, 0.1, 0.5, 0.5], 400.0))
+        # Je Foto nachmessen und neu zuschneiden; der Fotobox-Zuschnitt bleibt unberührt
+        self.ruf("/api/massstab", {"balken": b, "seite": "1", "nr": 0, "anteil": 0.25, "strecke_mm": 50})
+        self.assertEqual(self.ruf("/api/zuschnitt", {"balken": b, "nr": 0, "zuschnitt": [0, 0, 0.4, 0.4]})[0], 200)
+        foto = self.server.werk.lesen(b)["seiten"]["1"]["fotos"]["0"]
+        self.assertEqual((foto["plan"]["zuschnitt"], foto["plan"]["voll_mm"]), ([0, 0, 0.4, 0.4], 200.0))
+        self.assertIsNone(self.server.werk.einst["zuschnitt"])
+        f = self.server.werk.kette.foto(Path(foto["datei"]).stem)
+        self.assertEqual(f["plan"]["zuschnitt"], [0, 0, 0.4, 0.4])
+        self.assertEqual(self.ruf("/api/zuschnitt", {"balken": b, "nr": 5, "zuschnitt": None})[0], 400)
 
     def test_loeschen_und_zurueck(self):
         b = self.balken()
@@ -360,7 +493,7 @@ class TestServer(unittest.TestCase):
             self.ruf("/api/ausloesen", {"balken": b, "seite": "1", "nr": 0})))
         f.start()
         befehl = json.loads(self.handyruf("warten", X_App="1")[1])
-        self.assertEqual((befehl["art"], befehl["fokus"]), ("foto", f"{b}-1"))
+        self.assertEqual((befehl["art"], befehl["fokus"]), ("foto", f"{b}-1-0-{befehl['id']}"))   # jedes Foto neu scharf
         self.handyruf("foto", JPG, X_Auftrag="alt")            # verspätet: darf nicht zugeordnet werden
         self.handyruf("foto", JPG, X_Auftrag=befehl["id"], X_Foto='{"iso": 55}')
         f.join(5)

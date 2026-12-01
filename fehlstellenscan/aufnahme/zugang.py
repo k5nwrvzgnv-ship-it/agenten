@@ -25,15 +25,19 @@ POST_WEGE = {
     "/api/kamera": HOCHLADEN,
     "/api/einstellungen": VERWALTEN,
     "/api/zuschnitt": VERWALTEN,
+    "/api/rand": VERWALTEN,
     "/api/massstab": LABELN,
     "/api/kontrolle": LABELN,
     "/api/loeschen": VERWALTEN,
+    "/api/serie-neu": VERWALTEN,
+    "/api/serie-zurueck": VERWALTEN,
     "/api/zurueck": VERWALTEN,
     "/api/balken-weg": VERWALTEN,
     "/api/balken-zurueck": VERWALTEN,
     "/api/label": LABELN,
     "/api/klassen": LABELN,
     "/api/foto-massstab": LABELN,
+    "/api/lamelle": LABELN,
     "/api/foto-weg": VERWALTEN,
     "/api/foto-zurueck": VERWALTEN,
     "/api/training": TRAINIEREN,
@@ -41,6 +45,9 @@ POST_WEGE = {
     "/api/teil": TRAINIEREN,
     "/api/vorlabeln": LABELN,
     "/api/vorlabeln-abbrechen": LABELN,
+    "/api/kisicht-schaetzen": LABELN,          # KI-Sicht rechnet auf dem Server (aufnahme/kisicht.py)
+    "/api/kisicht": LABELN,
+    "/api/kisicht-abbrechen": LABELN,
 }
 
 

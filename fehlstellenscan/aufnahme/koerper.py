@@ -151,7 +151,7 @@ def flaeche_finden(bild: Image.Image, fest: float | None = None) -> tuple[Image.
     k = kanten(holzmaske(np.asarray(gerade.resize(klein_groesse, Image.Resampling.BILINEAR)), gueltig))
     sx, sy = bild.width / klein_groesse[0], bild.height / klein_groesse[1]
     k.update(links=k["links"] * sx, rechts=k["rechts"] * sx, oben=k["oben"] * sy, unten=k["unten"] * sy,
-             winkel=drehen + (0.0 if ausreisser else k["winkel"]), ausreisser=ausreisser)
+             winkel=drehen + (0.0 if ausreisser else k["winkel"]), ausreisser=ausreisser, gedreht=drehen)
     return gerade, k
 
 
@@ -366,9 +366,10 @@ def seite_bauen(fotos: list[dict], laenge_mm: float, flaeche_mm: float, serie: b
             leer += 1
             continue
         scharf = schaerfe(gerade, k)
+        groesse = gerade.size
         gerade, k, px = verkleinert(gerade, k, float(f["px_je_mm"]))
         stuecke.append({"bild": gerade, "kanten": k, "mitte_mm": float(f.get("mitte_mm") or 0), "px_je_mm": px,
-                        "quelle": f, "nr": nr, "schaerfe": scharf})
+                        "quelle": f, "nr": nr, "schaerfe": scharf, "groesse": groesse})
     if not stuecke:
         raise ValueError("kein Foto der Seite zeigt Holz")
     # Ein Foto, das deutlich anders schief liegt als die übrigen, zeigt meist das Balkenende oder eine Stirnseite
@@ -453,6 +454,7 @@ def seite_bauen(fotos: list[dict], laenge_mm: float, flaeche_mm: float, serie: b
     je_foto = [{"a_mm": None, "b_mm": None} for _ in fotos]
     for j, (s, (a, b)) in enumerate(zip(stuecke, lagen, strict=True)):
         je_foto[s["nr"]] = {"a_mm": round(float(a), 1), "b_mm": round(float(b), 1), "schaerfe": s["schaerfe"],
+                            "abb": abbildung(s, r, anfang, streck, laenge_mm, flaeche_mm),
                             **({"unsicher": True} if j in unsicher else {})}
     bericht = {"fotos": len(fotos), "leer": leer, "richtung": r, "winkel_grad": [round(s["kanten"]["winkel"], 2) for s in stuecke],
                "ausreisser": sum(bool(s["kanten"].get("ausreisser")) for s in stuecke), **({"serie": lage} if lage else {}),
@@ -465,6 +467,29 @@ def seite_bauen(fotos: list[dict], laenge_mm: float, flaeche_mm: float, serie: b
         bericht["kacheln_mm"] = breiten[::-1] if r < 0 else breiten
         bericht["kachel_px_je_mm"] = round(fein, 3)
     return Image.fromarray(uebersicht), bericht
+
+
+def abbildung(s: dict, r: int, anfang: float, streck: float, laenge_mm: float, flaeche_mm: float) -> list[float]:
+    """Wo ein Punkt des Zuschnitts auf dem Seitenbild liegt (3D-Ansicht, Fehlstellen; Jan 30.11.2026).
+    Ergebnis [a, b, c, d, e, f]: x_mm = a·u + b·v + c längs von der linken Bildkante, y_mm = d·u + e·v + f quer von
+    der oberen; u, v in Anteilen des Zuschnitts wie die Labels. Gleiche Schritte wie beim Zeichnen: senkrecht
+    gedreht (ROTATE_90), um "gedreht" Grad gegen den Uhrzeigersinn um die Bildmitte, verkleinert, dann längs über
+    mitte_mm und Richtung, quer von oben bis unten auf flaeche_mm. Alles affin, drei Punkte genügen."""
+    breite, hoehe = s["groesse"]                         # gerades Bild vor dem Verkleinern = geladenes Bild
+    fx, fy = s["bild"].width / breite, s["bild"].height / hoehe
+    k, w = s["kanten"], math.radians(s["kanten"].get("gedreht", 0.0))
+    senkrecht = bool(s["quelle"].get("senkrecht"))
+
+    def punkt(u: float, v: float) -> tuple[float, float]:
+        x, y = (v * breite, (1 - u) * hoehe) if senkrecht else (u * breite, v * hoehe)
+        dx, dy = x - breite / 2, y - hoehe / 2
+        x, y = breite / 2 + dx * math.cos(w) + dy * math.sin(w), hoehe / 2 - dx * math.sin(w) + dy * math.cos(w)
+        x, y = x * fx, y * fy
+        laengs = (s["mitte_mm"] + r * (x - s["bild"].width / 2) / s["px_je_mm"] - anfang) / streck
+        return (laengs if r > 0 else laenge_mm - laengs), (y - k["oben"]) / (k["unten"] - k["oben"]) * flaeche_mm
+
+    o, eu, ev = punkt(0, 0), punkt(1, 0), punkt(0, 1)
+    return [round(v, 4) for v in (eu[0] - o[0], ev[0] - o[0], o[0], eu[1] - o[1], ev[1] - o[1], o[1])]
 
 
 def px_aus_plan(zuschnitt: Image.Image, plan: dict) -> float:
@@ -518,7 +543,8 @@ def koerper_bauen(ordner: Path) -> dict:
             if not px:
                 with Image.open(pfad) as roh:
                     px = px_aus_plan(Image.new("1", roh.size[::-1] if senkrecht else roh.size), seite["plan"])
-            fotos.append({"laden": laden, "mitte_mm": f["mitte_mm"], "px_je_mm": px, "name": Path(f["datei"]).stem})
+            fotos.append({"laden": laden, "mitte_mm": f["mitte_mm"], "px_je_mm": px, "name": Path(f["datei"]).stem,
+                          "senkrecht": senkrecht})
         for alt in ziel.glob(f"S{nr}_[0-9]*.jpg"):
             alt.unlink()
 

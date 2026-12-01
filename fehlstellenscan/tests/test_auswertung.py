@@ -274,5 +274,26 @@ class TestBefehle(unittest.TestCase):
             self.assertEqual(r["zugeordnet"], 1)
 
 
+
+class FugeZaehltNicht(unittest.TestCase):
+    """Fuge ist Trainingsklasse, keine Fehlstelle (Jan 28.11.2026)."""
+    NAMEN = a.namen_lesen("path: x\ntrain: images/train\nval: images/val\nnames:\n  0: live_knot\n  1: crack\n"
+                          "  2: fuge\n  3: riss_klebefuge\n")
+
+    def test_namen_aus_data_yaml(self):
+        self.assertEqual(self.NAMEN, ["live_knot", "crack", "fuge", "riss_klebefuge"])
+        with self.assertRaises(ValueError):
+            a.namen_lesen("path: x\n")
+
+    def test_fuge_weder_markiert_noch_fehlalarm(self):
+        markiert = [(2, quadrat(0, 0, 100), None), (3, quadrat(300, 0, 50), None)]
+        vor = [(2, quadrat(600, 0, 100), 0.9), (3, quadrat(300, 0, 50), 0.8)]
+        e = a.vergleichen(markiert, vor, namen=self.NAMEN)
+        self.assertEqual([(x["art"], x["klasse"]) for x in e], [("treffer", "riss_klebefuge")])
+        bericht = a.zusammenfassen({"b": e})
+        self.assertEqual(list(bericht["je_klasse"]), ["riss_klebefuge"])
+        self.assertNotIn("fuge", bericht["je_groesse"])
+
+
 if __name__ == "__main__":
     unittest.main()

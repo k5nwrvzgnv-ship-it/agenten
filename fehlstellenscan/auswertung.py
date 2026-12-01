@@ -24,6 +24,7 @@ import argparse
 import csv
 import io
 import json
+import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -40,6 +41,28 @@ BILD_ENDUNGEN = (".bmp", ".jpg", ".jpeg", ".png")
 ARTEN = ("treffer", "uebersehen", "vertauscht", "fehlalarm")
 MESSUNG_SPALTEN = ["balken", "seite", "ast", "l_mm", "q_mm", "d_min_mm", "d_max_mm", "messer", "bemerkung"]
 AST_NAMEN = {d.KLASSEN[k] for k in m.AESTE}
+# Trainingsklassen, die keine Fehlstelle sind: zählen weder als markiert noch als vorhergesagt (Jan 28.11.2026,
+# Klebefugen-Raster bei BSH, aufnahme/fugen.py). Die Nummer steht in der data.yaml des Datensatzes (--namen).
+AUSGEBLENDET = {"fuge"}
+
+
+def namen_lesen(text: str) -> list[str]:
+    """Klassennamen aus einer data.yaml (Abschnitt names mit Zeilen `  Nummer: Name`, wie datensatz.py schreibt)."""
+    namen, drin = {}, False
+    for zeile in text.splitlines():
+        if zeile.startswith("names:"):
+            drin = True
+        elif drin and (t := re.fullmatch(r"\s+(\d+):\s*['\"]?([^'\"]+?)['\"]?\s*", zeile)):
+            namen[int(t[1])] = t[2]
+        elif drin and zeile.strip():
+            break
+    if not namen:
+        raise ValueError("keine Klassennamen (names:) in der data.yaml")
+    return [namen.get(i, str(i)) for i in range(max(namen) + 1)]
+
+
+def klassenname(namen: list[str], k: int) -> str:
+    return namen[k] if 0 <= k < len(namen) else str(k)
 
 
 # ---------------------------------------------------------------- reine Logik: Masken und Zuordnung
@@ -98,12 +121,14 @@ def groessenklassen(grenzen: tuple[float, ...] = GROESSEN_MM) -> list[str]:
 
 
 def vergleichen(markiert: list, vorhergesagt: list, iou_schwelle: float = 0.5, konf_schwelle: float = 0.25,
-                px_je_mm: tuple[float, float] = m.PX_JE_MM) -> list[dict]:
+                px_je_mm: tuple[float, float] = m.PX_JE_MM, namen: list[str] = d.KLASSEN) -> list[dict]:
     """Ein Bild: markiert und vorhergesagt als [(klasse, Punkte in Pixeln, konfidenz oder None)] (wie
     masken.objekte_aus_label / objekte_aus_vorhersage). Ergebnis: ein Eintrag je Objekt mit art (treffer,
     uebersehen, vertauscht, fehlalarm), klasse (markiert, sonst vorhergesagt), klasse_vorhersage, konfidenz, iou,
     kurz_mm/lang_mm (des markierten Objekts, sonst der Vorhersage) und bei Treffern kurz_vorhersage_mm."""
-    vor = [o for o in vorhergesagt if o[2] is None or o[2] >= konf_schwelle]
+    markiert = [o for o in markiert if klassenname(namen, o[0]) not in AUSGEBLENDET]
+    vor = [o for o in vorhergesagt if (o[2] is None or o[2] >= konf_schwelle)
+           and klassenname(namen, o[0]) not in AUSGEBLENDET]
     vor.sort(key=lambda o: -(1.0 if o[2] is None else o[2]))
     ious = np.zeros((len(vor), len(markiert)))
     for i, (_, pv, _) in enumerate(vor):
@@ -115,8 +140,8 @@ def vergleichen(markiert: list, vorhergesagt: list, iou_schwelle: float = 0.5, k
         km = markiert[j][0] if j is not None else None
         kv = vor[i][0] if i is not None else None
         kurz, lang = groesse_mm(markiert[j][1] if j is not None else vor[i][1], px_je_mm)
-        e = {"art": art, "klasse": d.KLASSEN[km if km is not None else kv],
-             "klasse_vorhersage": d.KLASSEN[kv] if kv is not None else None,
+        e = {"art": art, "klasse": klassenname(namen, km if km is not None else kv),
+             "klasse_vorhersage": klassenname(namen, kv) if kv is not None else None,
              "konfidenz": vor[i][2] if i is not None else None,
              "iou": round(wert, 4) if wert is not None else None,
              "kurz_mm": round(kurz, 2), "lang_mm": round(lang, 2), "kurz_vorhersage_mm": None}
@@ -209,8 +234,8 @@ def zusammenfassen(bilder: dict[str, list[dict]], grenzen: tuple[float, ...] = G
             elif art == "fehlalarm":
                 zaehl[k]["fehlalarm"] += 1
                 zaehl[k]["vorhergesagt"] += 1
-    je_klasse = {}
-    for k in d.KLASSEN:
+    je_klasse, reihe = {}, [*d.KLASSEN, *sorted((set(zaehl) | set(groesse)) - set(d.KLASSEN))]
+    for k in reihe:
         if k not in zaehl:
             continue
         z = zaehl[k]
@@ -221,7 +246,7 @@ def zusammenfassen(bilder: dict[str, list[dict]], grenzen: tuple[float, ...] = G
     je_groesse = {k: {g: {"markiert": groesse[k][g]["markiert"], "treffer": groesse[k][g]["treffer"],
                           "quote": round(groesse[k][g]["treffer"] / groesse[k][g]["markiert"], 4)}
                       for g in groessenklassen(grenzen) if groesse[k][g]["markiert"]}
-                  for k in d.KLASSEN if k in groesse}
+                  for k in reihe if k in groesse}
     gesamt = Counter()
     for z in zaehl.values():
         gesamt.update(z)
@@ -369,7 +394,7 @@ def bildgroessen(bilder: Path | None, namen: list[str]) -> dict[str, tuple[int, 
 
 
 def fehler_auswerten(markierung: Path, vorhersage: Path, bilder: Path | None = None, iou_schwelle: float = 0.5,
-                     konf_schwelle: float = 0.25) -> tuple[dict, dict[str, list[dict]]]:
+                     konf_schwelle: float = 0.25, klassen: list[str] | None = None) -> tuple[dict, dict[str, list[dict]]]:
     """Alle Bilder mit Markierung (*.txt in markierung). Fehlt die Vorhersage zu einem Bild, hat das Modell dort
     nichts gefunden. Vorhersagen ohne Markierungsdatei werden nicht gezählt (Bild gehört nicht zum Vergleich)."""
     namen = sorted(p.stem for p in markierung.glob("*.txt"))
@@ -382,7 +407,7 @@ def fehler_auswerten(markierung: Path, vorhersage: Path, bilder: Path | None = N
         mark = m.objekte_aus_label((markierung / f"{n}.txt").read_text(encoding="utf-8"), breite, hoehe)
         datei = vorhersage / f"{n}.txt"
         vor = m.objekte_aus_vorhersage(datei.read_text(encoding="utf-8"), breite, hoehe) if datei.exists() else []
-        ergebnisse[n] = vergleichen(mark, vor, iou_schwelle, konf_schwelle)
+        ergebnisse[n] = vergleichen(mark, vor, iou_schwelle, konf_schwelle, namen=klassen or d.KLASSEN)
     bericht = zusammenfassen(ergebnisse)
     bericht["einstellungen"] = {"iou": iou_schwelle, "konfidenz": konf_schwelle,
                                 "bildgroesse": "aus Bildern" if bilder else f"Kodytek {KODYTEK_PX}",
@@ -422,7 +447,8 @@ def tabelle(bericht: dict) -> str:
 # ---------------------------------------------------------------- Befehle
 
 def _fehler(args) -> None:
-    bericht, ergebnisse = fehler_auswerten(args.markierung, args.vorhersage, args.bilder, args.iou, args.konf)
+    namen = namen_lesen(args.namen.read_text(encoding="utf-8")) if args.namen else None
+    bericht, ergebnisse = fehler_auswerten(args.markierung, args.vorhersage, args.bilder, args.iou, args.konf, namen)
     fehler_schreiben(args.ausgabe, bericht, ergebnisse)
     print(tabelle(bericht))
     print(f"\n{bericht['bilder']} Bilder. Geschrieben: {args.ausgabe}/bericht.json, fehler.csv")
@@ -458,6 +484,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--ausgabe", type=Path, required=True, help="Ordner für bericht.json und fehler.csv")
     p.add_argument("--iou", type=float, default=0.5, help="IoU-Schwelle der Masken (Vorgabe 0,5)")
     p.add_argument("--konf", type=float, default=0.25, help="Konfidenzschwelle (Vorgabe 0,25 wie yolo predict)")
+    p.add_argument("--namen", type=Path, help="data.yaml des Datensatzes für die Klassennamen (sonst Kodytek 0-9); "
+                   "Fuge zählt nie")
     p.set_defaults(aufruf=_fehler)
 
     p = befehle.add_parser("messung", help="Messschieber gegen Funde auf dem Balken")

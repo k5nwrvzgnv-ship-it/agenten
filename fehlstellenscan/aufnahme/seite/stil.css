@@ -91,3 +91,6 @@ dialog{margin:auto;width:min(560px,calc(100vw - 32px));max-height:88vh;overflow:
 #bild.zollan{touch-action:none}
 @media(min-width:701px){#massw .einm[hidden]{display:flex!important;visibility:hidden}}
 #richtung{display:flex;gap:6px;margin-top:12px}#richtung [aria-pressed=true]{background:#3a3a3e;color:#fff;box-shadow:inset 0 0 0 2px #fff}
+.losz{display:flex;gap:8px;align-items:stretch}.losz .haupt{flex:1}.losz #serie{min-width:56px}.losz #serie[aria-pressed=true]{background:#ff2bd6;color:#000}
+/* Handy: Touch-Ziele mindestens 44 px (Barrierefreiheit, 28.11.2026) */
+@media(max-width:800px){.weg-nav a{display:inline-flex;align-items:center;min-height:44px}button,select,#bwahl select,#bwahl .sy,#massw .weiten button,.rueck{min-height:44px}#massw .weiten button,#einst{min-width:44px}.sy,.zu{width:44px}}

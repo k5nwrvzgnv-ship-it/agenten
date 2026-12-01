@@ -187,6 +187,14 @@ class TestGrenzen(unittest.TestCase):
             self.assertFalse(str(pfad.relative_to(HIER)).startswith("data/gruppe/mails")
                              if pfad.is_relative_to(HIER) else False)
 
+    def test_neurolign_anleitung_lesbar(self):
+        # Rüdiger beantwortet Fragen zur Bedienung von Neurolign aus docs/ (Jan 28.11.2026)
+        karte = gl.lese_ordner_karte(HIER, HIER.parent)
+        self.assertIn("neurolign-anleitung.md", karte[HIER / "docs"])
+        self.assertTrue((HIER / "docs" / "neurolign-anleitung.md").is_file())
+        self.assertIn("Neurolign-Anleitung", gl.ROLLE)
+        self.assertNotIn("NEUROLIGN_PASSWORT", (HIER / "docs" / "neurolign-anleitung.md").read_text())
+
 
 class TestText(unittest.TestCase):
     def test_teilen(self):

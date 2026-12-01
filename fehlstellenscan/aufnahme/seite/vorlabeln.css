@@ -15,3 +15,26 @@
 .vlmenue button:hover,.vlmenue button:focus-visible{background:var(--color-muted,var(--m))}.vlmenue i{width:20px}.vlmenue small{color:var(--color-muted-foreground,var(--l))}
 .vlmenue hr{border:0;border-top:1px solid var(--color-border,var(--r));margin:4px 0}
 @media (max-width:1023px){.vlmenue button{min-height:44px}.vlmehr{width:44px;height:44px}}
+/* Einstellungen im ···-Menü (Jan 28.11.2026): Konfidenz, Umriss-Genauigkeit als Zeichnung, Klassen aufklappbar */
+.vlz{display:grid;grid-template-columns:20px minmax(0,1fr) 5ch;gap:8px;align-items:center;min-height:36px;padding:0 10px}
+.vlz span{text-align:center;color:var(--color-muted-foreground,var(--l))}.vlz input{width:100%;accent-color:var(--color-accent,var(--gelb))}
+.vlz output{font-family:var(--font-heading,inherit);font-variant-numeric:tabular-nums;text-align:right;font-size:12px}
+.vlmenue .vlg{display:flex;gap:4px;padding:2px 6px}.vlmenue .vlg button{display:grid;place-items:center;grid-template-columns:none;width:auto;flex:1;padding:0;color:var(--color-muted-foreground,var(--l));border:1px solid transparent}
+.vlmenue .vlg button[aria-pressed=true]{color:var(--color-foreground,var(--t));border-color:var(--color-accent,var(--gelb))}
+.vlkl summary{display:flex;justify-content:space-between;align-items:center;min-height:36px;padding:0 10px;cursor:pointer;border-radius:4px}.vlkl summary:hover{background:var(--color-muted,var(--m))}
+.vlkl small{color:var(--color-muted-foreground,var(--l));font-variant-numeric:tabular-nums}
+#vlkll{max-height:40vh;overflow:auto;padding:0 6px 4px}#vlkll fieldset{border:0;margin:0;padding:2px 0}#vlkll legend{font-size:11px;color:var(--color-muted-foreground,var(--l));padding:4px 4px 2px}
+#vlkll label{display:flex;gap:8px;align-items:center;min-height:30px;padding:0 4px;border-radius:4px;cursor:pointer}#vlkll label:hover{background:var(--color-muted,var(--m))}
+@media (max-width:1023px){.vlz,.vlkl summary,#vlkll label{min-height:44px}}
+/* KI-Sicht: Kosten bestätigen (Klappe am Stab) */
+.vlklappe{position:fixed;z-index:51;display:flex;align-items:center;gap:10px;padding:6px 6px 6px 12px;background:var(--color-card,var(--f));color:var(--color-foreground,var(--t));border:1px solid var(--color-accent,var(--gelb));border-radius:var(--radius,6px);box-shadow:0 12px 32px rgba(0,0,0,.5);font-variant-numeric:tabular-nums}
+.vlklappe .vlkf{display:inline-flex;align-items:center;gap:4px;color:var(--color-muted-foreground,var(--l))}.vlklappe .vlkf b{color:var(--color-foreground,var(--t));font-weight:500}
+.vlklappe .vlkg{font-family:var(--font-heading,inherit);font-size:15px;white-space:nowrap}
+.vlklappe .vlja{color:var(--color-accent,var(--gelb))}
+@media (max-width:1023px){.vlklappe .ib{width:44px;height:44px}}
+
+/* Laufanzeige in der Kopfzeile (29.11.2026) */
+.vllauf{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border-radius:999px;color:inherit;text-decoration:none;font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap}
+.vllauf:hover{background:rgba(255,255,255,.08)}.vllauf .vli{width:18px;height:18px}.vllauf small{opacity:.65;font-size:12px}
+.vllauf.arbeit .ring{animation:vlpuls 1.6s ease-in-out infinite alternate}@keyframes vlpuls{to{opacity:.55}}
+@media(prefers-reduced-motion:reduce){.vllauf.arbeit .ring{animation:none}}

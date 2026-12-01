@@ -209,6 +209,56 @@ class TestSeite(unittest.TestCase):
             ko.seite_bauen([f], 600, 100)
 
 
+class TestAbbildung(unittest.TestCase):
+    """abb je Foto: Punkt im Zuschnitt (Anteile) -> mm auf dem Seitenbild (Fehlstellen in 3D, Jan 30.11.2026)."""
+    PUNKTE = [(100, 100), (750, 300), (1400, 520)]       # px im Holz (1500 x 600 = 300 x 120 mm)
+
+    def pruefen(self, abb, foto_px, soll_mm):
+        a, b, c, d, e, f = abb
+        u, v = foto_px[0] / 2000, foto_px[1] / 1000
+        self.assertAlmostEqual(a * u + b * v + c, soll_mm[0], delta=1.5)
+        self.assertAlmostEqual(d * u + e * v + f, soll_mm[1], delta=1.5)
+
+    def test_gerade(self):
+        _, b = ko.seite_bauen([{"bild": foto(maserung(1500, 600), 250), "mitte_mm": 150, "px_je_mm": PX}], 300, 120)
+        abb = b["lagen"][0]["abb"]
+        for hx, hy in self.PUNKTE:
+            self.pruefen(abb, (250 + hx, 200 + hy), (hx / PX, hy / PX))
+
+    def test_schraeg(self):
+        w = 6.0
+        _, b = ko.seite_bauen([{"bild": foto(maserung(1500, 600), 250, winkel=w), "mitte_mm": 150, "px_je_mm": PX}], 300, 120)
+        abb, g = b["lagen"][0]["abb"], np.radians(w)
+        for hx, hy in self.PUNKTE:                     # wo der Punkt nach dem Drehen des Fotos liegt (PIL: gegen den Uhrzeigersinn)
+            dx, dy = 250 + hx - 1000, 200 + hy - 500
+            self.pruefen(abb, (1000 + dx * np.cos(g) + dy * np.sin(g), 500 - dx * np.sin(g) + dy * np.cos(g)), (hx / PX, hy / PX))
+
+    def test_gespiegelt_zwei_fotos(self):
+        """Vorschub andersherum: Seitenbild in Bildrichtung, x vom linken Bildrand; zweites Foto sitzt richtig."""
+        holz = maserung(3000, 500, saat=7)
+        fotos = [{"bild": foto(holz, round((200 - m) * PX)).transpose(Image.Transpose.FLIP_LEFT_RIGHT), "mitte_mm": m,
+                  "px_je_mm": PX} for m in (150, 450)]
+        _, b = ko.seite_bauen(fotos, 600, 100)
+        self.assertEqual(b["richtung"], -1)
+        for nr, mitte in enumerate((150, 450)):
+            for mm in (mitte - 120, mitte + 120):       # Holz bei mm liegt im gespiegelten Foto bei 1000 - (mm - mitte)·PX
+                self.pruefen(b["lagen"][nr]["abb"], (1000 - (mm - mitte) * PX, 500), (600 - mm, 50))
+
+    def test_senkrecht_im_ordner(self):
+        with tempfile.TemporaryDirectory() as t:
+            ordner = Path(t) / "B010"
+            (ordner / "zuschnitt").mkdir(parents=True)
+            foto(maserung(1500, 500), 250).transpose(Image.Transpose.ROTATE_270).save(ordner / "zuschnitt" / "s.jpg")
+            (ordner / "balken.json").write_text(json.dumps({"id": "B010", "laenge_mm": 300, "breite_mm": 100,
+                "hoehe_mm": 100, "seiten": {"1": {"plan": {"flaeche_mm": 100, "richtung": "kurz"}, "fotos": {"0": {
+                    "datei": "s.heic", "mitte_mm": 150, "px_je_mm": PX}}}}}))
+            a, b, c, d, e, f = ko.koerper_bauen(ordner)["seiten"]["1"]["auswahl"][0]["abb"]
+            for hx, hy in ((100, 100), (1400, 400)):    # ROTATE_270: (x, y) im liegenden Foto -> (1000 - y, x) im Zuschnitt
+                u, v = (1000 - (250 + hy)) / 1000, (250 + hx) / 2000
+                self.assertAlmostEqual(a * u + b * v + c, hx / PX, delta=1.5)
+                self.assertAlmostEqual(d * u + e * v + f, hy / PX, delta=1.5)
+
+
 class TestPlausibel(unittest.TestCase):
     def bericht(self, winkel=0.0, laenge=0.0, flaeche=0.0, luecke=0.0):
         return {"winkel_grad": [winkel], "abweichung_prozent": {"laenge": laenge, "flaeche": flaeche},

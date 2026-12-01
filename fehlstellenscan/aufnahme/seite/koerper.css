@@ -1,4 +1,4 @@
-#koerper{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0}
+#koerper{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0}
 #kbuehne{position:relative;min-height:0;overflow:hidden;perspective:1800px;cursor:grab;touch-action:none;
  background:radial-gradient(ellipse at 50% 60%,#16161a 0,var(--g) 70%)}
 #kbuehne:active{cursor:grabbing}#kbuehne:focus-visible{outline-offset:-2px}
@@ -22,3 +22,58 @@
 @media(max-width:800px){html,body{height:100%}#kfuss{gap:8px}#kname{width:100%}#kseiten{margin-left:0;flex:1}#kseiten button{flex:1;justify-content:center;padding:0 4px;gap:4px}#kseiten .ab{min-width:0}}
 #kgalerie{min-height:36px;color:var(--t);border-radius:3px;background:var(--m)}#kgalerie:hover{background:var(--r)}
 @media(max-width:800px){#kname{width:auto;flex:1 1 0;min-width:0}#kseiten{order:3;flex:1 1 100%}}
+#kwerkzeug{display:flex;gap:2px}#kwerkzeug button[aria-pressed=true]{background:#3a3a3e;box-shadow:inset 0 0 0 2px #fff}
+#kbuehne[data-modus=hand],#kbuehne.schiebt{cursor:move}
+.kf>i{position:absolute;top:0;height:100%;background:center/100% 100% no-repeat}
+#kbuehne[aria-busy=true] .kf>i{display:none}
+@media(max-width:800px){#kgalerie{min-height:44px}}
+#kachse[aria-pressed=true],#kfehl[aria-pressed=true]{background:#3a3a3e;box-shadow:inset 0 0 0 2px #fff}
+#kachsen{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;font:500 12px "Familjen Grotesk",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#kachsen path{fill:none;stroke-width:2;stroke-linecap:round}#kachsen .verdeckt{stroke-dasharray:5 5;opacity:.7}#kachsen .strich{stroke-width:1.5}
+#kachsen text{text-anchor:middle;dominant-baseline:central;font-size:15px;paint-order:stroke;stroke:#000;stroke-width:3px}#kachsen .zahl{font-size:12px;fill:var(--t)}
+#kachsen .ax{stroke:#ff8a80;fill:#ff8a80}#kachsen .ay{stroke:#7fe08a;fill:#7fe08a}#kachsen .az{stroke:#82b1ff;fill:#82b1ff}
+#kachsen .spitze{stroke:none;fill:inherit}#kachsen circle{fill:var(--w)}
+@media(max-width:800px){#kname{flex:1 1 calc(100% - 60px)}}
+/* Ansichtswürfel oben rechts: Flächen, Kanten und Ecken sind Knöpfe */
+#kbuehne{grid-area:1/1}#kwuerfel{grid-area:1/1;justify-self:end;align-self:start;position:relative;z-index:1;margin:6px 8px 0 0;width:calc(var(--s)*2.8);height:calc(var(--s)*2.8);perspective:420px;--s:58px}
+#kw{position:absolute;left:50%;top:50%;transform-style:preserve-3d;transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+#kw.ziehen{transition:none}
+.wf{position:absolute;width:var(--s);height:var(--s);left:calc(var(--s)/-2);top:calc(var(--s)/-2);display:grid;grid-template:22% 1fr 22%/22% 1fr 22%;
+ backface-visibility:hidden;background:#2b2b2fee;outline:1px solid #6a6a70;outline-offset:-.5px}
+.wf.ende{background:repeating-linear-gradient(45deg,#2b2b2fee 0 5px,#3a3a3fee 5px 10px)}
+.wf button{min-height:0;padding:0;border:0;border-radius:0;background:none;color:var(--t);font-weight:500;font-size:22px;line-height:1}
+.wf button:hover,.wf button:focus-visible,.wf button.hell{background:#ffffff70;outline:none}
+.wf button.mitte{font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){#kw{transition:none}}
+@media(max-width:800px){#kwuerfel{--s:46px;margin:2px 2px 0 0}.wf button{font-size:17px}}
+.wf.ab{pointer-events:none}.wf.ab button{visibility:hidden}
+/* Fehlstellen auf den Seiten: Umriss in der Farbe der Klasse, leicht gefüllt, Risse als Linie; offene blasser */
+.kf>.kfs{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.kfs polygon{fill:var(--f);fill-opacity:.28;stroke:var(--f);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.kfs polyline{fill:none;stroke:var(--f);stroke-opacity:.85;stroke-linecap:round;stroke-linejoin:round}
+.kfs .offen{fill-opacity:.14;stroke-opacity:.5}
+#kfehl .ast{fill:currentColor;stroke:none}
+/* Rahmen um den Würfel (Jan 30.11.2026): Würfel überstreicht beim Drehen einen Kreis von etwa 0,9·s um die Mitte,
+   Pfeile liegen außerhalb (Rahmen 2,8·s). Dreiecke an den Seiten, Haus oben links, Rollen oben rechts. */
+#kwuerfel .dreh{position:absolute;width:calc(var(--s)*.46);height:calc(var(--s)*.46);min-height:0;padding:0;display:grid;place-items:center;
+ background:none;border-radius:3px;color:var(--l);opacity:.6}
+#kwuerfel:hover .dreh,#kwuerfel .dreh:focus-visible{opacity:1}#kwuerfel .dreh:hover{color:var(--w);background:#ffffff1a}
+#kwuerfel .dreh .ic{width:70%;height:70%}#kwuerfel .dreh .voll{fill:currentColor;stroke:none}
+#kwuerfel .hoch,#kwuerfel .runter{left:50%;transform:translateX(-50%)}#kwuerfel .hoch{top:0}#kwuerfel .runter{bottom:0}
+#kwuerfel .links,#kwuerfel .rechts{top:50%;transform:translateY(-50%)}#kwuerfel .links{left:0}#kwuerfel .rechts{right:0}
+#kwuerfel .heim{left:0;top:0}#kwuerfel .rollR{right:0;top:0}#kwuerfel .rollL{right:calc(var(--s)*.5);top:0}
+@media(max-width:800px){#kwuerfel .dreh{min-height:0}}
+/* Anklicken: getroffene Fehlstelle weiß umrandet, daneben ein kleines Feld */
+.kfs .treffer{fill:none;stroke:transparent;stroke-width:14px;vector-effect:non-scaling-stroke;pointer-events:stroke}
+.kfs .gewaehlt{stroke:#fff;stroke-opacity:1;fill-opacity:.4}.kfs polygon.gewaehlt{stroke-width:2.5}
+#kinfo{position:absolute;z-index:2;width:250px;background:var(--f);border:1px solid var(--r);border-radius:3px;padding:8px 8px 8px 12px;
+ box-shadow:0 8px 24px #000a;font-size:14px;font-variant-numeric:tabular-nums}
+#kinfo .kopf{display:flex;align-items:center;gap:8px}#kinfo .kopf b{font-weight:500;color:var(--w);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#kinfo .kopf svg{width:22px;height:22px;flex:none;overflow:visible}#kinfo .kopf polygon{fill:var(--f);fill-opacity:.35;stroke:var(--f);stroke-width:1.5}
+#kinfo .kopf polyline{fill:none;stroke:var(--f);stroke-width:2;stroke-linecap:round}
+#kinfo .kopf .offen{width:10px;height:10px;border:1.5px dashed var(--l);border-radius:50%;flex:none}
+#kinfo .zu{min-height:32px;width:32px;background:none}
+#kinfo p{display:flex;flex-direction:column;margin:4px 0 6px;color:var(--t)}
+#kinfo dl{margin:0 4px 8px 0;font-size:13px}#kinfo dd{overflow-wrap:anywhere}
+#kinfo .tun{display:flex;justify-content:flex-end;gap:4px}#kinfo .tun .sy{min-height:32px;width:36px;background:var(--m);border-radius:3px;display:grid;place-items:center;color:var(--t);text-decoration:none}
+#kinfo .tun .sy:hover{background:var(--r)}

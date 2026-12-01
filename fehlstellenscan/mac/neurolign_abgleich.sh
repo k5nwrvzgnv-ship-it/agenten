@@ -40,7 +40,7 @@ case "${1:-}" in
         echo "$id: auf dem Server ist das ein anderer Balken. Nicht geholt, Mac-Balken bleibt."; weg+=(--exclude "/$id/")
       fi
     done
-    rsync -av "${weg[@]}" "${FILTER[@]}" "$SERVER:$FERN/" "$HIER/"
+    rsync -av ${weg[@]+"${weg[@]}"} "${FILTER[@]}" "$SERVER:$FERN/" "$HIER/"
     echo "Fertig. Training startet wie gewohnt in Neurolign auf dem Mac."
     ;;
   hoch)

@@ -75,6 +75,36 @@ def plan(balken: dict, seite: str, kamera_rolle: float, faktor: float, schritt: 
             "zu_breit": info["flaeche_mm"] >= breit, "mitten_mm": mitten(balken["laenge_mm"], feld, schritt)}
 
 
+SERIE_SCHRITT = 70.0   # angenommene Strecke je Foto beim Durchschieben (5 cm/s, 1,3 s), nur Platzhalter
+
+
+def serie_plan(p: dict, plaetze: int) -> dict:
+    """Seite im Serienmodus (Jan 27.11.2026: langsam durchschieben, das Handy fotografiert laufend). Die echte Lage
+    der Fotos ist unbekannt; mitten_mm sind Platzhalter im angenommenen Abstand, ein Platz mehr als belegt, damit
+    immer ein nächster frei ist. Körper und Streifenbild lassen Serien-Seiten aus, bis die Lage berechnet ist."""
+    erste = p["mitten_mm"][0] if p.get("mitten_mm") else 0.0
+    return {**p, "serie": True, "luecke": False, "mitten_mm": [erste + i * SERIE_SCHRITT for i in range(max(1, plaetze))]}
+
+
+EINZELN_NAME = "Einzelaufnahmen"
+
+
+def einzeln_gewuenscht(daten: dict) -> bool:
+    """Neuer Eintrag ohne Länge, Breite und Höhe = Einzelaufnahmen (Jan 27.11.2026: spannende Fehlstellen ohne
+    Balken aufnehmen und ins Training geben). Teilweise ausgefüllt bleibt ein Fehler bei den Maßen."""
+    return all(daten.get(f) in (None, "") for f in ("laenge_mm", "breite_mm", "hoehe_mm"))
+
+
+def einzeln_plan(plaetze: int, zuschnitt: list[float] | None = None, mm_lang: float | None = None) -> dict:
+    """Plan der einen Seite von Einzelaufnahmen: keine Abschnitte. zuschnitt wie bei der Fotobox (Anteile), mm_lang =
+    lange Bildseite in mm aus dem Zollstock (None = kein Maßstab, Maße in Pixeln). Jedes Foto behält seinen eigenen
+    Plan (Zuschnitt, Maßstab); dieser hier gilt fürs nächste. mitten_mm sind nur Plätze, einer mehr als belegt."""
+    _, _, b, h = zuschnitt or GANZ
+    return {"frei": True, "einzeln": True, "zuschnitt": zuschnitt, "faktor": FAKTOR_START,
+            "voll_mm": mm_lang, "laengs_mm": mm_lang * b if mm_lang else None,
+            "quer_mm": mm_lang * 0.75 * h if mm_lang else None, "mitten_mm": [0.0] * max(1, plaetze)}
+
+
 def _felder(p: dict, laengs: float, quer: float) -> tuple[float, float]:
     """(in Schieberichtung, quer dazu) für einen Plan; alte Pläne ohne richtung liefen längs."""
     return (laengs, quer) if p.get("richtung", "lang") == "lang" else (quer, laengs)
@@ -137,6 +167,41 @@ def zuschnitt_pruefen(werte) -> list[float] | None:
     return [round(w, 4) for w in (x, y, b, h)]
 
 
+def rand_klemmen(zuschnitt: list[float] | None, oben: float, unten: float) -> list[float] | None:
+    """Zuschnitt, der oben und unten mindestens diese Anteile des ganzen Bildes weglässt (Jan 27.11.2026: Alustangen
+    der Fotobox am oberen und unteren Rand). Ein Ausschnitt, der schon weiter innen liegt, bleibt; zweimal angewandt
+    ändert sich nichts mehr."""
+    if not (0 <= oben < 0.45 and 0 <= unten < 0.45):
+        raise ValueError("Rand nicht lesbar.")
+    x, y, b, h = zuschnitt or GANZ
+    neu_y, ende = max(y, oben), min(y + h, 1 - unten)
+    if ende - neu_y < 0.1:
+        raise ValueError("Der Ausschnitt ist zu klein.")
+    neu = zuschnitt_pruefen([x, neu_y, b, ende - neu_y])
+    return zuschnitt if zuschnitt and neu == [round(w, 4) for w in zuschnitt] else neu
+
+
+def plan_rand(p: dict, oben: float, unten: float) -> dict:
+    """Eingefrorenen Plan einer Seite (oder eines Einzelfotos) auf den Rand umstellen. Die Lage der Fotos bleibt,
+    das Bildfeld quer zur langen Bildseite wird kleiner (quer_mm), Schieberichtung und Lücke folgen."""
+    alt = p.get("zuschnitt")
+    z = rand_klemmen(alt, oben, unten)
+    if z == alt:
+        return p
+    k = z[3] / (alt or GANZ)[3]
+    neu = {**p, "zuschnitt": z}
+    if p.get("quer_mm"):
+        neu["quer_mm"] = p["quer_mm"] * k
+    if p.get("feld_mm") and p.get("laengs_mm") and neu.get("quer_mm"):
+        feld, breit = _felder(p, neu["laengs_mm"], neu["quer_mm"])
+        neu["feld_mm"] = feld
+        if p.get("schritt_mm"):
+            neu["luecke"] = p["schritt_mm"] >= feld and not p.get("serie")
+        if p.get("flaeche_mm"):
+            neu["zu_breit"] = p["flaeche_mm"] >= breit
+    return neu
+
+
 def zuschnitt_aus_mass(zuschnitt: list[float] | None, voll_mm: float, laengs_mm, quer_mm) -> list[float] | None:
     """Zuschnitt zu einem von Hand eingetippten Bildfeld (längs × quer in mm auf der Balkenfläche einer Seite mit
     vollem Bildfeld voll_mm). Die Mitte des bisherigen Ausschnitts bleibt, soweit das Bild reicht; am Rand rückt er
@@ -155,6 +220,19 @@ def zuschnitt_aus_mass(zuschnitt: list[float] | None, voll_mm: float, laengs_mm,
 
 def px_je_mm(lange_seite_px: int, laengs_mm: float) -> float:
     return lange_seite_px / laengs_mm
+
+
+def abstand_aus_zwei_hoehen(h1: float, q1: float, h2: float, q2: float) -> tuple[float, float]:
+    """(Linse bis Rolle, Faktor) aus zwei Zollstock-Messungen auf verschiedenen Höhen (Jan 27.11.2026). h = Höhe des
+    Balkens über der Rolle in dieser Lage, q = Strecke / Anteil, also die volle lange Bildseite in mm auf der
+    Holzfläche. Je Messung gilt Linse bis Rolle - h = Faktor * q."""
+    if abs(h1 - h2) < 30 or q1 == q2:
+        raise ValueError("Die zwei Messungen liegen zu nah beieinander in der Höhe.")
+    faktor = (h2 - h1) / (q1 - q2)
+    rolle = h1 + faktor * q1
+    if not 0.2 <= faktor <= 4 or not 150 <= rolle <= 2000 or rolle - max(h1, h2) < 50:
+        raise ValueError("Die zwei Messungen passen nicht zusammen. Zollstock auf der Holzfläche nachmessen.")
+    return rolle, faktor
 
 
 def faktor_aus_messung(anteil: float, strecke_mm: float, abstand: float) -> float:
@@ -204,6 +282,10 @@ def neue_id(letzte_nr: int, vorhandene: list[str]) -> tuple[str, int]:
     nummern = [int(v[1:]) for v in vorhandene if v[:1] == "B" and v[1:].isdigit()]
     nr = max([letzte_nr, *nummern]) + 1
     return f"B{nr:03d}", nr
+
+
+def einzeln_name(balken: str, nr: int, zeit: str, endung: str) -> str:
+    return f"{balken}_S1_{nr + 1:03d}_einzeln_{zeit}{endung}"
 
 
 def foto_name(balken: str, seite: str, nr: int, mitte: float, zeit: str, endung: str) -> str:

@@ -1,4 +1,4 @@
-#galerie{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:1px;background:var(--m);min-height:0;position:relative}
+#galerie{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 52px;gap:1px;background:var(--m);min-height:0;position:relative}
 .spalte{background:var(--g);display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;transition:background-color .15s}
 .spalte h2{font-size:15px;padding:14px 16px 10px;color:var(--w);display:flex;gap:8px;align-items:baseline}
 .spalte h2 small{color:var(--l);font-size:13px;font-variant-numeric:tabular-nums}
@@ -34,3 +34,14 @@
 .karte .vlz{display:inline-grid;place-items:center;color:var(--l);margin-left:auto}.karte .vlz .vli{width:16px;height:16px}
 #gwahl{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 14px;background:var(--m);border:1px solid var(--r);border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.5);max-width:calc(100vw - 32px)}
 #gwahl[hidden]{display:none}#gwahlz{font-variant-numeric:tabular-nums;min-width:2ch;color:var(--w)}#gwahl .vlk{color:var(--t)}#gwahlx{width:40px;min-height:40px;background:none;color:var(--l)}
+/* Raus (29.11.2026): schmal eingeklappt, Auge mit Zahl; aufgeklappt eine Spalte wie Nur Test, Karten gedämpft */
+#galerie.rausauf{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
+.spalte.raus h2{padding:8px 6px;flex-direction:column;align-items:center;gap:2px}
+.spalte.raus h2>span{display:none}.spalte.raus #grausk{width:40px;min-height:40px;background:none;color:var(--l)}.spalte.raus #grausk:hover{background:var(--r);color:var(--w)}
+.spalte.raus .karten{display:none}
+#galerie.rausauf .spalte.raus h2{flex-direction:row;align-items:baseline;padding:8px 16px 6px 6px;gap:8px}#galerie.rausauf .spalte.raus h2>span{display:inline}
+#galerie.rausauf .spalte.raus #grausk{align-self:center}
+#galerie.rausauf .spalte.raus .karten{display:grid}
+.spalte.raus .karte{opacity:.55;filter:grayscale(.7)}.spalte.raus .karte:hover,.spalte.raus .karte:focus-within{opacity:1;filter:none}
+@media(max-width:800px){#galerie,#galerie.rausauf{grid-template-columns:minmax(0,1fr)}.spalte.raus h2{flex-direction:row;padding:8px 16px}.spalte.raus h2>span{display:inline}}
+.karte>a>span b{flex:0 1 auto;min-width:5ch}.karte>a>span{gap:6px}
