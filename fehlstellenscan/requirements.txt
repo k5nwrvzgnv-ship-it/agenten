@@ -5,3 +5,5 @@ pillow==13.0.0
 opencv-python-headless==5.0.0.93
 # HEIC vom iPhone auf dem Server lesen (bilder.py), Jan 28.11.2026
 pillow-heif==1.9.0
+# CAD-Modell und Zeichnungen der Scan-Konstruktion (konstruktion/), Jan 01.12.2026
+build123d==0.13.0

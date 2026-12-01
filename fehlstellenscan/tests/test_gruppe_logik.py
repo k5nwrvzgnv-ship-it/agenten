@@ -290,6 +290,81 @@ class TestGeruestGruppe(unittest.TestCase):
         self.assertIn("ohne_projekt=True", quelle)  # nie im Repo, also ohne CLAUDE.md
         self.assertIn("werkzeuge=[]", quelle)  # Mail-Läufe ohne Netz
 
+    def test_neubau_nur_fester_befehl(self):
+        """Einziger Prozessaufruf (Jan 01.12.2026): konstruktion.hintergrund, fester Befehl ohne Shell."""
+        quelle = (HIER / "konstruktion" / "hintergrund.py").read_text()
+        self.assertEqual(quelle.count("subprocess.run("), 1)
+        self.assertNotIn("shell=True", quelle)
+        self.assertNotIn("os.system", quelle)
+        sys.path.insert(0, str(HIER))
+        from konstruktion import hintergrund
+        b = hintergrund.befehl(Path("/x/v"), True)
+        self.assertEqual(b[:4], ["systemd-run", "--user", "--scope", "-q"])
+        self.assertIn("MemoryMax=2500M", b)
+        self.assertEqual(b[b.index("-m") + 1], "konstruktion.bauen")
+        self.assertIn("--ohne-step", b)
+        self.assertEqual(b[-1], "--pruefen")
+        self.assertNotIn("--pruefen", hintergrund.befehl(Path("/x/v"), False))
+
+
+class TestKonstruktion(unittest.TestCase):
+    def test_auftrag_aus_antwort(self):
+        self.assertEqual(gl.konstruktionsauftrag_aus('{"konstruktion_auftrag": "  Station 100 mm  höher "}'),
+                         "Station 100 mm höher")
+        self.assertEqual(gl.konstruktionsauftrag_aus('```json\n{"konstruktion_auftrag": "x"}\n```'), "x")
+        self.assertIsNone(gl.konstruktionsauftrag_aus('{"mail_auftrag": "x"}'))
+        self.assertIsNone(gl.konstruktionsauftrag_aus("Die Station ist 750 hoch."))
+        self.assertIsNone(gl.mailauftrag_aus('{"konstruktion_auftrag": "x"}'))
+        self.assertIn("konstruktion_auftrag", gl.ROLLE)
+
+    def test_konstruktion_lesen(self):
+        art, inhalt = gl.konstruktion_lesen('{"werte": {"station.z0_welt": 850}, "begruendung": "höher"}')
+        self.assertEqual((art, inhalt), ("werte", {"werte": {"station.z0_welt": 850}, "begruendung": "höher"}))
+        art, inhalt = gl.konstruktion_lesen('{"wunsch": "Untergestell aus Holz", "begruendung": "neue Bauform"}')
+        self.assertEqual((art, inhalt["wunsch"]), ("wunsch", "Untergestell aus Holz"))
+        self.assertEqual(gl.konstruktion_lesen('{"rueckfrage": "Wie hoch?"}'), ("rueckfrage", "Wie hoch?"))
+        for schlecht in ("Text", '{"werte": {}}', '{"werte": [1]}', '{"etwas": 1}', "[1, 2]"):
+            with self.assertRaises(gl.LogikFehler, msg=schlecht):
+                gl.konstruktion_lesen(schlecht)
+
+    def test_prompt_enthaelt_tabelle_und_wunsch(self):
+        p = gl.prompt_konstruktion("100 höher", "Henri", "- station.z0_welt = 750 (...)", "B",
+                                   [{"name": "Henri", "frage": "geht das höher?"}])
+        for teil in ("100 höher", "Henri", "station.z0_welt = 750", "Index B", '"werte"', '"wunsch"',
+                     '"rueckfrage"', "geht das höher?"):
+            self.assertIn(teil, p)
+
+    def test_texte(self):
+        self.assertIn("- a: 1 -> 2", gl.bau_start_text("- a: 1 -> 2", "weil"))
+        t = gl.pruef_fehler_text([f"p{i}" for i in range(15)])
+        self.assertIn("- p11", t)
+        self.assertNotIn("- p12", t)
+        self.assertIn("3 weitere", t)
+        self.assertIn("nichts geändert", gl.pruef_fehler_text(["x"], vor_dem_bau=False))
+        ok = gl.bau_ok_text("B", "- a: 1 -> 2", "Kosten", "Henri")
+        self.assertIn("Index B", ok)
+        self.assertIn("/zurueck", ok)
+        self.assertIn("Untergestell aus Holz", gl.wunsch_text("Untergestell aus Holz"))
+
+    def test_kosten_text(self):
+        neu = {"varianten": {"A1": {"summe": 1234.4, "text": "t"}, "B1": {"summe": 500.0, "text": "u"}}}
+        alt = {"varianten": {"A1": {"summe": 1200.0, "text": "t"}, "B1": {"summe": 500.2, "text": "u"}}}
+        t = gl.kosten_text(neu, alt)
+        self.assertIn("- A1: 1.234 EUR (+34), t", t)
+        self.assertIn("- B1: 500 EUR, u", t)
+        self.assertNotIn("(+34)", gl.kosten_text(neu, None))
+        self.assertIn("keine Übersicht", gl.kosten_text({}, None))
+
+    def test_befehl_zurueck(self):
+        b = gl.befehl_zurueck(nachricht("/zurueck", von=JAN), ZUGANG)
+        self.assertEqual((b["nutzer_id"], b["chat_id"], b["nachricht_id"]), (JAN, GRUPPE, 5))
+        self.assertIsNotNone(gl.befehl_zurueck(nachricht("/zurueck@nichtsotiefruedigerbot", von=JAN), ZUGANG))
+        self.assertIsNotNone(gl.befehl_zurueck(nachricht("/zurueck", von=FREMD), ZUGANG))  # Jan prüft gruppe.py
+        self.assertIsNone(gl.befehl_zurueck(nachricht("/zurueck@anderbot", von=JAN), ZUGANG))
+        self.assertIsNone(gl.befehl_zurueck(nachricht("/zurueck bitte", von=JAN), ZUGANG))
+        self.assertIsNone(gl.befehl_zurueck(nachricht("/zurueck", chat=-100999, von=JAN), ZUGANG))
+        self.assertIsNone(gl.befehl_zurueck(nachricht("/frage zurueck", von=JAN), ZUGANG))
+
 
 if __name__ == "__main__":
     unittest.main()

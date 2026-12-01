@@ -6,3 +6,5 @@
 *.engine
 # Läufe von ultralytics, falls versehentlich außerhalb von data/ gestartet
 runs/
+# STEP-Exporte der Konstruktion (groß, mit konstruktion.bauen neu erzeugbar)
+docs/konstruktion/step/

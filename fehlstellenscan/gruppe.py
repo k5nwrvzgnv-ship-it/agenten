@@ -9,6 +9,12 @@ Dienst fehlstellenscan-gruppe.service, läuft dauerhaft (Long-Polling der Bot-AP
   nur Jan (GRUPPE_JAN_ID), alternativ in der Zentrale. Nach der Freigabe sendet Python genau diesen Entwurf
   einmal und sagt der Gruppe das Ergebnis.
   „Ändern“ in der Zentrale kommt als Auftrag (quelle telegram-aendern) und wird hier überarbeitet.
+- Konstruktion (Jan 01.12.2026): Claude meldet {"konstruktion_auftrag": ...}. Ein zweiter Lauf macht daraus nur
+  JSON (neue Werte oder ein Bauform-Wunsch). Python prüft Schlüssel, Grenzen und Kamerasicht
+  (konstruktion.aenderungen), dann im Hintergrund (eigener Faden, Speicher-Scope) Kollisionen und Durchlauf
+  (konstruktion.pruefung) und erzeugt den Satz neu (konstruktion.bauen --pruefen --ohne-step). Erst dann wird
+  die Version in data/konstruktion/aenderungen.json eingetragen und PDF, Kosten und Werte gehen in die Gruppe.
+  Bauform-Wünsche landen in data/konstruktion/wuensche.jsonl. /zurueck (nur Jan): vorige Version.
 - Unbekannte Chats und Personen bekommen keine Antwort; ihre IDs stehen im Log und in data/gruppe/unbekannt.jsonl.
   Spricht jemand Rüdiger in der Projektgruppe an, der noch nicht eingetragen ist, bekommt Jan eine Meldung mit
   „Freischalten“ (einmal je Person). Sein Klick kommt als Auftrag zurück; freigeschaltet steht in
@@ -27,12 +33,15 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from datetime import date, datetime
 from pathlib import Path
 
 from agentkit import auftraege, claude_lauf, config, freigabe, imap, log, mail, mailauftrag, meldungen
 
 import gruppe_logik as gl
+from konstruktion import aenderungen as ae
+from konstruktion import hintergrund
 
 AGENT = "fehlstellenscan"
 HIER = Path(__file__).resolve().parent
@@ -44,6 +53,7 @@ STAND = DATEN / "stand.json"
 VERLAUF = DATEN / "verlauf.jsonl"
 UNBEKANNT = DATEN / "unbekannt.jsonl"
 GESENDET_ORDNER = "Gesendete Elemente"
+KONSTRUKTION = HIER / "data" / "konstruktion"  # aenderungen.json, wuensche.jsonl, versionen/<Index>/
 
 LESE_ORDNER = gl.lese_ordner_karte(HIER, WURZEL)
 SPIEGEL_DATEIEN = ("STATUS.md", "agent.py", "datensatz.py", "auswertung.py", "gruppe_logik.py", "requirements.txt")
@@ -108,6 +118,30 @@ def senden_html(chat_id: int, teile: list[str], antwort_auf: int | None = None,
                 reply_markup=knoepfe if i == len(teile) - 1 else None)
         ids.append(m["message_id"])
     return ids
+
+
+def dokument_senden(chat_id: int, pfad: Path, name: str | None = None, antwort_auf: int | None = None) -> int:
+    """Datei per sendDocument (multipart), Rückgabe message_id."""
+    grenze = uuid.uuid4().hex
+    felder = {"chat_id": str(chat_id)}
+    if antwort_auf:
+        felder["reply_parameters"] = json.dumps({"message_id": antwort_auf, "allow_sending_without_reply": True})
+    teile = [f"--{grenze}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode()
+             for k, v in felder.items()]
+    teile.append((f"--{grenze}\r\nContent-Disposition: form-data; name=\"document\"; "
+                  f"filename=\"{name or pfad.name}\"\r\nContent-Type: application/octet-stream\r\n\r\n").encode()
+                 + pfad.read_bytes() + b"\r\n")
+    teile.append(f"--{grenze}--\r\n".encode())
+    anfrage = urllib.request.Request(API + "sendDocument", data=b"".join(teile),
+                                     headers={"Content-Type": f"multipart/form-data; boundary={grenze}"})
+    try:
+        with urllib.request.urlopen(anfrage, timeout=120) as r:
+            antwort = json.load(r)
+    except (OSError, ValueError) as f:
+        raise TelegramFehler(f"sendDocument: {type(f).__name__} {f}") from None
+    if not antwort.get("ok"):
+        raise TelegramFehler(f"sendDocument: {antwort.get('description')}")
+    return antwort["result"]["message_id"]
 
 
 def datei_laden(d: dict, ziel: Path) -> Path | None:
@@ -226,6 +260,9 @@ def frage_bearbeiten(a: gl.Anfrage) -> None:
             raise claude_lauf.LaufFehler(f"Lauf nicht ok: {e.text[:300]}")
         if wunsch := gl.mailauftrag_aus(e.text):
             eingereicht, ergebnis = mail_beginnen(a, wunsch, verlauf)
+        elif kwunsch := gl.konstruktionsauftrag_aus(e.text):
+            eingereicht, ergebnis = False, konstruktion_beginnen(a.name, a.chat_id, a.nachricht_id, kwunsch,
+                                                                 verlauf + [{"name": a.name, "frage": a.text}])
         else:
             eingereicht, ergebnis = False, gl.ohne_markdown(e.text)
     if eingereicht:  # Antworten auf den Entwurf sind Änderungswünsche, keine Fortsetzung der Sitzung
@@ -439,6 +476,143 @@ def freigaben_pruefen(q: "queue.Queue", eingereiht: set) -> None:
                 q.put(("aendern", a, alt))
 
 
+# ---------- Konstruktion ----------
+
+_bau_q: "queue.Queue" = queue.Queue()  # eigener Faden: ein Neubau dauert Minuten, Fragen laufen weiter
+
+
+def konstruktion_beginnen(name: str, chat_id: int, nachricht_id: int, wunsch: str, verlauf: list[dict],
+                          ordner: Path = KONSTRUKTION, bau_q: "queue.Queue | None" = None) -> str:
+    """Wunsch -> Claude (nur JSON) -> Prüfung ohne Modell. Bestanden: Bauauftrag in die Warteschlange.
+    Gibt den Text für die Gruppe zurück."""
+    daten = ae.lesen(ordner / "aenderungen.json")
+    akt = ae.aktuell(daten)
+    e = laufen(gl.prompt_konstruktion(wunsch, name, ae.werte_tabelle(akt["werte"]), akt["index"], verlauf),
+               art="anspruchsvoll", werkzeuge=[], suchen=False)
+    if not e.ok:
+        raise claude_lauf.LaufFehler(f"Lauf nicht ok: {e.text[:300]}")
+    try:
+        art, inhalt = gl.konstruktion_lesen(e.text)
+    except gl.LogikFehler as f:
+        logger.warning("Konstruktion: Antwort unbrauchbar (%s): %s", f, e.text[:300])
+        return "Daraus konnte ich keine Änderung machen. Beschreib bitte genauer, was anders werden soll."
+    if art == "rueckfrage":
+        return inhalt
+    if art == "wunsch":
+        ordner.mkdir(parents=True, exist_ok=True)
+        with open(ordner / "wuensche.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"zeit": datetime.now().isoformat(timespec="seconds"), "von": name,
+                                "index": akt["index"], "anfrage": wunsch, **inhalt}, ensure_ascii=False) + "\n")
+        logger.info("Konstruktion: Wunsch von %s notiert", name)
+        return gl.wunsch_text(inhalt["wunsch"])
+    werte = inhalt["werte"]
+    if probleme := ae.pruefen(werte, akt["werte"]):
+        logger.info("Konstruktion von %s abgewiesen: %s", name, probleme)
+        return gl.pruef_fehler_text(probleme)
+    liste = ae.geaendert(akt["werte"], {**akt["werte"], **ae.bereinigt(werte)})
+    if not liste:
+        return f"Das ist schon so (Index {akt['index']}), da ändert sich nichts."
+    (bau_q or _bau_q).put({"art": "aendern", "werte": werte, "begruendung": inhalt["begruendung"], "von": name,
+                           "chat_id": chat_id, "nachricht_id": nachricht_id})
+    logger.info("Konstruktion: Bauauftrag von %s (%d Werte)", name, len(liste))
+    return gl.bau_start_text(ae.aenderungen_text(liste), inhalt["begruendung"])
+
+
+def _summen(ordner: Path) -> dict | None:
+    try:
+        return json.loads((ordner / "listen" / "summen.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _satz(ordner: Path, index: str) -> list[tuple[Path, str]]:
+    return [(ordner / "zeichnungssatz-scanner.pdf", f"scanner-zeichnungssatz-{index}.pdf"),
+            (ordner / "listen" / "uebersicht.md", f"scanner-kosten-{index}.md")]
+
+
+def bau_ausfuehren(auftrag: dict, ordner: Path = KONSTRUKTION) -> tuple[str, list[tuple[Path, str]]]:
+    """Einen Bauauftrag ausführen: ("aendern") prüfen, bauen, Version eintragen; ("zurueck") vorige Version.
+    Gibt (Text, Dateien als (Pfad, Name)) für die Gruppe zurück."""
+    pfad = ordner / "aenderungen.json"
+    versionen = ordner / "versionen"
+    daten = ae.lesen(pfad)
+    akt = ae.aktuell(daten)
+    if auftrag["art"] == "zurueck":
+        try:
+            daten_neu, ziel = ae.zurueck(daten)
+        except ae.KeineVorige as f:
+            return str(f), []
+        satz = versionen / ziel["index"]
+        if not (satz / "zeichnungssatz-scanner.pdf").is_file():
+            code, aus = hintergrund.bauen(ziel, satz, pruefen=False)
+            if code != 0:
+                logger.error("Konstruktion: Neubau %s fehlgeschlagen (%s): %s", ziel["index"], code, aus)
+                return gl.FEHLER, []
+        ae.schreiben(pfad, daten_neu)
+        logger.info("Konstruktion: zurück von %s auf %s", akt["index"], ziel["index"])
+        text = gl.zurueck_text(ziel["index"], ae.aenderungen_text(ae.geaendert(akt["werte"], ziel["werte"])))
+        return text + "\n\n" + gl.kosten_text(_summen(satz) or {}, _summen(versionen / akt["index"])), \
+            _satz(satz, ziel["index"])
+    werte = auftrag["werte"]
+    if probleme := ae.pruefen(werte, akt["werte"]):  # die Basis kann sich seit dem Einreihen geändert haben
+        return gl.pruef_fehler_text(probleme), []
+    _, neu = ae.neue_version(daten, werte, auftrag["von"], auftrag["begruendung"],
+                             datetime.now().isoformat(timespec="seconds"))
+    bau = versionen / f".bau-{neu['index']}"
+    shutil.rmtree(bau, ignore_errors=True)
+    code, aus = hintergrund.bauen(neu, bau, pruefen=True)
+    if code == 3:
+        try:
+            probleme = json.loads((bau / "pruefung.json").read_text(encoding="utf-8"))["probleme"]
+        except (OSError, ValueError, KeyError):
+            probleme = [aus.strip().splitlines()[-1] if aus.strip() else "unbekannt"]
+        shutil.rmtree(bau, ignore_errors=True)
+        logger.info("Konstruktion %s fällt durch: %s", neu["index"], probleme)
+        return gl.pruef_fehler_text(probleme, vor_dem_bau=False), []
+    if code != 0:
+        logger.error("Konstruktion: Bau %s fehlgeschlagen (%s): %s", neu["index"], code, aus)
+        shutil.rmtree(bau, ignore_errors=True)
+        return gl.FEHLER, []
+    satz = versionen / neu["index"]
+    shutil.rmtree(satz, ignore_errors=True)
+    bau.rename(satz)
+    daten = ae.lesen(pfad)  # frisch lesen, dann eintragen (nur dieser Faden schreibt)
+    daten, neu = ae.neue_version(daten, werte, auftrag["von"], auftrag["begruendung"], neu["zeit"])
+    ae.schreiben(pfad, daten)
+    logger.info("Konstruktion: Index %s eingetragen (%s)", neu["index"], auftrag["von"])
+    liste = ae.aenderungen_text(ae.geaendert(akt["werte"], neu["werte"]))
+    kosten = gl.kosten_text(_summen(satz) or {}, _summen(versionen / akt["index"]))
+    return gl.bau_ok_text(neu["index"], liste, kosten, auftrag["von"]), _satz(satz, neu["index"])
+
+
+def bau_arbeiter() -> None:
+    while True:
+        auftrag = _bau_q.get()
+        try:
+            text, dateien = bau_ausfuehren(auftrag)
+        except Exception as f:  # noqa: BLE001 – ein Bau darf den Bot nicht beenden; Jan sieht es im Log
+            logger.exception("Konstruktion %s: %s", auftrag.get("art"), f)
+            text, dateien = gl.FEHLER, []
+        try:
+            senden(auftrag["chat_id"], text, auftrag["nachricht_id"])
+            for pfad, name in dateien:
+                if pfad.is_file():
+                    dokument_senden(auftrag["chat_id"], pfad, name)
+        except TelegramFehler as f:
+            logger.warning("Konstruktion: Ergebnis nicht gesendet: %s", f)
+        finally:
+            _bau_q.task_done()
+
+
+def zurueck_anfragen(b: dict) -> None:
+    if JAN_ID is None or b["nutzer_id"] != JAN_ID:
+        senden(b["chat_id"], gl.NUR_JAN_ZURUECK, b["nachricht_id"])
+        logger.info("/zurueck von %s abgewiesen", b["nutzer_id"])
+        return
+    _bau_q.put({"art": "zurueck", "chat_id": b["chat_id"], "nachricht_id": b["nachricht_id"], "von": b["name"]})
+    logger.info("/zurueck von Jan eingereiht")
+
+
 # ---------- Freischalten ----------
 
 def freischalten_anfragen(u: dict, wer: dict, zugang: gl.Zugang) -> None:
@@ -523,12 +697,15 @@ def main() -> int:
     logger.info("Rüdiger gestartet als @%s, Gruppe %s, %d Personen", zugang.bot_name, zugang.chat_id,
                 len(zugang.nutzer))
     try:  # /frage im Befehlsmenü der Gruppe, damit man ihn beim Tippen von / findet
-        api("setMyCommands", commands=[{"command": gl.BEFEHL, "description": "Frage an Rüdiger"}],
+        api("setMyCommands", commands=[{"command": gl.BEFEHL, "description": "Frage an Rüdiger"},
+                                       {"command": gl.BEFEHL_ZURUECK,
+                                        "description": "Konstruktion: vorige Version (nur Jan)"}],
             scope={"type": "all_group_chats"})
     except TelegramFehler as f:
         logger.warning("Befehlsmenü: %s", f)
     q: queue.Queue = queue.Queue()
     threading.Thread(target=arbeiter, args=(q,), daemon=True).start()
+    threading.Thread(target=bau_arbeiter, daemon=True).start()
     naechste_pruefung, eingereiht = 0.0, set()
     while True:
         with _schloss:
@@ -544,7 +721,12 @@ def main() -> int:
             aktuell = gl.mit_nutzern(zugang, stand_lesen()["freigeschaltet"])
         for u in updates:
             a = gl.anfrage_aus(u, aktuell)
-            if klick := u.get("callback_query"):
+            if zur := gl.befehl_zurueck(u, aktuell):
+                try:
+                    zurueck_anfragen(zur)
+                except TelegramFehler as f:
+                    logger.warning("/zurueck: %s", f)
+            elif klick := u.get("callback_query"):
                 try:
                     if knopf_bearbeiten(klick, aktuell):
                         naechste_pruefung = 0.0
