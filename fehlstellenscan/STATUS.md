@@ -34,6 +34,11 @@ die können später als Dateien Eingabe werden).
   Befunde: Licht (Richtung, Streiflicht für Risse) zählt schon beim Training mehr als die Kamera; Gerätewechsel kann
   die Leistung etwa halbieren (Pathologie), darum Endmodell mit Endkamera; jetzt kein Kauf, erst Versuch A (Streiflicht
   in der Box, unter 50 EUR), B (12-MP-Bayer-RAW gegen 48-MP-HEIC), C (Leih-Industriekamera). Nicht entschieden.
+- Recherche Pi-Kamera gegen Industriekamera, Signalverlust fürs Training (01.12.2026): docs/recherche-pi-kamera-signale.md,
+  nicht gegengeprüft. Befunde: Farbtreue kaum ein Verlust (Konstanz per Licht, AWB aus, Farbkarte); Verluste bei feinen
+  Rissen: IMX708 ist Quad-Bayer mit Remosaic im Sensor (Artefakte belegt), 1,4-µm-Pixel (Rauschen, Dynamik geschätzt),
+  10 statt 12 Bit, Handy-Objektiv mit Motorfokus. Pi 5: DNG ungepackt anfordern (gepackt = komprimiert). Drei
+  Zusatzmessungen für Stufe 0b (Remosaic/Binning, Rauschen, Farbe am Rand). Nicht entschieden.
 - Konzept Scanaufbau mit vier Kameras, 700 EUR (Jan 01.12.2026, Recherche fertig, nicht entschieden, nichts bestellt):
   docs/reports/Scanaufbau mit vier Kameras.md (Notizen in docs/research_notes/ gleichen Namens). Vorschlag: 4 x Camera
   Module 3 an 2 x Pi 5, 40x40-Anschlag mit Andruckrollen (Unterseite und Anschlagseite fest), zwei Linienlaser Klasse 1
