@@ -1,12 +1,20 @@
 # Neurolign bedienen (Labeln-Seite des Projekts)
 
-Stand 28.11.2026. Nachschlagen für Fragen zur Bedienung, auch für Rüdiger. Gilt für https://neurolign.meldro.de.
+Stand 01.12.2026. Nachschlagen für Fragen zur Bedienung, auch für Rüdiger. Gilt für https://neurolign.meldro.de.
 Jeder Knopf zeigt seinen Namen als Tooltip (Maus drauf halten), Tastenkürzel stehen in Klammern dahinter.
 
 ## Anmeldung und Rechte
 - Adresse: https://neurolign.meldro.de, im Browser am Rechner oder Handy. Labeln geht am Rechner am besten.
 - Benutzername klein geschrieben: jan, henri oder felix. Das Passwort gibt Jan jedem persönlich, es steht nirgends
   im Chat. Der Browser fragt einmal und kann es sich merken. Falsches Passwort: Fenster kommt erneut.
+- Neue Anmeldung (gebaut 01.12.2026, gilt erst, wenn Jan umgestellt hat, docs/neurolign-anmeldung.md): eigene Seite
+  mit Scanner statt Browserfenster. Erster Weg ist der große runde Knopf: Face ID (iPhone), Touch ID (Mac) oder
+  Windows Hello. Dafür das Gerät einmal einrichten: mit dem Schlüssel-Knopf Name und Passwort eingeben, danach fragt
+  die Seite „Face ID einrichten?“ (runder Knopf mit Plus; Pfeil heißt später). Das Gesicht bleibt auf dem Gerät,
+  Neurolign speichert nur einen Schlüssel. Angemeldet bleibt man 30 Tage. Nach 8 falschen Passwörtern 15 Minuten
+  Pause.
+- Konto: runder Knopf mit dem Anfangsbuchstaben rechts oben. Zeigt die eingerichteten Geräte (dieses Gerät mit
+  cyanfarbenem Punkt, auch am Knopf), Gerät hinzufügen, Gerät entfernen (Mülleimer), Abmelden (Pfeil aus der Tür).
 - Alle drei dürfen dasselbe: Balken anlegen und ändern, Fotos hochladen und verwerfen, labeln, vorlabeln,
   Training starten. Alle sehen alle Balken.
 - Jede Änderung trägt den Namen der Person (wer ein Objekt angelegt und wer es zuletzt geändert hat).
@@ -41,11 +49,15 @@ Jeder Knopf zeigt seinen Namen als Tooltip (Maus drauf halten), Tastenkürzel st
   Modell weitertrainieren.
 
 ## Labeln
-- Balken wählen: Feld oben (W). Fotos wechseln: Bilderleiste unten oder Bild auf / Bild ab.
+- Alle Tasten auf einen Blick: Taste ? oder Tastatur-Knopf am Ende der Werkzeugleiste.
+- Balken wählen: Feld oben (W). Fotos wechseln: Bilderleiste unten oder Bild auf / Bild ab. Das nächste und vorige
+  Foto lädt Neurolign im Hintergrund vor, der Wechsel geht darum sofort.
 - Rechts bzw. am Handy unter dem Bild: Liste der Objekte des Fotos. „0 von 6 geprüft“ zählt, was schon bestätigt
   ist. Vorlabel und unsichere Objekte haben ein Warndreieck und eine Prozentzahl.
 - Prüfen: Objekt anklicken, Klasse und Umriss ansehen, Enter (Haken „Stimmt“) bestätigt und springt zum nächsten.
-  Sind alle geprüft, speichert Enter das Foto. Sonst speichert S.
+  Sind alle geprüft, speichert Enter das Foto. Sonst speichert S. Ein noch nie gespeichertes Foto ohne Befund
+  speichert erst das zweite Enter (Hinweis „Kein Befund …“), damit kein Foto aus Versehen als fehlerfrei gilt.
+  Eine Lichtlinie über das Bild heißt: gespeichert (beim ersten Laden eines großen Fotos läuft sie, bis es da ist).
 - Klasse ändern: Zahlentaste 1 bis 9 oder Klick in der Klassenliste. Löschen: Entf. Neues Objekt: N, dann Punkte
   setzen, Enter schließt. Esc bricht ab.
 - Risse, Riss Klebefuge und Fuge sind Linien mit einer Breite statt Flächen.

@@ -180,3 +180,8 @@ legend{display:flex;align-items:center;gap:var(--space-sm);width:100%}.klb{margi
 .leiste #hin #hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 @media(max-width:1023px){.leiste{flex-wrap:wrap}.leiste #hin{order:10;flex-basis:100%;max-width:none;margin-left:0;justify-content:center}.leiste #hin #hint{white-space:normal}}
 #kop{min-height:44px;min-width:48px}#kop[hidden]{display:none}#bild .zg{cursor:move}
+
+/* Prüfer 01.12.2026: Rückgängig, Wiederholen, Speichern halten ihren Platz, die Leiste springt beim ersten Bestätigen nicht */
+#rueck[hidden],#wieder[hidden],#sp[hidden]{display:inline-flex!important;visibility:hidden}
+/* Handy: Kopf „Objekte“ hoch genug für die größere Schrift, Strich und Linie laufen nicht mehr durch das Wort (Prüfer 01.12.2026) */
+@media(max-width:1023px){.links .ph{min-height:44px}.links .ph h2{line-height:1.3}}

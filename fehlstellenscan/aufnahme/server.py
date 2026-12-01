@@ -16,6 +16,7 @@ dafür einen zweiten, schmalen Eingang (--tunnel-port) und holt vor jedem Start 
 
 import argparse
 import gzip
+import hashlib
 import hmac
 import json
 import re
@@ -28,11 +29,13 @@ import threading
 import time
 import traceback
 from datetime import datetime
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 if __package__:
+    from . import anmeldung as an
     from . import kette as k
     from . import kisicht as ki
     from . import logik as l
@@ -40,6 +43,7 @@ if __package__:
     from . import tunnel as t
     from . import zugang as z
 else:
+    import anmeldung as an
     import kette as k
     import kisicht as ki
     import logik as l
@@ -67,6 +71,39 @@ def schreiben(pfad: Path, daten: dict) -> None:
     neu = pfad.with_suffix(".neu")
     neu.write_text(json.dumps(daten, ensure_ascii=False, indent=1), encoding="utf-8")
     neu.replace(pfad)
+
+
+def etag_passt(kopf: str | None, etag: str) -> bool:
+    """If-None-Match enthält den ETag (auch als W/ von Caddy nach dem Packen) oder *."""
+    if not kopf:
+        return False
+    teile = [t.strip().removeprefix("W/") for t in kopf.split(",")]
+    return "*" in teile or etag in teile
+
+
+def datei_etag(pfad: Path) -> str:
+    st = pfad.stat()
+    return f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+
+
+_GEPACKT: dict[bytes, bytes] = {}
+_GEPACKT_SCHLOSS = threading.Lock()
+
+
+def gepackt(daten: bytes) -> bytes:
+    """gzip; kleine Dateien (Skripte, Stile) nur einmal packen, große Listen jedes Mal (ändern sich ohnehin)."""
+    if len(daten) > 400_000:
+        return gzip.compress(daten, 5)
+    schluessel = hashlib.blake2b(daten, digest_size=16).digest()
+    with _GEPACKT_SCHLOSS:
+        if schluessel in _GEPACKT:
+            return _GEPACKT[schluessel]
+    roh = gzip.compress(daten, 9)
+    with _GEPACKT_SCHLOSS:
+        if len(_GEPACKT) > 200:
+            _GEPACKT.clear()
+        _GEPACKT[schluessel] = roh
+    return roh
 
 
 def befehl(*teile: str) -> str:
@@ -992,19 +1029,40 @@ class Anfrage(BaseHTTPRequestHandler):
     def log_message(self, muster, *teile):
         pass                                     # Adressen enthalten den Code, Fehler melden wir selbst
 
-    def antwort(self, status: int, inhalt, typ: str = "application/json; charset=utf-8") -> None:
+    def antwort(self, status: int, inhalt, typ: str = "application/json; charset=utf-8", kopf: dict | None = None,
+                etag: str | None = None) -> None:
+        """Antwort senden. GET mit 200 trägt einen ETag (aus der Datei oder dem Inhalt); kennt der Browser ihn schon,
+        geht nur 304 ohne Inhalt zurück (Ladezeiten, Jan 01.12.2026). Gespeichert wird nur im Browser (private) und
+        immer erst nachgefragt (no-cache): nichts Veraltetes, aber unveränderte Fotos und Listen kosten kaum etwas."""
         daten = inhalt if isinstance(inhalt, bytes) else json.dumps(inhalt, ensure_ascii=False).encode()
+        merken = status == 200 and self.command == "GET"
+        if merken and etag is None:
+            etag = '"' + hashlib.blake2b(daten, digest_size=12).hexdigest() + '"'
+        if merken and etag_passt(self.headers.get("If-None-Match"), etag):
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "private, no-cache")
+            for name, wert in (kopf or {}).items():
+                self.send_header(name, wert)
+            self.end_headers()
+            return
         packen = (len(daten) > 1024 and typ.startswith(("application/json", "text/"))
                   and "gzip" in (self.headers.get("Accept-Encoding") or ""))
         if packen:                               # Listen wie /api/bilder sind mehrere MB, gepackt etwa ein Drittel
-            daten = gzip.compress(daten, 5)
+            daten = gepackt(daten)
         self.send_response(status)
         self.send_header("Content-Type", typ)
         if packen:
             self.send_header("Content-Encoding", "gzip")
             self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(daten)))
-        self.send_header("Cache-Control", "no-store")
+        if merken:
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "private, no-cache")
+        else:
+            self.send_header("Cache-Control", "no-store")
+        for name, wert in (kopf or {}).items():
+            self.send_header(name, wert)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "same-origin")
@@ -1026,6 +1084,8 @@ class Anfrage(BaseHTTPRequestHandler):
         return None
 
     def nutzer(self) -> str | None:
+        if self.server.zugang is not None:           # eigene Anmeldung: Kopfzeile X-Nutzer zählt nicht
+            return self.server.zugang.wer(self.sitzung())
         return z.nutzer_aus(self.client_address[0], self.headers.get("Host"), self.headers.get("X-Nutzer"),
                             self.server.host)
 
@@ -1055,13 +1115,13 @@ class Anfrage(BaseHTTPRequestHandler):
         """Seiten, Schrift, Skripte, Fotos und Zuschnitte, gleich in beiden Modi."""
         if z_ := re.fullmatch(r"/zuschnitt/([A-Za-z0-9_-]+?)(_k)?\.jpg", weg):
             try:
-                return self.antwort(200, werk.kette.zuschnitt(z_[1], bool(z_[2])).read_bytes(), "image/jpeg")
+                return self.datei_antwort(werk.kette.zuschnitt(z_[1], bool(z_[2])), "image/jpeg")
             except ValueError as e:
                 return self.antwort(404, {"fehler": str(e)})
         datei = None
         if weg == "/":
             datei = SEITE / "index.html"
-        elif weg in ("/labeln", "/training", "/koerper", "/galerie"):
+        elif weg in ("/labeln", "/training", "/koerper", "/galerie", "/anmelden"):
             datei = SEITE / f"{weg[1:]}.html"
         elif re.fullmatch(r"/[a-z-]+\.(css|js|woff2)", weg):
             datei = SEITE / weg[1:]
@@ -1071,7 +1131,14 @@ class Anfrage(BaseHTTPRequestHandler):
             datei = werk.ordner / kz[1] / "koerper" / kz[2]
         if datei is None or not datei.is_file():
             return self.antwort(404, {"fehler": "Gibt es nicht."})
-        return self.antwort(200, datei.read_bytes(), TYPEN[datei.suffix])
+        return self.datei_antwort(datei, TYPEN[datei.suffix])
+
+    def datei_antwort(self, datei: Path, typ: str) -> None:
+        """Datei mit ETag aus Zeit und Größe: ist sie unverändert, wird sie gar nicht erst gelesen."""
+        etag = datei_etag(datei)
+        if etag_passt(self.headers.get("If-None-Match"), etag):
+            return self.antwort(200, b"", typ, etag=etag)
+        return self.antwort(200, datei.read_bytes(), typ, etag=etag)
 
     def fugen_senden(self, werk: Werk) -> None:
         try:
@@ -1088,9 +1155,106 @@ class Anfrage(BaseHTTPRequestHandler):
             traceback.print_exc()
             return self.antwort(500, {"fehler": f"Körper ging nicht: {type(e).__name__}: {e}"})
 
-    def get_server(self, weg: str, werk: Werk) -> None:
-        if (ich := self.nutzer()) is None:
+    # ------------------------------------------------------ eigene Anmeldung (anmeldung.py, --anmeldung)
+    def sitzung(self) -> str | None:
+        try:
+            c = SimpleCookie(self.headers.get("Cookie") or "")
+        except CookieError:
+            return None
+        m = c.get(self.server.cookie)
+        return m.value if m else None
+
+    def adresse(self) -> str:
+        """Wer fragt (für die Sperre nach Fehlversuchen): hinter Caddy der letzte Eintrag in X-Forwarded-For."""
+        fwd = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip()
+        return fwd if self.client_address[0] == "127.0.0.1" and fwd else self.client_address[0]
+
+    def keks(self, token: str | None) -> dict:
+        sicher = self.server.herkunft.startswith("https://")
+        wert = f"{token}; Max-Age={an.SITZUNG_S}" if token else "; Max-Age=0"
+        return {"Set-Cookie": f"{self.server.cookie}={wert}; Path=/; HttpOnly; SameSite=Lax" + ("; Secure" if sicher else "")}
+
+    def weiter(self) -> str:
+        w = parse_qs(urlsplit(self.path).query).get("weiter", ["/"])[0]
+        # nur eigene Wege, keine Steuerzeichen (sonst könnte %0d%0a Kopfzeilen in die Antwort schreiben)
+        return w if w.startswith("/") and not w.startswith(("//", "/\\")) and w.isprintable() else "/"
+
+    def anmeldung_get(self, weg: str) -> bool:
+        """Seiten ohne Anmeldung: Anmeldeseite, ihre Dateien, Schrift. True, wenn beantwortet."""
+        if weg in ("/anmelden.js", "/anmelden.css", "/familjen-grotesk.woff2", "/sitzung.js"):
+            self.datei_senden(weg, self.server.werk)
+            return True
+        if weg == "/anmelden":
+            if self.nutzer():
+                self.antwort(303, b"", "text/plain", {"Location": self.weiter()})
+            else:
+                self.datei_senden(weg, self.server.werk)
+            return True
+        return False
+
+    def anmeldung_post(self, weg: str) -> bool:
+        """POST /api/anmelden/... und /api/abmelden. True, wenn beantwortet."""
+        zg = self.server.zugang
+        if weg == "/api/abmelden":
+            self.koerper(100_000)                    # Körper lesen, sonst gilt er als nächste Anfrage (keep-alive)
+            zg.abmelden(self.sitzung())
+            self.antwort(200, {"ok": True}, kopf=self.keks(None))
+            return True
+        if not weg.startswith("/api/anmelden/"):
+            return False
+        daten = json.loads(self.koerper(100_000) or b"{}")
+        if not isinstance(daten, dict):
+            raise ValueError("Eingabe nicht lesbar.")
+        if weg == "/api/anmelden/optionen":
+            self.antwort(200, zg.anmelden_optionen())
+            return True
+        if weg == "/api/anmelden/passwort":
+            name, wie = zg.passwort(daten.get("name"), daten.get("passwort"), self.adresse()), "passwort"
+        elif weg == "/api/anmelden/passkey":
+            name, wie = zg.anmelden(daten.get("antwort")), "passkey"
+        else:
+            self.antwort(404, {"fehler": "Gibt es hier nicht."})
+            return True
+        geraet = an.geraet_name(self.headers.get("User-Agent"))
+        token = zg.sitzung_neu(name, wie, geraet)
+        print(f"Anmeldung {name} ({wie}, {geraet})", file=sys.stderr, flush=True)
+        self.antwort(200, {"name": name, "passkeys": len(zg.passkeys(name))}, kopf=self.keks(token))
+        return True
+
+    def konto_post(self, weg: str, ich: str) -> bool:
+        zg = self.server.zugang
+        tun = {"/api/konto/passkey-optionen": lambda d: zg.einrichten_optionen(ich),
+               "/api/konto/passkey": lambda d: {"passkeys": zg.einrichten(
+                   ich, d.get("antwort"), an.geraet_name(self.headers.get("User-Agent")))},
+               "/api/konto/passkey-weg": lambda d: {"passkeys": zg.passkey_weg(ich, str(d.get("id", "")))},
+               "/api/konto/passkey-zurueck": lambda d: {"passkeys": zg.passkey_zurueck(ich)}}
+        if weg not in tun:
+            return False
+        daten = json.loads(self.koerper(100_000) or b"{}")
+        if not isinstance(daten, dict):
+            raise ValueError("Eingabe nicht lesbar.")
+        self.antwort(200, tun[weg](daten))
+        return True
+
+    def nicht_angemeldet(self, weg: str) -> None:
+        if self.server.zugang is None:
             return self.antwort(403, {"fehler": "Nicht angemeldet."})
+        if weg in ("/", "/labeln", "/training", "/koerper", "/galerie"):
+            ziel = urlsplit(self.path)
+            zurueck = ziel.path + (f"?{ziel.query}" if ziel.query else "")
+            return self.antwort(303, b"", "text/plain",
+                                {"Location": "/anmelden" + ("" if zurueck == "/" else "?weiter=" + quote(zurueck, safe=""))})
+        return self.antwort(401, {"fehler": "Nicht angemeldet.", "anmelden": True})
+
+    def get_server(self, weg: str, werk: Werk) -> None:
+        if self.server.zugang is not None and self.anmeldung_get(weg):
+            return None
+        if (ich := self.nutzer()) is None:
+            return self.nicht_angemeldet(weg)
+        if weg == "/api/konto":
+            if self.server.zugang is None:
+                return self.antwort(404, {"fehler": "Anmeldung über Caddy."})
+            return self.antwort(200, {"name": ich, "passkeys": self.server.zugang.passkeys(ich)})
         if weg == "/api/stand":
             return self.antwort(200, werk.stand(server=True) | {"ich": ich})
         if weg == "/api/galerie":
@@ -1147,12 +1311,16 @@ class Anfrage(BaseHTTPRequestHandler):
         return self.antwort(404, {"fehler": "Gibt es nicht."})
 
     def post_server(self, weg: str, query: str, werk: Werk) -> None:
-        ich = self.nutzer()
-        if ich is None:
-            return self.antwort(403, {"fehler": "Nicht angemeldet."})
-        if not z.herkunft_ok(self.headers.get("Origin"), self.headers.get("Referer"), f"https://{self.server.host}") \
+        if not z.herkunft_ok(self.headers.get("Origin"), self.headers.get("Referer"), self.server.herkunft) \
                 or self.headers.get("X-Aufnahme") != "1":
             return self.antwort(403, {"fehler": "Fremde Herkunft."})
+        if self.server.zugang is not None and self.anmeldung_post(weg):
+            return None
+        ich = self.nutzer()
+        if ich is None:
+            return self.nicht_angemeldet(weg)
+        if self.server.zugang is not None and self.konto_post(weg, ich):
+            return None
         if nein := z.post_erlaubt(ich, weg):
             return self.antwort(nein[0], {"fehler": nein[1]})
         if weg == "/api/teil":                       # gilt auf dem Mac (Training), die Galerie hier zeigt es auch
@@ -1209,7 +1377,7 @@ class Anfrage(BaseHTTPRequestHandler):
 
     def zum_mac(self, methode: str, weg: str, koerper: bytes | None, ich: str) -> None:
         """Servermodus: Trainingsweg durch den Tunnel an den Mac. Start dauert länger (Abgleich der Labels)."""
-        zeit = ABGLEICH_S + 60 if (methode, weg) == ("POST", "/api/training") else 15
+        zeit = ABGLEICH_S + 60 if (methode, weg) == ("POST", "/api/training") else None
         status, inhalt = t.weiterreichen(methode, weg, koerper, self.server.schluessel, ich, self.server.mac_port, zeit)
         return self.antwort(status, inhalt)
 
@@ -1370,10 +1538,13 @@ def mac_wege(werk: Werk) -> dict:
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 64                      # Galerie und Bilderleiste holen viele Bilder auf einmal (vorher 5)
     modus_server = nur_tunnel = False
     schluessel: str | None = None
     mac_port = t.SERVER_PORT
     abholt = False
+    zugang: "an.Zugang | None" = None              # eigene Anmeldung statt Caddy-Passwort (--anmeldung)
+    cookie = "nl_sitzung"
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
@@ -1383,9 +1554,16 @@ class Server(ThreadingHTTPServer):
 
 def server_bauen(ordner: Path, adresse: str, port: int, modus_server: bool = False, python: Path | None = None,
                  host: str = z.HOST, schluessel: str | None = None, mac_port: int = t.SERVER_PORT,
-                 ki_starter=None) -> Server:
+                 ki_starter=None, anmeldung: Path | None = None, env: Path | None = None,
+                 herkunft: str | None = None) -> Server:
+    """anmeldung: Ordner für Konten und Sitzungen; dann meldet Neurolign selbst an (Passwort, Passkey) und glaubt
+    X-Nutzer nicht mehr. Caddy darf dann kein basicauth mehr davor haben (docs/neurolign-anmeldung.md)."""
     server = Server((adresse, port), Anfrage)
     server.modus_server, server.host, server.schluessel, server.mac_port = modus_server, host, schluessel, mac_port
+    server.herkunft = herkunft or f"https://{host}"
+    if modus_server and anmeldung is not None:
+        server.zugang = an.Zugang(anmeldung, host, server.herkunft, env)
+        server.cookie = "__Host-nl" if server.herkunft.startswith("https://") else "nl_sitzung"
     server.werk = Werk(ordner, python)
     server.werk.port = server.server_address[1]
     if modus_server:                             # KI-Sicht rechnet hier, Ablage neben den Aufnahmen
@@ -1412,6 +1590,8 @@ def main() -> None:
     a.add_argument("--port", type=int)
     a.add_argument("--python", help="Python mit Pillow und opencv für den Zuschnitt")
     a.add_argument("--env", help=f".env mit {t.SCHLUESSEL_NAME} (Server und Mac)")
+    a.add_argument("--anmeldung", action="store_true",
+                   help="Server: eigene Anmeldung (Passwort, Passkey) statt Caddy-basicauth, Ablage neben den Aufnahmen")
     a.add_argument("--mac-port", type=int, default=t.SERVER_PORT, help="Server: Ende des Tunnels zum Mac")
     a.add_argument("--tunnel-port", type=int, help="Mac: Eingang für den Tunnel öffnen (Vorgabe aus, sonst 8766)")
     a.add_argument("--abgleich", help="Mac: Abgleichskript, holt vor jedem Training die Labels vom Server")
@@ -1422,7 +1602,8 @@ def main() -> None:
     python = Path(w.python) if w.python else None
     if w.server:
         server = server_bauen(ordner, "127.0.0.1", w.port or 8796, True, python, schluessel=schluessel,
-                              mac_port=w.mac_port)
+                              mac_port=w.mac_port, anmeldung=(ordner.parent / "zugang") if w.anmeldung else None,
+                              env=Path(w.env).expanduser() if w.env else None)
         print(f"Neurolign (Server) auf 127.0.0.1:{server.werk.port}, Ablage {ordner}, Mac über "
               f"127.0.0.1:{w.mac_port}{'' if schluessel else ' (ohne Schlüssel: Training aus)'}", flush=True)
     else:

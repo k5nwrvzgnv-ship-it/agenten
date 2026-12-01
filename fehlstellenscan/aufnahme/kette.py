@@ -43,6 +43,16 @@ VLAUFEND = ("holen", "rechnen")
 HIER = Path(__file__).resolve().parent
 
 
+def stempel(pfad: Path) -> tuple[int, int, int] | None:
+    """Dateistand für Zwischenspeicher: (mtime_ns, Größe, Inode), None wenn es die Datei nicht gibt. Die Inode zählt
+    mit, weil schreiben() jedes Mal eine neue Datei an die Stelle setzt (Zeitstempel sind nur etwa 4 ms fein)."""
+    try:
+        st = pfad.stat()
+    except OSError:
+        return None
+    return st.st_mtime_ns, st.st_size, st.st_ino
+
+
 def fuer_editor(objekte: list, laengs_mm=None, quer_mm=None) -> list:
     """Jedes offene Vorlabel mit Umriss kommt mit wenigen Punkten in den Editor, nach seiner Stufe v (Menü ···, ohne
     v grob), auch alte. Bestätigte Objekte und Linien bleiben, wie sie sind. Die Maße geben nur das Seitenverhältnis."""
@@ -444,6 +454,9 @@ class Kette:
         self._modelle: dict = {}
         self._register: dict = {}
         self._kurz: dict = {}
+        # Zwischenspeicher je Datei (Ladezeiten, Jan 01.12.2026): Schlüssel ist der Dateistand (mtime_ns, Größe)
+        self._bild_zw: dict = {}                 # Fotoname -> (Schlüssel, Eintrag für /api/bilder)
+        self._zahl_zw: dict = {}                 # Labelpfad -> (Stand, {Klasse: Anzahl})
 
     # ------------------------------------------------------ Klassen (klassen.json)
     def klassen(self) -> dict:
@@ -458,10 +471,22 @@ class Kette:
         return sorted(self.ordner.glob("*/labels/*.json"))
 
     def klassen_zahl(self) -> dict[int, int]:
+        """Objekte je Klasse über alle Labels. Jede Datei wird nur neu gelesen, wenn sie sich geändert hat."""
         zahl: dict[int, int] = {}
+        da = set()
         for p in self.label_dateien():
-            for o in json.loads(p.read_text(encoding="utf-8")).get("objekte", []):
-                zahl[o["k"]] = zahl.get(o["k"], 0) + 1
+            da.add(p)
+            stand = stempel(p)
+            z = self._zahl_zw.get(p)
+            if not z or z[0] != stand:
+                je: dict[int, int] = {}
+                for o in json.loads(p.read_text(encoding="utf-8")).get("objekte", []):
+                    je[o["k"]] = je.get(o["k"], 0) + 1
+                z = self._zahl_zw[p] = (stand, je)
+            for k_, n in z[1].items():
+                zahl[k_] = zahl.get(k_, 0) + n
+        for p in set(self._zahl_zw) - da:
+            del self._zahl_zw[p]
         return zahl
 
     def klassen_stand(self, ich: str | None = None) -> dict:
@@ -667,7 +692,20 @@ class Kette:
 
     def bild(self, f: dict, balken_name: str, einmessung: dict | None = None, balken: dict | None = None) -> dict:
         """Ein Foto für die Seite Labeln. frei = hochgeladen (im Servermodus verwerfbar), name_b = Name des Balkens,
-        bsh und lamelle_mm für das Fugen-Raster (fugen.py)."""
+        bsh und lamelle_mm für das Fugen-Raster (fugen.py). Gemerkt, solange Label, Foto, Maßstab und Balken gleich
+        bleiben: das Vereinfachen der Vorlabel-Umrisse kostete bei 400 Fotos fast eine Sekunde je Aufruf."""
+        b = balken or {}
+        schluessel = (stempel(self.label_pfad(f)), json.dumps(f, sort_keys=True, default=str), balken_name,
+                      json.dumps((einmessung or {}).get(f["name"]), sort_keys=True),
+                      b.get("holzart"), b.get("lamelle_mm"), b.get("fugen_winkel"))
+        z = self._bild_zw.get(f["name"])
+        if z and z[0] == schluessel:
+            return z[1]
+        ergebnis = self._bild(f, balken_name, einmessung, balken)
+        self._bild_zw[f["name"]] = (schluessel, ergebnis)
+        return ergebnis
+
+    def _bild(self, f: dict, balken_name: str, einmessung: dict | None, balken: dict | None) -> dict:
         x = self.label(f)
         # Maße in mm gelten nur mit gemessenem Bildwinkel, sonst zeigt die Oberfläche Pixel
         p = f["plan"]

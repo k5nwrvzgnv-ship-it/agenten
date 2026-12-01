@@ -1,0 +1,45 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Neurolign</title><link rel="icon" href="data:,"><meta name="theme-color" content="#000">
+<link rel="preload" href="familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="anmelden.css"></head><body>
+<!-- Anmeldung (Jan 01.12.2026, „Face Scanner als Log-in“): Passkey mit Face ID / Touch ID / Windows Hello, sonst
+     Passwort. Der Scanner ist das Neurolign-Zeichen; beim Scannen läuft eine Lichtlinie, bei Erfolg verbindet sich
+     das N Knoten für Knoten. -->
+<main class="an" id="an" data-zustand="ruhe">
+ <h1 class="nurvor">Neurolign</h1>
+ <div class="scan" aria-hidden="true">
+  <svg viewBox="0 0 240 240" class="scanner">
+   <defs>
+    <pattern id="raster" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".9"/></pattern>
+    <linearGradient id="strahl" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-opacity="0"/><stop offset=".85" stop-opacity=".55"/><stop offset="1" stop-opacity="1"/></linearGradient>
+    <clipPath id="feld"><rect x="34" y="34" width="172" height="172" rx="6"/></clipPath>
+   </defs>
+   <g class="ecken"><path d="M24 64V30a6 6 0 0 1 6-6h34"/><path d="M176 24h34a6 6 0 0 1 6 6v34"/><path d="M216 176v34a6 6 0 0 1-6 6h-34"/><path d="M64 216H30a6 6 0 0 1-6-6v-34"/></g>
+   <g clip-path="url(#feld)"><rect class="raster" x="34" y="34" width="172" height="172" fill="url(#raster)"/>
+    <g class="strahl"><rect x="34" y="-30" width="172" height="34" fill="url(#strahl)"/><rect x="34" y="3" width="172" height="1.6" class="linie"/></g></g>
+   <g class="zeichen" transform="translate(120 120) scale(1.05) translate(-50 -50)">
+    <path class="n-grund" d="M30 71V29L70 71V29"/><path class="n" pathLength="100" d="M30 71V29L70 71V29"/>
+    <circle class="k k1" cx="30" cy="71" r="7.6"/><circle class="k k2" cx="30" cy="29" r="7.6"/><circle class="k k3" cx="70" cy="71" r="7.6"/><circle class="k k4" cx="70" cy="29" r="7.6"/>
+   </g>
+  </svg>
+ </div>
+ <p id="meldung" class="meldung" role="status" aria-live="polite"></p>
+
+ <div class="wege" id="wege">
+  <button id="face" class="rund haupt" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3H5a2 2 0 0 0-2 2v2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M9 9v1.5M15 9v1.5M12 9v4.2h-1M9.2 16.2a4.4 4.4 0 0 0 5.6 0"/></svg></button>
+  <button id="schl" class="rund" type="button" aria-label="Mit Passwort anmelden" title="Mit Passwort anmelden" aria-expanded="false" aria-controls="pw"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 3 2.5 2.5M14.5 8.5 17 11"/></svg></button>
+ </div>
+
+ <form id="pw" class="pw" hidden>
+  <label><span>Name</span><input id="name" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+  <label><span>Passwort</span><input id="pass" name="password" type="password" autocomplete="current-password" required></label>
+  <button class="rund haupt" type="submit" aria-label="Anmelden" title="Anmelden"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
+ </form>
+
+ <div class="wege" id="neu" hidden>
+  <button id="einrichten" class="rund haupt" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3H5a2 2 0 0 0-2 2v2M17 3h2a2 2 0 0 1 2 2v2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M9 9v1.5M15 9v1.5M12 9v4.2h-1M9.2 16.2a4.4 4.4 0 0 0 5.6 0"/><path d="M19 15v6M16 18h6"/></svg></button>
+  <button id="spaeter" class="rund" type="button" aria-label="Später" title="Später"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
+ </div>
+</main>
+<script src="anmelden.js"></script>
+</body></html>

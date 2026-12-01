@@ -315,6 +315,128 @@ class Servermodus(unittest.TestCase):
 SCHLUESSEL = "k" * 32
 
 
+class EigeneAnmeldung(unittest.TestCase):
+    """--anmeldung (Jan 01.12.2026): Neurolign meldet selbst an, Caddy ohne basicauth. X-Nutzer zählt dann nicht."""
+
+    def setUp(self):
+        self.ordner = tempfile.TemporaryDirectory()
+        d = Path(self.ordner.name)
+        (d / ".env").write_text("NEUROLIGN_PASSWORT_HENRI=pw-henri\n", encoding="utf-8")
+        self.server = s.server_bauen(d / "aufnahmen", "127.0.0.1", 0, True, Path(sys.executable),
+                                     anmeldung=d / "zugang", env=d / ".env")
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.ordner.cleanup()
+
+    def ruf(self, weg, daten=None, keks=None, kopf=None, v=None):
+        eigen = v is None
+        v = v or http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        k = {"Host": HOST} | ({"Cookie": keks} if keks else {}) | (kopf or {})
+        if daten is None:
+            v.request("GET", weg, headers=k)
+        else:
+            v.request("POST", weg, body=json.dumps(daten), headers=k | {"X-Aufnahme": "1", "Origin": f"https://{HOST}"})
+        a = v.getresponse()
+        inhalt = a.read()
+        if eigen:
+            v.close()
+        return a.status, dict(a.getheaders()), inhalt
+
+    def anmelden(self):
+        st, kopf, inhalt = self.ruf("/api/anmelden/passwort", {"name": "Henri", "passwort": "pw-henri"})
+        self.assertEqual(st, 200, inhalt)
+        self.assertEqual(json.loads(inhalt), {"name": "henri", "passkeys": 0})
+        c = kopf["Set-Cookie"]
+        for teil in ("__Host-nl=", "HttpOnly", "Secure", "SameSite=Lax", "Path=/"):
+            self.assertIn(teil, c)
+        return c.split(";")[0]
+
+    def test_ohne_sitzung_umleiten_oder_401(self):
+        st, kopf, _ = self.ruf("/labeln?balken=B501")
+        self.assertEqual((st, kopf["Location"]), (303, "/anmelden?weiter=%2Flabeln%3Fbalken%3DB501"))
+        self.assertEqual(self.ruf("/")[1]["Location"], "/anmelden")
+        st, _, inhalt = self.ruf("/api/stand")
+        self.assertEqual((st, json.loads(inhalt)["anmelden"]), (401, True))
+        self.assertEqual(self.ruf("/stil.css")[0], 401)
+        for weg in ("/anmelden", "/anmelden.js", "/anmelden.css", "/sitzung.js", "/familjen-grotesk.woff2"):
+            self.assertEqual(self.ruf(weg)[0], 200, weg)
+
+    def test_x_nutzer_zaehlt_nicht(self):
+        self.assertEqual(self.ruf("/api/stand", kopf={"X-Nutzer": "henri"})[0], 401)
+        self.assertEqual(self.ruf("/api/balken", {"laenge_mm": 1}, kopf={"X-Nutzer": "henri"})[0], 401)
+
+    def test_passwort_sitzung_abmelden(self):
+        self.assertEqual(self.ruf("/api/anmelden/passwort", {"name": "henri", "passwort": "falsch"})[0], 400)
+        keks = self.anmelden()
+        st, _, inhalt = self.ruf("/api/stand", keks=keks)
+        self.assertEqual((st, json.loads(inhalt)["ich"]), (200, "henri"))
+        self.assertEqual(json.loads(self.ruf("/api/konto", keks=keks)[2]), {"name": "henri", "passkeys": []})
+        st, kopf, _ = self.ruf("/anmelden?weiter=/galerie", keks=keks)
+        self.assertEqual((st, kopf["Location"]), (303, "/galerie"))
+        self.assertEqual(self.ruf("/anmelden?weiter=//boese.example", keks=keks)[1]["Location"], "/")
+        st, kopf, _ = self.ruf("/anmelden?weiter=/x%0d%0aSet-Cookie:%20boese=1", keks=keks)
+        self.assertEqual((kopf["Location"], "boese" in str(kopf)), ("/", False))
+        # Abmelden auf einer gehaltenen Verbindung: der Körper darf nicht als nächste Anfrage gelten
+        v = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        st, kopf, _ = self.ruf("/api/abmelden", {}, keks=keks, v=v)
+        self.assertEqual(st, 200)
+        self.assertIn("Max-Age=0", kopf["Set-Cookie"])
+        self.assertEqual(self.ruf("/api/stand", keks=keks, v=v)[0], 401)
+        v.close()
+
+    def test_fremde_herkunft(self):
+        v = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        v.request("POST", "/api/anmelden/passwort", body=json.dumps({"name": "henri", "passwort": "pw-henri"}),
+                  headers={"Host": HOST, "X-Aufnahme": "1", "Origin": "https://boese.example"})
+        self.assertEqual(v.getresponse().status, 403)
+        v.close()
+
+    def test_passkey_optionen(self):
+        keks = self.anmelden()
+        o = json.loads(self.ruf("/api/konto/passkey-optionen", {}, keks=keks)[2])
+        self.assertEqual((o["rp"]["id"], o["user"]["name"]), (HOST, "henri"))
+        self.assertEqual(o["authenticatorSelection"]["userVerification"], "required")
+        o = json.loads(self.ruf("/api/anmelden/optionen", {})[2])
+        self.assertEqual((o["rpId"], o["allowCredentials"]), (HOST, []))
+        self.assertEqual(self.ruf("/api/konto/passkey-optionen", {})[0], 401)
+
+
+class Zwischenspeicher(unittest.TestCase):
+    """ETag und 304 (Ladezeiten, Jan 01.12.2026): unveränderte Dateien und Listen gehen nicht noch mal über die Leitung."""
+
+    setUp, tearDown = Servermodus.setUp, Servermodus.tearDown
+
+    def bedingt(self, weg, etag):
+        v = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        v.request("GET", weg, headers={"Host": HOST, "X-Nutzer": "jan", "If-None-Match": etag})
+        a = v.getresponse()
+        inhalt = a.read()
+        v.close()
+        return a.status, a.getheader("ETag"), inhalt
+
+    def test_datei_und_liste_304(self):
+        for weg in ("/labeln.js", "/api/stand"):
+            st, etag, inhalt = self.bedingt(weg, '"nichts"')
+            self.assertEqual(st, 200)
+            self.assertTrue(etag and inhalt)
+            st, etag2, inhalt = self.bedingt(weg, etag)
+            self.assertEqual((st, etag2, inhalt), (304, etag, b""), weg)
+            self.assertEqual(self.bedingt(weg, "W/" + etag)[0], 304)     # Caddy macht den ETag beim Packen schwach
+
+    def test_post_ohne_etag(self):
+        v = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        v.request("POST", "/api/balken", body=json.dumps({"laenge_mm": 1200, "breite_mm": 120, "hoehe_mm": 100}),
+                  headers={"Host": HOST, "X-Nutzer": "jan", "X-Aufnahme": "1", "Origin": f"https://{HOST}"})
+        a = v.getresponse()
+        a.read()
+        self.assertEqual((a.status, a.getheader("ETag"), a.getheader("Cache-Control")), (200, None, "no-store"))
+        v.close()
+
+
 class Tunnel(unittest.TestCase):
     """Training über neurolign.meldro.de, gerechnet auf dem Mac: Server reicht durch, Mac-Eingang prüft den Schlüssel."""
 
@@ -412,6 +534,49 @@ class Tunnel(unittest.TestCase):
             env.write_text(f"{t.SCHLUESSEL_NAME}=kurz\n")
             self.assertIsNone(t.schluessel_aus(env))
         self.assertEqual(t.weiterreichen("GET", "/api/training", None, None, "jan")[0], 503)
+
+
+class MacSchlaeft(unittest.TestCase):
+    """Schläft der Mac, hält sshd den Tunnel-Port offen und antwortet nie. Nur die erste Anfrage wartet (Jan 01.12.2026:
+    Ladezeiten), danach meldet der Server MERKEN_S lang sofort „Mac nicht erreichbar“."""
+
+    def test_nur_einmal_warten(self):
+        import socket
+        import time
+        horch = socket.socket()
+        horch.bind(("127.0.0.1", 0))
+        horch.listen(8)                              # nimmt an, antwortet nie
+        port = horch.getsockname()[1]
+        alt = t.LESEN_S, t.PROBE_S
+        t.LESEN_S, t.PROBE_S = 0.5, 0.2
+        try:
+            beginn = time.monotonic()
+            self.assertEqual(t.weiterreichen("GET", "/api/modelle", None, "s" * 24, "jan", port)[0], 503)
+            self.assertGreaterEqual(time.monotonic() - beginn, 0.4)
+            beginn = time.monotonic()
+            for _ in range(5):
+                self.assertEqual(t.weiterreichen("GET", "/api/training", None, "s" * 24, "jan", port)[0], 503)
+            self.assertLess(time.monotonic() - beginn, 0.1)
+            self.assertTrue(t.mac_weg(port))
+            self.assertFalse(t.mac_weg(port, uhr=lambda: time.monotonic() + t.MERKEN_S + 1))
+            # Mac wacht auf: die Probe im Hintergrund merkt es, ohne dass eine Seite wartet
+            horch.close()
+            mac = s.server_bauen(Path(tempfile.mkdtemp()), "127.0.0.1", 0)
+            eingang = s.tunnel_eingang_bauen(mac.werk, port, "s" * 24)
+            threading.Thread(target=eingang.serve_forever, daemon=True).start()
+            for _ in range(60):
+                if not t.mac_weg(port):
+                    break
+                time.sleep(0.05)
+            self.assertFalse(t.mac_weg(port))
+            self.assertEqual(t.weiterreichen("GET", "/api/training", None, "s" * 24, "jan", port)[0], 200)
+            eingang.shutdown()
+            eingang.server_close()
+            mac.server_close()
+        finally:
+            t.LESEN_S, t.PROBE_S = alt
+            t._merken(port, False)
+            horch.close()
 
 
 class MacModusUnveraendert(unittest.TestCase):

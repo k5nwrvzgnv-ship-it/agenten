@@ -9,6 +9,8 @@ mit {"mac": false}."""
 
 import hmac
 import http.client
+import threading
+import time
 from pathlib import Path
 
 SERVER_PORT = 8797          # auf dem Server, nur 127.0.0.1, Ende des Tunnels
@@ -41,19 +43,74 @@ def erlaubt(methode: str, weg: str, kopf: str | None, schluessel: str | None) ->
     return hmac.compare_digest(kopf.encode(), schluessel.encode())
 
 
+# Schläft der Mac, hält sshd den Port oft noch offen: Verbindungen gehen auf, eine Antwort kommt nie. Ohne Merker
+# wartete so jede Seite 15 s (Ladezeiten, Jan 01.12.2026). Nach einem Fehlschlag gilt der Mac als weg; ein Faden
+# fragt alle PROBE_S im Hintergrund nach, bis er wieder antwortet. Seiten bekommen solange sofort 503. Spätestens nach
+# MERKEN_S ohne Probe (Faden hängt) darf wieder eine echte Anfrage es versuchen.
+MERKEN_S = 120
+PROBE_S = 15
+LESEN_S = 8                 # GET (Stand, Modelle) antwortet der Mac sonst in unter 2 s
+_weg_bis: dict[int, float] = {}
+_probe: set[int] = set()
+_weg_schloss = threading.Lock()
+NICHT_DA = b'{"fehler": "Mac nicht erreichbar.", "mac": false}'
+
+
+def mac_weg(port: int = SERVER_PORT, uhr=time.monotonic) -> bool:
+    with _weg_schloss:
+        return _weg_bis.get(port, 0) > uhr()
+
+
+def _merken(port: int, weg: bool, uhr=time.monotonic, schluessel: str | None = None) -> None:
+    with _weg_schloss:
+        if not weg:
+            _weg_bis.pop(port, None)
+            return
+        _weg_bis[port] = uhr() + MERKEN_S
+        if schluessel is None or port in _probe:
+            return
+        _probe.add(port)
+    threading.Thread(target=_proben, args=(port, schluessel), daemon=True).start()
+
+
+def _proben(port: int, schluessel: str) -> None:
+    try:
+        while mac_weg(port):
+            time.sleep(PROBE_S)
+            v = http.client.HTTPConnection("127.0.0.1", port, timeout=LESEN_S)
+            try:
+                v.request("GET", "/api/training", headers={"Host": "localhost", KOPF: schluessel, "X-Nutzer": "server"})
+                v.getresponse().read()
+                _merken(port, False)
+            except (OSError, http.client.HTTPException):
+                with _weg_schloss:
+                    _weg_bis[port] = time.monotonic() + MERKEN_S
+            finally:
+                v.close()
+    finally:
+        with _weg_schloss:
+            _probe.discard(port)
+
+
 def weiterreichen(methode: str, weg: str, koerper: bytes | None, schluessel: str | None, nutzer: str,
-                  port: int = SERVER_PORT, zeit: float = 15) -> tuple[int, bytes]:
-    """Anfrage an den Mac weitergeben. (Status, JSON-Körper). Mac nicht erreichbar: 503."""
+                  port: int = SERVER_PORT, zeit: float | None = None) -> tuple[int, bytes]:
+    """Anfrage an den Mac weitergeben. (Status, JSON-Körper). Mac nicht erreichbar: 503, sofort, solange der letzte
+    Fehlschlag keine MERKEN_S her ist."""
     if not schluessel:
         return 503, b'{"fehler": "Tunnel zum Mac nicht eingerichtet.", "mac": false}'
-    v = http.client.HTTPConnection("127.0.0.1", port, timeout=zeit)
+    if mac_weg(port):
+        return 503, NICHT_DA
+    v = http.client.HTTPConnection("127.0.0.1", port, timeout=zeit or (LESEN_S if methode == "GET" else 15))
     try:
         v.request(methode, weg, body=koerper, headers={
             "Host": "localhost", KOPF: schluessel, "X-Aufnahme": "1", "X-Nutzer": nutzer,
             "Content-Type": "application/json"})
         a = v.getresponse()
-        return a.status, a.read()
+        antwort = a.status, a.read()
+        _merken(port, False)
+        return antwort
     except (OSError, http.client.HTTPException):
-        return 503, b'{"fehler": "Mac nicht erreichbar.", "mac": false}'
+        _merken(port, True, schluessel=schluessel)
+        return 503, NICHT_DA
     finally:
         v.close()

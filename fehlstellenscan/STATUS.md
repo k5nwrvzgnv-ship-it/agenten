@@ -28,6 +28,7 @@ die können später als Dateien Eingabe werden).
   (2) Engpass ist die Annotation, nicht Rechenzeit; eigener Kodytek-Lauf liegt auf dem Niveau publizierter
   Arbeiten mit 3.500 Bildern. (3) Verdeckte Nägel, innere Fäule, A-Kategorien sieht keine Kamera. (4) WIn-Altholz
   (FNR, HNEE-koordiniert, NIR-Handscanner) ist Anknüpfungspunkt für die Bewerbung.
+- Recherche Trainingsprotokoll (01.12.2026): docs/recherche-training-optimierung.md (Befund, Quellen, Rangliste E1-E8), docs/plan-trainingsagent.md (Protokoll Trainings-Agent, nicht gebaut). Kern: Fehler vor allem verwittertes Holz und uneinheitliche Klassengrenzen; bisherige Unterschiede nicht entscheidbar (best.pt auf der Prüfgruppe gewählt, Seed-Rauschen unbekannt); zuerst E1 Referenz mit Seeds, E2 Mensch gegen Mensch.
 - Recherche Industriekamera und Licht fürs Training (01.12.2026): docs/recherche-kamera-licht.md, gegengeprüft.
   Befunde: Licht (Richtung, Streiflicht für Risse) zählt schon beim Training mehr als die Kamera; Gerätewechsel kann
   die Leistung etwa halbieren (Pathologie), darum Endmodell mit Endkamera; jetzt kein Kauf, erst Versuch A (Streiflicht
@@ -762,8 +763,8 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   Schritt als Symbol plus Zahl, Rollen als Balken > 90° > Balken, Hauptknopf Kamera (auch beim Weiterrollen), am Ende Etikett zum Labeln.
   Seitenbild mit Kamera bleibt. Einrichtung ohne Kurzbefehl. Geprüft auf dem Server mit Playwright und
   künstlichem Foto, nicht auf dem Mac.
-- Fehler, offen: Im Labeln springt Enter nach dem letzten bestätigten Objekt zum nächsten offenen Foto, ein weiteres
-  Enter speichert es leer als fehlerfrei.
+- Behoben 01.12.2026: Ein zweites Enter nach dem Sprung zum nächsten Foto speicherte es leer als fehlerfrei. Jetzt
+  braucht ein nie gespeichertes Foto ohne Befund ein eigenes Enter nach dem Hinweis (Abschnitt Nachtschicht).
 - Papierkorb (oder Entf) legt ein Foto nach <Balken-ID>/verworfen/, direkt danach zurückholbar (Knopf, Cmd+Z).
 - Auswahl fürs Labeln (Jan 27.11.2026: Serien zeigen Fehlstellen doppelt, manche Fotos nur Grund): koerper.py legt je
   Seite in koerper.json `auswahl` ab (je Foto Name, Lage a_mm..b_mm, Schärfe, Wahl drin/doppelt/leer), Logik in
@@ -1028,6 +1029,50 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
 - Offen: Datenschutz: Fotos liegen bei
   Contabo, Henri und Felix sehen alle Balken.
 
+## Neurolign: Nachtschicht 01.12.2026 (Jan: Nutzbarkeit, Ladezeiten, Face-Login, Cyberpunk)
+- Offen für Jan: (1) Anmeldung umstellen, zwei Schritte mit root für Caddy: docs/neurolign-anmeldung.md. Bis dahin
+  läuft alles wie vorher (Caddy-basicauth), die neue Anmeldung ist gebaut, getestet und schlummert hinter --anmeldung.
+  (2) Face ID am echten iPhone/Mac/Windows ausprobieren (geht erst nach der Umstellung, Passkeys nur unter der echten
+  Adresse). (3) Henri und Felix entscheiden selbst, ob sie ein Gerät einrichten (Gesicht bleibt auf dem Gerät).
+- Face-Login = Passkey (WebAuthn), kein neues Paket: aufnahme/anmeldung.py (CBOR, P-256- und RSA-Prüfung von Hand,
+  gegengeprüft mit cryptography, Passwort scrypt aus der .env, Sitzungen 30 Tage, Sperre nach 8 Fehlversuchen),
+  tests/test_anmeldung.py (23). server.py --anmeldung: X-Nutzer zählt nicht mehr, Seiten leiten nach /anmelden,
+  API 401, Cookie __Host-nl (HttpOnly, Secure, SameSite=Lax). Ablage data/neurolign/zugang/ (0600). Seite
+  anmelden.html/css/js (Scanner = Neurolign-N mit Ecken; scannen Lichtlinie, Erfolg N verbindet sich grün, Fehler rot
+  mit Ruck, einrichten pink), sitzung.js in allen Seiten (Kontoknopf rechts oben: Geräte, hinzufügen, entfernen,
+  abmelden; 401 führt zur Anmeldung und zurück). Kamera-Gesichtserkennung auf dem Server (OpenCV YuNet/SFace) wäre
+  ohne neues Paket gegangen, braucht aber Modelldateien aus dem Netz und speichert Gesichtsmerkmale: verworfen.
+- Ladezeiten: ETag und 304 für Seiten, Skripte, Fotos (aus Zeit und Größe, ohne Lesen) und API-Listen, Cache-Control
+  private, no-cache; zweiter Besuch Labeln 3,2 MB -> 9 kB, Training 3,1 MB -> 5 kB. kette: bild() und klassen_zahl()
+  je Datei gemerkt (stempel = mtime, Größe, Inode): /api/bilder warm 1,8 s -> 0,07 s, /api/klassen 0,46 -> 0,01 s.
+  Tunnel: Mac schläft (sshd hält den Port, keine Antwort) kostete jede Seite 15 s; jetzt nach dem ersten Fehlschlag
+  sofort 503, ein Faden fragt alle 15 s nach (tunnel.MERKEN_S, PROBE_S, LESEN_S 8 s für GET). Warteschlange des
+  Servers 64 statt 5. Labeln lädt Klassen und Bilder gleichzeitig und das nächste und vorige Foto im Hintergrund vor:
+  Bild ab bei 20 Mbit/s 0,1 s statt etwa 1 s.
+- Nutzbarkeit: Labeln speichert ein nie gespeichertes Foto ohne Befund erst beim zweiten Enter (Hinweis), Enter zählt
+  0,6 s nach dem Öffnen nicht (behebt den offenen Fehler „zweites Enter speichert leer“). Tastenübersicht mit ? oder
+  Tastatur-Knopf (tasten.js). Körper ohne Maße zeigt nichts statt „null × null × null mm“. Trainingsseite ohne Mac
+  dimmt nur die Haken, Zahlen bleiben lesbar (axe-Befund behoben).
+- Neon (neon.css, neon.js, alle Seiten): Markierung und Cursor cyan, Scrollleisten dunkel, Logo zieht bei Berührung
+  das N in Cyan nach, Lichtlinie über die Bühne beim Laden und einmal beim Speichern (Ereignisse nl-laedt,
+  nl-gesichert aus labeln.js), dreimal aufs Logo: 2,5 s Netrunner-Flackern. Bewegung nur bei Zustandswechsel,
+  prefers-reduced-motion aus.
+- Geprüft: Tests (Anmeldung, Servermodus mit Anmeldung, 304, schlafender Mac), Testinstanz auf einer Kopie der echten
+  Daten, Anmeldung Ende zu Ende mit virtuellem Authenticator bei 1440 und 390 px, axe auf allen Seiten ohne Befund.
+  Prüfer in frischem Kontext (12 Befunde), eine Korrekturrunde: Werkzeugleiste in Labeln springt beim ersten
+  Bestätigen nicht mehr (Rückgängig, Wiederholen, Speichern halten den Platz), Abmelden führt nach der Anmeldung
+  zurück auf die Seite, Passkey entfernen mit Rückgängig (eine Stunde), Kontoknopf auf allen Seiten rechts oben,
+  Tasten-Knopf auf Touchgeräten aus, Übersicht sagt bei S „Speichern, weiter“, Kopf „Objekte“ am Handy nicht mehr
+  durchgestrichen. Nicht geprüft: echtes Gerät mit Face ID, echter Mac im Tunnel.
+- Offen aus der Prüfung (Vorschläge, nicht umgesetzt): (a) Zählungen widersprechen sich: Galerie-Tooltip „0 von 101
+  gelabelt“ gegen Labeln „1/101 fertig“ (B004 17/45 gegen 19/45); Training „Altholz 0 Bilder“ ohne Mac statt „—“.
+  (b) Etiketten verdecken einander und Befunde (A.12 unter A.10/A.11), am Handy besonders; Vorschlag versetzen oder
+  am Handy nur das gewählte beschriften. (c) Enter springt im Ausschnitt zum nächsten offenen Objekt statt in
+  Listenreihenfolge (so gewollt seit Jan 28.11.2026, Prüfer fand A.04 übersprungen). (d) Aufnahme am Handy: Auslöser
+  unter dem sichtbaren Bereich. (e) Bilderleiste: „Mac nicht erreichbar“-Symbol 27 Mal, „kein Modell ···“ doppelt,
+  Balkennamen abgeschnitten. (f) Kopf am Handy auf Aufnahme, Galerie, Training dreizeilig, Labeln kompakt. (g) Leeres
+  Foto: drei verschiedene Hinweistexte; Vorschlag ein Zustand, zweiter Schritt als Zeichnung am Hauptknopf.
+
 ## Neurolign: Trainingsseite mit Modellregister (Jan 30.11.2026)
 - Anlass (Jan 30.11.): Kreuz- und Nachtläufe gingen nur per Terminal. Die Seite soll zeigen, welche Daten bereitstehen,
   wie man sie aufteilt (mit Hilfe), welche Modelle es gibt, was sie können und was in sie eingeflossen ist (auch
@@ -1075,8 +1120,7 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   aria-expanded wird bei jedem Schließen zurückgesetzt, Fokus bleibt nach der Modellwahl am ···-Knopf, KI-Sicht-Klappe
   hält Tab zwischen Haken und Kreuz und schließt mit Esc auch bei Fokus außerhalb; Touch-Ziele am Handy 44 px
   (Navigation, Aufnahme-Knöpfe, Körper). Dateien: vorlabeln.js/.css, stil.css, labeln.css, koerper.css (uncommittet).
-- Offen (Vorschläge an Jan): Körper zeigt bei Balken ohne Maße „null × null × null mm“ und bricht die Zeile am Handy
-  um; Galerie-Auswahl wird nur über den Namen der Karte angesagt („gewählt“), nicht als Zustand; Anleitung
+- Offen (Vorschläge an Jan): Körper ohne Maße behoben 01.12.2026; Galerie-Auswahl wird nur über den Namen der Karte angesagt („gewählt“), nicht als Zustand; Anleitung
   von Henri und Felix gegenlesen lassen. Nicht geprüft: echter Bildschirmleser (nur Rollen und Namen per axe).
 
 ## Labeln: Risslinien, Klebefugen, Vorlabel-Einstellungen (28.11.2026)

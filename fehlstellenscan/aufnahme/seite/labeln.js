@@ -193,7 +193,10 @@ function mal(){const f=document.activeElement&&document.activeElement.dataset?do
 function fokus(){const b=document.querySelector('.zl[aria-pressed=true]');if(b&&b.offsetParent){b.focus({preventScroll:true});b.scrollIntoView({block:'nearest'})}else $('gut').focus({preventScroll:true})}
 function zeig(i){const p=form(S().o[i]),m=mitte(p);if(!voll()&&(m[0]<V[0]||m[1]<V[1]||m[0]>V[0]+V[2]||m[1]>V[1]+V[3])){V[0]=m[0]-V[2]/2;V[1]=m[1]-V[3]/2;rand()}}
 function waehle(i,f){leeren();if(i!=sel){pkt=0;auf=false}sel=i;if(i>=0)zeig(i);mal();if(f)fokus()}
-async function oeffne(i,f){const n=++lfd;try{await messen(i)}catch(e){fehler(name(i)+': '+e.message);return}if(n!=lfd)return;id=i;zeich=null;F=null;fz=null;leeren();werk();stumm();ganz();MS.foto();pkt=0;auf=false;sel=erstes();mal();if(f)fokus();fugenVorschlag(i)}
+async function oeffne(i,f){const n=++lfd,lang=!B[i].qmm;if(lang)dispatchEvent(new CustomEvent('nl-laedt',{detail:true}));try{await messen(i)}catch(e){fehler(name(i)+': '+e.message);return}finally{if(lang&&n==lfd)dispatchEvent(new CustomEvent('nl-laedt',{detail:false}))}if(n!=lfd)return;id=i;geoeffnet=performance.now();leerHinweis=null;zeich=null;F=null;fz=null;leeren();werk();stumm();ganz();MS.foto();pkt=0;auf=false;sel=erstes();mal();if(f)fokus();fugenVorschlag(i);vorladen(i)}
+/* Nachbarn vorladen (Ladezeiten, Jan 01.12.2026): Bild auf/ab zeigt das volle Foto sofort. Erst wenn das aktuelle
+   steht, eins nach dem anderen, damit es nicht um die Leitung konkurriert. */
+async function vorladen(i){const j=IDS.indexOf(i);for(const k of [IDS[j+1],IDS[j-1]]){if(!k||B[k].qmm||i!=id)continue;try{await messen(k)}catch(e){}}}
 function reiter(t,f){tab=t;if(t=='film')requestAnimationFrame(()=>{const c=$('p-film').querySelector('[aria-current]')||$('p-film').querySelector('.akt');c&&c.scrollIntoView({block:'center',inline:'nearest'})});for(const n of['liste','insp','film']){$('p-'+n).classList.toggle('an',n==t);$('t-'+n).setAttribute('aria-selected',n==t);$('t-'+n).tabIndex=n==t?0:-1}if(f)$('t-'+t).focus()}
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');b&&reiter(b.id.slice(2))});
 document.querySelector('.tabs').addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){const r=['liste','insp','film'];reiter(r[(r.indexOf(tab)+d+3)%3],true);e.stopPropagation()}});
@@ -205,7 +208,11 @@ function zstand(){bildZ();$('hink').hidden=!zeich||zeich.length<3}
 function linieFertig(){if(!zeich)return;if(RISS==null)return schliess();if(zeich.length<2)return sag('Mindestens zwei Punkte setzen.');const l=zeich.filter((q,i,a)=>!i||Math.hypot(q[0]-a[i-1][0],q[1]-a[i-1][1])>.05);if(l.length<2)return sag('Mindestens zwei Punkte setzen.');
  zeichnen(false);merk();const k=LID.has(letzte)?letzte:RISS;S().o.push({k,c:null,ok:true,r:0,g:0,b:null,l,w:LW??Math.max(1,minW()),m:[]});pkt=0;waehle(S().o.length-1,true)}
 function schliess(){if(!zeich)return;if(zeich.length<3){sag('Mindestens drei Punkte setzen.','Schließen',schliess,true);$('hink').hidden=true;return}const p=zeich;zeichnen(false);merk();{const o=obj(letzte,null,p);o.ok=true;S().o.push(o)};waehle(S().o.length-1,true)}
-function gut(taste){if(grp())return taste&&weit?sag('Für den ganzen Balken bitte klicken.'):gruppeTun('ok');const o=akt();if(!o&&!offen(id)||o&&o.ok&&!offen(id))return speich();if(o&&o.ok){const f=imAusschnitt(o);waehle(f);return f<0?$('gut').focus({preventScroll:true}):fokus()}if(o&&!o.ok){merk();o.ok=true}const f=naechstes(o);waehle(f);f<0?$('gut').focus({preventScroll:true}):fokus()}
+/* Leeres Foto nie aus Versehen als fehlerfrei speichern (Fehler aus STATUS.md: Enter nach dem letzten Objekt springt zum
+   nächsten Foto, ein zweites Enter speicherte es ungesehen leer). Kurz nach dem Öffnen zählt Enter nicht; ein nie
+   gespeichertes Foto ohne Befund braucht ein zweites Enter nach dem Hinweis. */
+let geoeffnet=0,leerHinweis=null;
+function gut(taste){if(grp())return taste&&weit?sag('Für den ganzen Balken bitte klicken.'):gruppeTun('ok');const o=akt();if(taste&&performance.now()-geoeffnet<600)return;if(!o&&!S().o.length&&!S().zeit&&leerHinweis!==id){leerHinweis=id;return sag('Kein Befund. Noch mal Enter speichert das Foto als fehlerfrei.')}if(!o&&!offen(id)||o&&o.ok&&!offen(id))return speich();if(o&&o.ok){const f=imAusschnitt(o);waehle(f);return f<0?$('gut').focus({preventScroll:true}):fokus()}if(o&&!o.ok){merk();o.ok=true}const f=naechstes(o);waehle(f);f<0?$('gut').focus({preventScroll:true}):fokus()}
 function weg(j){const s=S(),bl=s.o[j==sel?doppelt(j):sel],n=`${bu(j)} ${K[s.o[j].k][0]}`;merk();s.o.splice(j,1);waehle(s.o.indexOf(bl),true);sag(n+' gelöscht.','Rückgängig',rueck)}
 function loesch(taste){if(grp()&&!zeich)return taste&&weit?sag('Für den ganzen Balken bitte klicken.'):gruppeTun('weg');if(!akt()||zeich)return;const n=`${bu(sel)} ${K[akt().k][0]}`;merk();S().o.splice(sel,1);waehle(erstes(),true);sag(n+' gelöscht.','Rückgängig',rueck)}
 function hin(von,nach){const s=S(),h=von.pop();if(!h)return;nach.push(JSON.stringify([s.o,sel]));[s.o,sel]=JSON.parse(h);leeren();if(sel>=s.o.length)sel=-1;s.dreck=true;mal()}
@@ -282,7 +289,7 @@ function inspGruppe(e){const z=ziel(),je={};let n=0;for(const l of z.values())fo
 async function speich(){if(zeich)return sag('Erst den Umriss schließen oder abbrechen.');if(speichert)return;speichert=true;const alt=id,s=S(),vor=JSON.stringify(s.o);
  try{const a=await fetch('/api/label',{method:'POST',headers:{'X-Aufnahme':'1'},body:JSON.stringify({name:alt,stand:B[alt].zv,objekte:s.o.map(o=>zumServer(o,alt))})}),j=await a.json();if(!a.ok)throw Error(j.fehler);s.zeit=uhrzeit(j.zeit);B[alt].zv=j.zeit}
  catch(e){speichert=false;return fehler('Nicht gespeichert: '+(e instanceof TypeError?'Keine Verbindung zu Neurolign.':e.message))}
- speichert=false;s.dreck=JSON.stringify(s.o)!=vor;$('fehl').hidden=true;if(id!=alt||s.dreck)return mal();
+ speichert=false;s.dreck=JSON.stringify(s.o)!=vor;$('fehl').hidden=true;dispatchEvent(new CustomEvent('nl-gesichert'));if(id!=alt||s.dreck)return mal();
  const n=IDS.indexOf(alt),of=offen(alt),t=`${name(alt)} gespeichert${of?`, ${of} noch offen`:''}.`,naechst=[...IDS.slice(n+1),...IDS.slice(0,n)].find(i=>!st[i].zeit||st[i].dreck||offen(i));
  if(naechst){await oeffne(naechst,true);sag(t,'Dorthin zurück',()=>oeffne(alt,true))}else{mal();sag(of?t:t+' Alle Fotos fertig.')}}
 $('liste').onclick=e=>{const b=e.target.closest('.zl');if(!b||zeich)return;const i=+b.dataset.i,o=S().o[i];if(e.shiftKey)return bereich(i);if(e.ctrlKey||e.metaKey)return umschalten(i);
@@ -468,7 +475,7 @@ if(!SATZ_L){VL.beiStand=()=>{if(id){filmBau(true);vlKopf()}};VL.beiFertig=b=>nac
 $('satz').onchange=()=>{const w=$('satz').value;$('satz').value=SATZ_L?'kodytek':'';location.href='/labeln'+(w?'?satz='+w:'')};
 addEventListener('pageshow',()=>$('satz').value=SATZ_L?'kodytek':'');
 gestalte();reiter('liste');
-(async()=>{let a;try{klassenSetzen(await(await fetch('/api/klassen')).json());a=await(await fetch('/api/bilder'+(SATZ_L?'?satz=kodytek':''))).json()}catch(e){return fehler('Keine Verbindung zu Neurolign.')}
+(async()=>{let a;try{const kp=fetch('/api/klassen'),bp=fetch('/api/bilder'+(SATZ_L?'?satz=kodytek':''));klassenSetzen(await(await kp).json());a=await(await bp).json()}catch(e){return fehler('Keine Verbindung zu Neurolign.')}
  for(const x of a){IDS.push(x.name);B[x.name]={src:`/zuschnitt/${x.name}.jpg`,klein:`/zuschnitt/${x.name}_k.jpg`,name:x.titel,balken:x.balken,seite:x.seite,nr:x.nr,nb:x.name_b||'',frei:!!x.frei,laengs:x.laengs_mm,mmpx:x.mm_je_px||null,roh:x.objekte,zv:x.zeit||null,bsh:!!x.bsh,lam:x.lamelle_mm||null,fw:x.fugen_winkel??null};st[x.name]={o:(x.objekte||[]),zeit:x.zeit&&uhrzeit(x.zeit),dreck:false,h:[],v:[]}}
  if(!IDS.length){$('leerseite').hidden=false;$('leerseite').innerHTML='<p>Noch keine Fotos.</p><a href="/">Zur Aufnahme</a>';$('aktion').hidden=$('sp').hidden=true;return}
  const w=new URLSearchParams(location.search).get('balken'),l=w?a.filter(x=>x.balken===w).map(x=>x.name):IDS;

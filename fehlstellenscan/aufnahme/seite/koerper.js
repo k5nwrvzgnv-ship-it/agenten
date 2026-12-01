@@ -142,7 +142,8 @@ async function laden(){
  try{const st=await json('/api/stand'),mit=st.balken.filter(b=>Object.values(b.seiten||{}).some(s=>Object.keys(s.fotos||{}).length));
   id=new URLSearchParams(location.search).get('id')||mit.at(-1)?.id;
   const b=st.balken.find(x=>x.id===id);if(!b)throw Error(id?`${id} gibt es nicht.`:'Noch kein Balken mit Fotos.');
-  M=masse(b);$('#kid').textContent=b.name?`${id} ${b.name}`:id;$('#kmass').textContent=`${M.L} × ${b.breite_mm} × ${b.hoehe_mm} mm`;document.title=`Neurolign ${id}`;
+  M=masse(b);$('#kid').textContent=b.name?`${id} ${b.name}`:id;/* ohne Maße (Einzelaufnahmen, hochgeladen) kein „null × null × null mm“ (offener Punkt aus der Prüfung 28.11.2026) */
+ $('#kmass').textContent=[M.L,b.breite_mm,b.hoehe_mm].every(x=>x!=null&&x!==''&&!Number.isNaN(+x))?`${M.L} × ${b.breite_mm} × ${b.hoehe_mm} mm`:'';document.title=`Neurolign ${id}`;
   knoepfe(null);bauen();
   const [K,kl]=await Promise.all([json('/api/koerper?id='+encodeURIComponent(id)),json('/api/klassen').catch(()=>null)]);
   if(kl)for(const k of kl.klassen){const n=kl.gruppen.indexOf(k.gruppe);KLASSE[k.id]={name:k.name,farbe:k.farbe||GRUPPENFARBE(n<0?0:n)}}
