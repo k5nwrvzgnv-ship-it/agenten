@@ -32,6 +32,12 @@ die können später als Dateien Eingabe werden).
   Befunde: Licht (Richtung, Streiflicht für Risse) zählt schon beim Training mehr als die Kamera; Gerätewechsel kann
   die Leistung etwa halbieren (Pathologie), darum Endmodell mit Endkamera; jetzt kein Kauf, erst Versuch A (Streiflicht
   in der Box, unter 50 EUR), B (12-MP-Bayer-RAW gegen 48-MP-HEIC), C (Leih-Industriekamera). Nicht entschieden.
+- Recherche maschinelle Sortierung von Altholz / Timber Grader MTG (01.12.2026): docs/reports/Maschinelle Sortierung
+  von Altholz.md (Notizen in docs/research_notes/). Befunde: MTG misst nur die Längs-Eigenfrequenz (E_dyn), die
+  Klassen sind Neuholz-Lizenzen und sortieren Altholz zu hoch; E_dyn erklärt an Altholz R² 0,5-0,77 der
+  Biegefestigkeit (n 19-45), lokale Löcher/Zapfenlöcher sieht es kaum, dort hilft YOLO; keine EN für Altholz, nur
+  BW-Leitfaden 2025; ohne eigene Biegeversuche (EN 408, mind. ca. 40 Balken) kein Festigkeitsmodell. Offen: Rohfrequenz-
+  Export des MTG, Prüfmaschine für Biegeversuche. Nichts gebaut, nicht entschieden.
 - Entwurf Aufnahme-Apparatur für den Termin bei Felix am 27.11.2026 (22.11.2026, nicht entschieden):
   docs/entwurf-aufnahme-apparatur.md und unterlagen/apparatur-skizze.svg. Jans Vorgaben: Licht und Abstand fest,
   wenig Aufwand, smart mit Metadaten. Vorschlag: fertige LED-Fotobox mit Schlitzen als Reiter auf dem Balken,
