@@ -39,6 +39,11 @@ die können später als Dateien Eingabe werden).
   Rissen: IMX708 ist Quad-Bayer mit Remosaic im Sensor (Artefakte belegt), 1,4-µm-Pixel (Rauschen, Dynamik geschätzt),
   10 statt 12 Bit, Handy-Objektiv mit Motorfokus. Pi 5: DNG ungepackt anfordern (gepackt = komprimiert). Drei
   Zusatzmessungen für Stufe 0b (Remosaic/Binning, Rauschen, Farbe am Rand). Nicht entschieden.
+- Recherche Aufnahme des Querschnitts (01.12.2026): docs/recherche-querschnitt.md, nicht gegengeprüft. Befunde: für
+  YOLO auf den Flächen wenig, für die Sortierung viel; nur am Querschnitt: Jahrringbreite (KVH S10 bis 6 mm, Messstrecke,
+  25 mm um die Markröhre ausgenommen), Einschnitt/Markröhrenlage (KVH herzgetrennt), Ringschäle, Querschnittsmaß und
+  Baumkante, Holzart. Stirnseitenfotos sind auch die Labels für einen späteren Markröhren-Schätzer aus den Längsseiten
+  (wie MiCROTEC). Hürde bei Altholz: Ringe oft erst nach Kappen oder Anschleifen lesbar. Nichts gebaut, nicht entschieden.
 - Konzept Scanaufbau mit vier Kameras, 700 EUR (Jan 01.12.2026, Recherche fertig, nicht entschieden, nichts bestellt):
   docs/reports/Scanaufbau mit vier Kameras.md (Notizen in docs/research_notes/ gleichen Namens). Vorschlag: 4 x Camera
   Module 3 an 2 x Pi 5, 40x40-Anschlag mit Andruckrollen (Unterseite und Anschlagseite fest), zwei Linienlaser Klasse 1
