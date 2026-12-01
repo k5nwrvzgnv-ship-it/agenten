@@ -848,7 +848,9 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   /api/foto-zurueck (neu, Werk.foto_zurueck, nur hochgeladene Seiten; Fotobox-Fotos zeigen dort kein Symbol).
   Rückgängig unten rechts (Pfeil mit Miniatur des Fotos) und Strg/Cmd+Z, mehrfach hintereinander; nach einer
   Objektänderung gehört Strg+Z wieder dem Objekt, der Knopf bleibt. Labels und ungespeicherte Änderungen kommen
-  mit zurück. Geprüft mit Playwright auf Kopien (B002 als B002-B040, B501) im Mac- und im Servermodus, 1440 und
+  mit zurück. Auch in Serien (logik.gleicher_plan: Platzhalter-Positionen zählen beim Planvergleich nicht).
+  Der Knopf lebt nur bis zum Neuladen der Seite; danach geht Zurückholen nur von Hand aus verworfen/.
+  Geprüft mit Playwright auf Kopien (B002 als B002-B040, B501) im Mac- und im Servermodus, 1440 und
   390 px, axe ohne Befund, frischer Prüfer (übernommen: Sprung am Handy, deutlichere Zeichen, eigenes Symbol
   statt zweitem Mülleimer, Rückgängig verdeckt die Leiste nicht). Offen aus der Prüfung: Suche bzw. Sprung zu
   einem Balken bei 50 und mehr Balken. Am Mac nicht geprüft.
