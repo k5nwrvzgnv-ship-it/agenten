@@ -86,6 +86,14 @@ def serie_plan(p: dict, plaetze: int) -> dict:
     return {**p, "serie": True, "luecke": False, "mitten_mm": [erste + i * SERIE_SCHRITT for i in range(max(1, plaetze))]}
 
 
+def gleicher_plan(a: dict | None, b: dict | None) -> bool:
+    """Gleiche Aufnahmewerte? Bei Serien sind mitten_mm nur Platzhalter, deren Zahl mit den Fotos wächst; sie zählen
+    nicht (Jan 01.12.2026: Rückgängig nach Verwerfen in einer Serie scheiterte daran)."""
+    if a and b and a.get("serie") and b.get("serie"):
+        a, b = ({k: v for k, v in p.items() if k != "mitten_mm"} for p in (a, b))
+    return a == b
+
+
 EINZELN_NAME = "Einzelaufnahmen"
 
 

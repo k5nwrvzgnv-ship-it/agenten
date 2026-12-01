@@ -680,7 +680,7 @@ class Werk:
             raise ValueError("Nichts zum Zurückholen.")
         if nr in s["fotos"]:
             raise ValueError("Hier gibt es schon ein neues Foto.")
-        if s["fotos"] and s["plan"] != alt["plan"]:
+        if s["fotos"] and not l.gleicher_plan(s["plan"], alt["plan"]):
             raise ValueError("Die Seite wurde inzwischen mit anderen Werten fotografiert.")
         del s["geloescht"][nr]
         s["plan"], s["fotos"][nr] = alt["plan"], alt["foto"]

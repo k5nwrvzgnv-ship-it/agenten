@@ -272,6 +272,18 @@ class Servermodus(unittest.TestCase):
         self.assertEqual([f["nr"] for f in stand["balken"][0]["seiten"]["1"]["fotos"]], [0, 1])
         self.assertFalse(any((self.ablage / kennung / "verworfen").iterdir()))
 
+    def test_serienfoto_verwerfen_und_zurueck(self):
+        """Jan 01.12.2026: In einer Serie wächst die Zahl der Platzhalter mit den Fotos; Rückgängig ging trotzdem."""
+        kennung = self.balken()
+        w = self.server.werk
+        w.serie({"balken": kennung, "seite": "1", "an": True})
+        for nr in range(3):
+            w.foto_ablegen(kennung, "1", nr, jpeg((90, 70, 50 + nr)))
+        self.assertEqual(self.ruf("/api/foto-weg", {"balken": kennung, "seite": "1", "nr": 1}, wer="jan")[0], 200)
+        st, stand = self.ruf("/api/foto-zurueck", {"balken": kennung, "seite": "1", "nr": 1}, wer="jan")
+        self.assertEqual(st, 200, stand)
+        self.assertEqual([f["nr"] for f in stand["balken"][0]["seiten"]["1"]["fotos"]], [0, 1, 2])
+
     def test_lamelle_und_fugen_vorschlag(self):
         kennung = self.balken()
         st, a = self.ruf("/api/lamelle", {"balken": kennung, "lamelle_mm": 38.5}, wer="felix")
