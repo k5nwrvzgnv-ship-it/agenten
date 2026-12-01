@@ -32,6 +32,13 @@ die können später als Dateien Eingabe werden).
   Befunde: Licht (Richtung, Streiflicht für Risse) zählt schon beim Training mehr als die Kamera; Gerätewechsel kann
   die Leistung etwa halbieren (Pathologie), darum Endmodell mit Endkamera; jetzt kein Kauf, erst Versuch A (Streiflicht
   in der Box, unter 50 EUR), B (12-MP-Bayer-RAW gegen 48-MP-HEIC), C (Leih-Industriekamera). Nicht entschieden.
+- Konzept Scanaufbau mit vier Kameras, 700 EUR (Jan 01.12.2026, Recherche fertig, nicht entschieden, nichts bestellt):
+  docs/reports/Scanaufbau mit vier Kameras.md (Notizen in docs/research_notes/ gleichen Namens). Vorschlag: 4 x Camera
+  Module 3 an 2 x Pi 5, 40x40-Anschlag mit Andruckrollen (Unterseite und Anschlagseite fest), zwei Linienlaser Klasse 1
+  für Abstand und Profil der beiden anderen Seiten, 16 schaltbare LED-Leisten (diffus plus vier Streiflichtrichtungen),
+  Messrad mit Pico löst im Stillstand aus, PETG-Klemmen auf die Box-Stangen. 621 EUR Teile plus 79 EUR Reserve, Pi-
+  Preise geschätzt. Erst Stufe 0 (rund 260 EUR, Teile bleiben): 0a Licht = Versuch A, 0b eine Kamera gegen das iPhone.
+  LiDAR/ToF verworfen (sehen keine Risse). Offen: Stangendurchmesser, 3D-Drucker, Tragkraft der Böcke, Stand der Box.
 - Recherche maschinelle Sortierung von Altholz / Timber Grader MTG (01.12.2026): docs/reports/Maschinelle Sortierung
   von Altholz.md (Notizen in docs/research_notes/). Befunde: MTG misst nur die Längs-Eigenfrequenz (E_dyn), die
   Klassen sind Neuholz-Lizenzen und sortieren Altholz zu hoch; E_dyn erklärt an Altholz R² 0,5-0,77 der
