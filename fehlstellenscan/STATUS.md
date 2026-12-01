@@ -38,6 +38,13 @@ die können später als Dateien Eingabe werden).
   Biegefestigkeit (n 19-45), lokale Löcher/Zapfenlöcher sieht es kaum, dort hilft YOLO; keine EN für Altholz, nur
   BW-Leitfaden 2025; ohne eigene Biegeversuche (EN 408, mind. ca. 40 Balken) kein Festigkeitsmodell. Offen: Rohfrequenz-
   Export des MTG, Prüfmaschine für Biegeversuche. Nichts gebaut, nicht entschieden.
+- Recherche Altholzmarkt, Quoten, Vergleich Altholz- gegen KVH/BSH-Scanner (01.12.2026): docs/reports/Altholz Markt
+  und KI Scanner.md (Notizen in docs/research_notes/). Befunde: rund 8 Mio. t Altholz/a, 80 % verbrannt, Wiederverwendung
+  von Balken ohne Statistik; keine Recycling- oder Wiederverwendungsquote in DE/EU, auch kein Entwurf (AltholzV-Novelle
+  steht seit 2020); Hebel ist die fehlende Norm für Altholz (ECOS: hybride Sortierung). Bergen und Entnageln kosten etwa so
+  viel wie neues KVH. Kein Produkt für Einzelbalken, aber viel Forschung (Cornell, DRASTIC mit offenem Datensatz, TU BS).
+  Empfehlung: Altholz für die TU-Bewerbung als Forschung und Sortierhilfe; BSH nur als Nachrüst-Assistent, wenn die zwei
+  Werke das bestätigen. TU-Ausschreibung online nicht gefunden, Name und Bedingungen offen. Nicht entschieden.
 - Entwurf Aufnahme-Apparatur für den Termin bei Felix am 27.11.2026 (22.11.2026, nicht entschieden):
   docs/entwurf-aufnahme-apparatur.md und unterlagen/apparatur-skizze.svg. Jans Vorgaben: Licht und Abstand fest,
   wenig Aufwand, smart mit Metadaten. Vorschlag: fertige LED-Fotobox mit Schlitzen als Reiter auf dem Balken,
