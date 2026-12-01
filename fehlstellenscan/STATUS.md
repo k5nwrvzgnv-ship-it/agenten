@@ -7,7 +7,7 @@ neuen Bildern. Getrennt von uni/ (Moodle, Post) und holzbalkenscan/ (Prüfstand 
 die können später als Dateien Eingabe werden).
 
 - Konstruktion gekippter Vierseiten-Scanner, Index B = Henris Bauform (01.12.2026, Wunsch aus der Gruppe, Jan „speedmode“,
-  nicht committet, nicht entschieden): Balken bis 2,5 m und 240 x 180 (Fichte), Auslegung 70 kg, autark ohne
+  committet 8ad878e, nicht entschieden): Balken bis 2,5 m und 240 x 180 (Fichte), Auslegung 70 kg, autark ohne
   BS-Rollenböcke: Station Alu wie bisher, aber Kaufrollen Torwegge Ø50 160 kg (Boden EL 300 zwischen Klötzen, Seite
   EL 200 zwischen Armen), Kameras oben/unten 340, seitlich 260; Untergestell und Ein-/Auslauf aus Kantholz 60x60
   (Hornbach), je Seite Segment 2000 mit 4 Bodenrollen, 2 Böcken mit Seitenrolle, Fußtraverse 850 (kippsicher bei 25 %
@@ -20,8 +20,7 @@ die können später als Dateien Eingabe werden).
   gesendet) nur noch als Archiv data/konstruktion/archiv-index-A-vor-henri.tar.gz. Offen: kürzester Balken 1,4 m
   ist Annahme (Jochabstand 700), Laser mit 70° Fächer, Bezugshöhe 750, ob die Hebel Richtung 440 EUR gezeichnet
   werden sollen, Einschraubtiefe der Rollenachse messen. Neuer Stand ist noch nicht in der Gruppe (nichts gesendet).
-  Rüdiger (Dienst seit 01.12. 18:29) hat noch die alten Schlüssel geladen (boecke, bock, bahn.3600 …): erst nach
-  Neustart von fehlstellenscan-gruppe kennt er die neuen. pruefen.sh: alles grün außer shared/agentkit
+  Rüdiger am 01.12. 21:15 neu gestartet, kennt die neuen Schlüssel. pruefen.sh: alles grün außer shared/agentkit
   test_schreibschutz (iPhone-App-Quellen aufnahme/app ohne Schreibschutz, vorher schon rot, Sache des Hauptordners).
   Maßänderungen setzt Rüdiger selbst um (siehe Gruppen-Bot Rüdiger, data/konstruktion/aenderungen.json, Versionen
   ab Index C); Bauform-Wünsche aus data/konstruktion/wuensche.jsonl hier im Code einbauen, erledigte tragen „erledigt“.
@@ -305,7 +304,7 @@ die können später als Dateien Eingabe werden).
   Nach Freigabe sendet gruppe.py genau einmal (SMTP HNEE, Kopie in
   „Gesendete Elemente“) und meldet der Gruppe das Ergebnis, ebenso Ablehnen, Ablauf, Ändern. „Ändern“ kommt als
   Auftrag quelle telegram-aendern; agent.py lässt diese liegen, gruppe.py überarbeitet sie.
-- Konstruktion ändern (Jan 01.12.2026, „Ja, so umbauen“, Speed mode, nicht committet): Bittet jemand
+- Konstruktion ändern (Jan 01.12.2026, „Ja, so umbauen“, committet 8ad878e): Bittet jemand
   Freigeschaltetes um eine Änderung an der Konstruktion, antwortet Claude {"konstruktion_auftrag": ...}. Ein
   zweiter Lauf (ohne Werkzeuge, gl.prompt_konstruktion mit ae.werte_tabelle) gibt nur JSON: {"werte", "begruendung"},
   {"wunsch", ...} oder {"rueckfrage"}. Python prüft Schlüssel, Art und Grenzen (konstruktion/aenderungen.py,
