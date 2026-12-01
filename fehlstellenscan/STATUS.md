@@ -286,7 +286,9 @@ die können später als Dateien Eingabe werden).
   uni/STATUS.md abgelehnt, Paper richtig gelesen.
 - Gespräch: Antwort auf eine Rüdiger-Nachricht setzt dessen Sitzung fort; sonst stehen die letzten 12 Wechsel
   (data/gruppe/verlauf.jsonl) im Prompt. Fotos und Dateien (auch zitierte) landen in data/gruppe/dateien/<id>/.
-  Höchstens 40 Anfragen je Person und Tag. Antworten als Klartext, geteilt ab 4000 Zeichen.
+  Höchstens 40 Anfragen je Person und Tag. Antworten als Telegram-HTML (gruppe_logik.als_html, Jan 01.12.2026): Claude schreibt
+  sparsames Markdown (**fett**, ## Zwischenüberschrift, - Aufzählung, `Code`), lange Antworten gegliedert; lehnt
+  Telegram das HTML ab, geht Klartext raus. Geteilt ab 3500 Zeichen Klartext.
 - Geprüft 19.11.2026 (offline simuliert): Freischalt-Klick trägt die Person ein; Henris Klick auf Freigeben wird
   abgewiesen, seine Antwort auf den Entwurf ergibt einen neuen, Jans Klick gibt frei, Mail geht genau einmal raus,
   Ergebnis einmal in die Gruppe. Echt: Henri am 19.11. per Knopf freigeschaltet. Offen: Felix (ID 2036658844)
