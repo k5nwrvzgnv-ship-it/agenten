@@ -14,8 +14,22 @@ LINIEN_SCHLUESSEL = {"crack", "riss_klebefuge", "fuge"}
 
 
 # ---------------------------------------------------------------- Linie -> Umriss
+def _tangenten(a, b, c, d):
+    """Tangenten an b und c für das Stück b -> c, zentripetal (Abstände hoch 0,5). Die gleichmäßige Fassung schoss
+    bei ungleich langen Nachbarstücken weit über und gab Schlaufen (Jan 02.12.2026, 145 von 1020 Risslinien)."""
+    d1 = np.hypot(*(c - b)) ** 0.5
+    if d1 < 1e-9:
+        return np.zeros(2), np.zeros(2)
+    d0, d2 = np.hypot(*(b - a)) ** 0.5, np.hypot(*(d - c)) ** 0.5
+    d0, d2 = (d0 if d0 > 1e-9 else d1), (d2 if d2 > 1e-9 else d1)    # verdoppeltes Ende: wie gleichmäßig
+    m1 = ((b - a) / d0 - (c - a) / (d0 + d1) + (c - b) / d1) * d1
+    m2 = ((c - b) / d1 - (d - b) / (d1 + d2) + (d - c) / d2) * d1
+    return m1, m2
+
+
 def spline(punkte, schritt: float) -> np.ndarray:
-    """Catmull-Rom durch alle Punkte (offen, Enden verdoppelt), etwa alle `schritt` Einheiten ein Punkt."""
+    """Catmull-Rom durch alle Punkte (zentripetal, offen, Enden verdoppelt), etwa alle `schritt` Einheiten ein
+    Punkt. Im Browser gleich (labeln.js spline, stueck)."""
     p = np.asarray(punkte, dtype=float)
     if len(p) < 2:
         return p
@@ -23,10 +37,11 @@ def spline(punkte, schritt: float) -> np.ndarray:
     aus = [p[0]]
     for i in range(1, len(q) - 2):
         a, b, c, d = q[i - 1], q[i], q[i + 1], q[i + 2]
+        m1, m2 = _tangenten(a, b, c, d)
         n = max(1, int(np.ceil(np.hypot(*(c - b)) / max(schritt, 1e-9))))
         for t in np.arange(1, n + 1) / n:
             t2, t3 = t * t, t * t * t
-            aus.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3))
+            aus.append((2 * t3 - 3 * t2 + 1) * b + (t3 - 2 * t2 + t) * m1 + (3 * t2 - 2 * t3) * c + (t3 - t2) * m2)
     return np.array(aus)
 
 
@@ -48,7 +63,52 @@ def umriss(punkte, breite: float, min_breite: float = 0.0) -> list[list[float]]:
         return [m + h * np.array([np.cos(w0 - a), np.sin(w0 - a)]) for a in np.linspace(0, np.pi, 5)[1:-1]]
 
     aus = list(links) + kappe(p[-1], links[-1]) + list(rechts[::-1]) + kappe(p[0], rechts[0])
-    return [[float(a), float(b)] for a, b in aus]
+    return ohne_schlaufen([[float(a), float(b)] for a, b in aus])
+
+
+def _schnitt(a, b, c, d):
+    """Schnittpunkt der Strecken a-b und c-d, wenn sie sich echt kreuzen, sonst None."""
+    r, s = (b[0] - a[0], b[1] - a[1]), (d[0] - c[0], d[1] - c[1])
+    nenner = r[0] * s[1] - r[1] * s[0]
+    if abs(nenner) < 1e-12:
+        return None
+    t = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / nenner
+    u = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / nenner
+    return [a[0] + t * r[0], a[1] + t * r[1]] if 0 < t < 1 and 0 < u < 1 else None
+
+
+def ohne_schlaufen(p: list, runden: int = 50) -> list:
+    """Geschlossener Umriss ohne Selbstkreuzung: an jeder Kreuzung fällt der kürzere Teil weg (die Schlaufe), der
+    Schnittpunkt bleibt. Schlaufen entstehen, wo die Linie enger biegt als die halbe Breite (Innenseite faltet sich).
+    Raster in Stücklänge, damit nur nahe Stücke verglichen werden. Im Browser gleich (labeln.js ohneSchlaufen)."""
+    for _ in range(runden):
+        n = len(p)
+        if n < 4:
+            return p
+        zelle = max(max(abs(p[(k + 1) % n][0] - p[k][0]), abs(p[(k + 1) % n][1] - p[k][1])) for k in range(n)) or 1.0
+        raster: dict = {}
+        treffer = None
+        for k in range(n):
+            a, b = p[k], p[(k + 1) % n]
+            zellen = {(int(np.floor(x / zelle)), int(np.floor(y / zelle))) for x in (a[0], b[0]) for y in (a[1], b[1])}
+            for z in zellen:
+                for i in raster.get(z, ()):
+                    if i == k - 1 or (i == 0 and k == n - 1):
+                        continue
+                    x = _schnitt(p[i], p[i + 1], a, b)
+                    if x:
+                        treffer = (i, k, x)
+                        break
+                if treffer:
+                    break
+                raster.setdefault(z, []).append(k)
+            if treffer:
+                break
+        if not treffer:
+            return p
+        i, j, x = treffer
+        p = p[:i + 1] + [x] + p[j + 1:] if j - i <= n - (j - i) else [x] + p[i + 1:j + 1]
+    return p
 
 
 def laenge(punkte) -> float:

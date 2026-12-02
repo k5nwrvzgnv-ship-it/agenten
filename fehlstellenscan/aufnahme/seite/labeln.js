@@ -21,18 +21,32 @@ const obj=(k,c,p)=>({k,c,b:ber(flae(p)<0?[...p].reverse():p,kl(Math.round(p.redu
 const st={};
 let letzte=1,id=null,sel=-1,pkt=0,zeich=null,maus=null,zieh=null,pan=null,nur=false,mehr=false,auf=false,messAuf=false,V=null,uhr,tab='liste';
 const S=()=>st[id],akt=()=>S().o[sel],px=()=>!!B[id].px,name=i=>B[i].name||i,offen=i=>st[i].o.filter(o=>!o.ok).length;
-function spline(p,st){if(p.length<2)return p.map(q=>[...q]);const q=[p[0],...p,p.at(-1)],o=[[...p[0]]];for(let i=1;i<q.length-2;i++){const a=q[i-1],b=q[i],c=q[i+1],d=q[i+2],n=Math.max(1,Math.ceil(Math.hypot(c[0]-b[0],c[1]-b[1])/Math.max(st,1e-9)));
- for(let k=1;k<=n;k++){const t=k/n,t2=t*t,t3=t2*t;o.push([0,1].map(j=>.5*(2*b[j]+(c[j]-a[j])*t+(2*a[j]-5*b[j]+4*c[j]-d[j])*t2+(3*b[j]-a[j]-3*c[j]+d[j])*t3)))}}return o}
+/* Catmull-Rom zentripetal (Abstände hoch 0,5), wie linien.spline: die gleichmäßige Fassung schoss bei ungleich langen
+   Nachbarstücken über und gab Schlaufen (Jan 02.12.2026). crPunkte: Punkte für t=k/n, k=1..n, auf dem Stück b->c */
+function crPunkte(a,b,c,d,n){const D=(u,v)=>Math.hypot(v[0]-u[0],v[1]-u[1])**.5,d1=D(b,c),o=[];if(d1<1e-9){for(let k=1;k<=n;k++)o.push([...c]);return o}
+ let d0=D(a,b),d2=D(c,d);if(d0<1e-9)d0=d1;if(d2<1e-9)d2=d1;
+ const m1=[0,1].map(j=>((b[j]-a[j])/d0-(c[j]-a[j])/(d0+d1)+(c[j]-b[j])/d1)*d1),m2=[0,1].map(j=>((c[j]-b[j])/d1-(d[j]-b[j])/(d1+d2)+(d[j]-c[j])/d2)*d1);
+ for(let k=1;k<=n;k++){const t=k/n,t2=t*t,t3=t2*t;o.push([0,1].map(j=>(2*t3-3*t2+1)*b[j]+(t3-2*t2+t)*m1[j]+(3*t2-2*t3)*c[j]+(t3-t2)*m2[j]))}return o}
+function spline(p,st){if(p.length<2)return p.map(q=>[...q]);const q=[p[0],...p,p.at(-1)],o=[[...p[0]]];for(let i=1;i<q.length-2;i++){const b=q[i],c=q[i+1];
+ o.push(...crPunkte(q[i-1],b,c,q[i+2],Math.max(1,Math.ceil(Math.hypot(c[0]-b[0],c[1]-b[1])/Math.max(st,1e-9)))))}return o}
 /* Stück s der Kurve (zwischen Punkt s und s+1), mit denselben Tangenten wie spline() */
-function stueck(p,s,st){const q=[p[0],...p,p.at(-1)],a=q[s],b=q[s+1],c=q[s+2],d=q[s+3],n=Math.max(1,Math.ceil(Math.hypot(c[0]-b[0],c[1]-b[1])/Math.max(st,1e-9))),o=[[...b]];
- for(let k=1;k<=n;k++){const t=k/n,t2=t*t,t3=t2*t;o.push([0,1].map(j=>.5*(2*b[j]+(c[j]-a[j])*t+(2*a[j]-5*b[j]+4*c[j]-d[j])*t2+(3*b[j]-a[j]-3*c[j]+d[j])*t3)))}return o}
+function stueck(p,s,st){const q=[p[0],...p,p.at(-1)],b=q[s+1],c=q[s+2];return[[...b],...crPunkte(q[s],b,c,q[s+3],Math.max(1,Math.ceil(Math.hypot(c[0]-b[0],c[1]-b[1])/Math.max(st,1e-9))))]}
+/* Umriss ohne Selbstkreuzung, wie linien.ohne_schlaufen: an jeder Kreuzung fällt der kürzere Teil weg, der Schnittpunkt
+   bleibt. Schlaufen entstehen, wo die Linie enger biegt als die halbe Breite. Raster in Stücklänge. */
+function ohneSchlaufen(p){const X=(a,b,c,d)=>{const r0=b[0]-a[0],r1=b[1]-a[1],s0=d[0]-c[0],s1=d[1]-c[1],N=r0*s1-r1*s0;if(Math.abs(N)<1e-12)return null;
+  const t=((c[0]-a[0])*s1-(c[1]-a[1])*s0)/N,u=((c[0]-a[0])*r1-(c[1]-a[1])*r0)/N;return t>0&&t<1&&u>0&&u<1?[a[0]+t*r0,a[1]+t*r1]:null};
+ for(let r=0;r<50;r++){const n=p.length;if(n<4)return p;let z=0;for(let k=0;k<n;k++){const a=p[k],b=p[(k+1)%n];z=Math.max(z,Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]))}z=z||1;
+  const G=new Map();let T=null;
+  for(let k=0;k<n&&!T;k++){const a=p[k],b=p[(k+1)%n],Z=new Set();for(const x of[a[0],b[0]])for(const y of[a[1],b[1]])Z.add(Math.floor(x/z)+','+Math.floor(y/z));
+   for(const c of Z){for(const i of G.get(c)||[]){if(i==k-1||(i==0&&k==n-1))continue;const x=X(p[i],p[i+1],a,b);if(x){T=[i,k,x];break}}if(T)break;G.has(c)?G.get(c).push(k):G.set(c,[k])}}
+  if(!T)return p;const[i,j,x]=T;p=j-i<=n-(j-i)?[...p.slice(0,i+1),x,...p.slice(j+1)]:[x,...p.slice(i+1,j+1)]}return p}
 const minW=()=>3*B[id].lmm/(B[id].nw||1000),breiteL=o=>Math.max(o.w,minW());
 // Schritt mindestens Länge/700: lange, dünne Linien (Fugen über das ganze Foto) gaben sonst über 2000 Umrisspunkte,
 // der Server lehnt das ab („Umriss nicht lesbar“, Jan 29.11.2026)
 function umrissL(l,w){const h=w/2,lang=l.reduce((s,q,i)=>i?s+Math.hypot(q[0]-l[i-1][0],q[1]-l[i-1][1]):0,0);let p=spline(l,Math.max(h,lang/700,1e-6)).filter((q,i,a)=>!i||Math.hypot(q[0]-a[i-1][0],q[1]-a[i-1][1])>1e-9);if(p.length<2){const m=p[0]||[0,0];return[...Array(8)].map((_,i)=>[m[0]+h*Math.cos(i*Math.PI/4),m[1]+h*Math.sin(i*Math.PI/4)])}
  const n=p.map((q,i)=>{const a=p[Math.max(0,i-1)],b=p[Math.min(p.length-1,i+1)],x=b[0]-a[0],y=b[1]-a[1],l=Math.hypot(x,y)||1;return[-y/l,x/l]}),L=p.map((q,i)=>[q[0]+n[i][0]*h,q[1]+n[i][1]*h]),R=p.map((q,i)=>[q[0]-n[i][0]*h,q[1]-n[i][1]*h]);
  const kappe=(m,v)=>{const w0=Math.atan2(v[1]-m[1],v[0]-m[0]);return[1,2,3].map(k=>[m[0]+h*Math.cos(w0-k*Math.PI/4),m[1]+h*Math.sin(w0-k*Math.PI/4)])};
- return[...L,...kappe(p.at(-1),L.at(-1)),...R.reverse(),...kappe(p[0],R.at(-1))].map(q=>[kl(q[0],0,B[id].lmm),kl(q[1],0,B[id].qmm)])}
+ return ohneSchlaufen([...L,...kappe(p.at(-1),L.at(-1)),...R.reverse(),...kappe(p[0],R.at(-1))]).map(q=>[kl(q[0],0,B[id].lmm),kl(q[1],0,B[id].qmm)])}
 const laengeL=l=>{const p=spline(l,.5);return p.reduce((s,q,i)=>i?s+Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1]):0,0)};
 /* nächster Punkt auf den Linien anderer Objekte (und der eigenen, außer den Nachbarstücken von j), in mm */
 function treffer(i,j,a,r){let best=null;S().o.forEach((o,k)=>{if(!o.l)return;const p=o.l;for(let s=0;s<p.length-1;s++){if(k==i&&(s==j-1||s==j))continue;

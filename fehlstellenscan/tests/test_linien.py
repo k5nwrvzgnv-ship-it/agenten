@@ -14,6 +14,18 @@ def strich(maske, a, b, dicke):
     cv2.line(maske, a, b, 1, dicke)
 
 
+def kreuzungen(p, geschlossen=True) -> int:
+    """Zahl der echten Kreuzungen nicht benachbarter Strecken eines Linienzugs (geschlossen: Umriss)."""
+    n = len(p)
+    seg = [(p[i], p[(i + 1) % n]) for i in range(n if geschlossen else n - 1)]
+    return sum(li._schnitt(*seg[i], *seg[j]) is not None for i in range(len(seg)) for j in range(i + 2, len(seg))
+               if not (geschlossen and i == 0 and j == len(seg) - 1))
+
+
+def flaeche(p) -> float:
+    return 0.5 * sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(p, p[1:] + p[:1], strict=True))
+
+
 class TestUmriss(unittest.TestCase):
     def test_gerade_linie_gibt_band(self):
         p = np.array(li.umriss([[10, 50], [90, 50]], 6))
@@ -31,6 +43,31 @@ class TestUmriss(unittest.TestCase):
         s = li.spline(pts, 1)
         for q in pts:
             self.assertLess(np.hypot(*(s - q).T).min(), 1e-6)
+
+    def test_ungleiche_abstaende_ohne_schlaufe(self):
+        """Echte Vorlabel-Linie (B004 S4 08, Pixel): kurzes Stück zwischen langen, die gleichmäßige Kurve schlug dort
+        eine Schlaufe (Jan 02.12.2026)."""
+        pts = [[1820.0, 2711.9], [1808.3, 2379.2], [1746.1, 1503.8], [1727.7, 542.7], [1714.2, 477.2], [1685.7, 8.4]]
+        s = li.spline(pts, 2).tolist()
+        self.assertEqual(kreuzungen(s, geschlossen=False), 0)
+        ys = [y for _, y in s]
+        self.assertTrue(all(b <= a + 1e-9 for a, b in zip(ys, ys[1:], strict=False)))   # läuft nie zurück
+        self.assertEqual(kreuzungen(li.umriss(pts, 15.1)), 0)
+
+    def test_enge_kurve_ohne_kreuzung(self):
+        """Knick enger als die halbe Breite (von Hand gezeichnet): die Innenseite faltet sich, die Schlaufe fällt weg."""
+        for pts in ([[0, 0], [50, 0], [52, 6], [0, 8]], [[0, 0], [40, 0], [44, 3], [40, 6], [80, 6]]):
+            with self.subTest(pts):
+                p = li.umriss(pts, 10)
+                self.assertEqual(kreuzungen(p), 0)
+                self.assertGreater(abs(flaeche(p)), 0.8 * 10 * li.laenge(pts))   # Fläche bleibt
+
+    def test_ohne_schlaufen_schneidet_die_kleine_schlaufe(self):
+        p = [[0, 0], [10, 0], [10, 10], [6, 10], [4, 12], [5, 13], [5, 10], [0, 10]]    # kleine Schlaufe oben
+        q = li.ohne_schlaufen(p)
+        self.assertEqual(kreuzungen(q), 0)
+        self.assertAlmostEqual(abs(flaeche(q)), 100, delta=1)
+        self.assertEqual(li.ohne_schlaufen([[0, 0], [1, 0], [1, 1], [0, 1]]), [[0, 0], [1, 0], [1, 1], [0, 1]])
 
     def test_objekt_umriss_in_anteilen(self):
         p = li.objekt_umriss([[0.1, 0.5], [0.9, 0.5]], 0.01, 1000, 500)

@@ -1221,6 +1221,14 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   Sammel-Commit nur diese Pfade nehmen (~/agenten/commit.sh).
 - Risse als Linie: Klassen crack, riss_klebefuge, fuge haben eine Mittellinie l (Anteile) und Breite w (Anteil der
   Bildbreite), p entsteht daraus (linien.umriss, im Browser gleich). risse_als_linie.py macht aus alten Umrissen Linien.
+  Schlaufen im Umriss behoben (Jan 02.12.2026): 166 von 1022 gespeicherten Risslinien hatten einen sich selbst
+  kreuzenden Umriss, fast alle Vorlabel. Ursache: die gleichmäßige Catmull-Rom-Kurve schoss auf kurzen Stücken
+  zwischen langen weit über (z. B. 67 px zwischen 961 und 470 px). Jetzt zentripetal (linien.spline, labeln.js
+  crPunkte/spline/stueck), dazu entfernt ohne_schlaufen bzw. ohneSchlaufen Schlaufen, wo die Linie enger biegt als die
+  halbe Breite (an jeder Kreuzung fällt der kürzere Teil weg). Neu gerechnet: 0 von 1022 kreuzen, Fläche gegen die
+  Sollfläche höchstens 2 % kleiner. Tests: test_linien, test_labeln_js (Node rechnet wie Python, tests/js/labeln_kurve.mjs).
+  Offen: Die in den Label-Dateien gespeicherten Umrisse p sind noch die alten; der Editor rechnet p beim Anzeigen
+  neu und speichert es beim nächsten Speichern, das Training liest bis dahin die alten p.
 - Klebefugen-Raster (Jan, Felix 28.11.2026): Knopf mit drei Lamellen in der Werkzeugleiste (F), an jedem Balken.
   Anzahl und Abstand (Jan 28.11.2026 nachmittags, „viel zu viele Fugen“, „nur löschen außerhalb, dort wird es zum
   Spline“): Felder Anzahl × Abstand mm, n Linien im gleichen Abstand ab der ersten; ohne Fugen und Vorschlag startet
