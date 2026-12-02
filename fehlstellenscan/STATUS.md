@@ -29,7 +29,10 @@ die können später als Dateien Eingabe werden).
   sonst kaum ein Unterschied), Zahlen in docs/konstruktion/README.md. Mindestneigung per Kippversuch mit Altholz auf
   einer Stahlrolle messen. Teil 3 Ansichten: konstruktion/ansicht3d.py (numpy-Tiefenpuffer, kein neues Paket, kein
   Connector dafür vorhanden), Bilder in docs/konstruktion/ansichten/, tests/test_konstruktion_ansicht3d.py. Offen:
-  Teil 1 kürzester Balken 1,0 m (Rollenlücken höchstens 500, Rollen in der Station), danach Ansichten neu erzeugen.
+  Teil 1 kürzester Balken 1,0 m (Rollenlücken höchstens 500, Rollen in der Station), danach Ansichten und Handy-Modell neu erzeugen.
+  Handy-Modell (02.12.): docs/konstruktion/modell3d/scanner.usdz (iPhone Quick Look, AR) und .glb, aus
+  konstruktion/modell3d.py über `ansicht3d --modell`, tests/test_konstruktion_modell3d.py. Auf einem echten iPhone
+  noch nicht geöffnet (erst per Meldung an Jan).
   Nichts an die Gruppe gesendet.
 
 ## Ziele und Wettbewerb (Jan 12.11.2026)

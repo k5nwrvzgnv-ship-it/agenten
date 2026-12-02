@@ -102,6 +102,11 @@ Speichergrenze wie bauen.py, etwa 40 s): `anlage-isometrie.png` (Gesamtanlage, B
 `--kipp` dreht nur das Bild, die Auslegung bleibt bei KIPP_GRAD). Gerendert ohne CAD-Programm (Tiefenpuffer in
 numpy). Für die Ansichten gibt es keinen Connector.
 
+3D-Modell fürs Handy (modell3d/): `scanner.usdz` öffnet auf dem iPhone in der Vorschau (Quick Look), lässt sich
+drehen und zoomen und per AR in Originalgröße auf den Boden stellen. `scanner.glb` ist für Android und Browser.
+Maßstab 1:1 in Metern, rund 10.000 Dreiecke, Farben wie in den Ansichten. Erzeugen: `python -m
+konstruktion.ansicht3d --modell docs/konstruktion/modell3d` (`konstruktion/modell3d.py`, ohne neues Paket).
+
 ## Blätter (zeichnungssatz-scanner.pdf)
 
 | Nr. | Inhalt |

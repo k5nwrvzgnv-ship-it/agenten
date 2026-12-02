@@ -198,31 +198,27 @@ ANSICHTEN = {
 
 
 def main() -> int:
-    """Ansichten der aktuellen Anlage als PNG: python -m konstruktion.ansicht3d ZIELORDNER [--kipp GRAD] [NAME ...]"""
+    """Ansichten als PNG: python -m konstruktion.ansicht3d [--kipp GRAD] [--modell] ZIELORDNER [NAME ...]"""
     import argparse
     from pathlib import Path
 
     ap = argparse.ArgumentParser()
     ap.add_argument("ziel")
     ap.add_argument("--kipp", type=float, default=None, help="Neigung zum Vergleich (sonst KIPP_GRAD)")
+    ap.add_argument("--modell", action="store_true", help="3D-Modell fürs Handy (USDZ, GLB) statt Bildern")
     ap.add_argument("namen", nargs="*")
     args = ap.parse_args()
-    from . import aenderungen as ae
-    from . import auslegung, modell
-    from .bauen import AENDERUNGEN
+    g, bl, st, index = anlage_aktuell(args.kipp)
+    from . import modell
 
-    version = ae.aktuell(ae.lesen(AENDERUNGEN))  # wie bauen.py: aktuelle Version aus aenderungen.json
-    stand = ae.anwenden(version.get("werte") or {})
-    modell.setzen(stand.station, stand.balken, stand.bahn)
-    index = version.get("index") or ae.CODE_INDEX
-    if args.kipp is not None:  # nur für Vergleichsbilder, die Auslegung bleibt unverändert
-        auslegung.welt.__defaults__ = (args.kipp, 0.0)
-        modell.KIPP_GRAD = args.kipp
-    g = modell.anlage(mit_balken=False)
-    bl, st = modell.BALKEN, modell.STATION
-    x0 = -bl.laenge_max / 2  # Balken mitten im Durchlauf, Schwerpunkt in der Kameraebene
-    g.teile.append(modell.Bauteil(modell.balken_b(bl.b_max, bl.h_max, bl.laenge_max, x0).moved(
-        modell.kipp_ort(st.z0_welt)), "Balken", "balken"))
+    if args.modell:
+        from . import modell3d
+        ziel = Path(args.ziel)
+        ziel.mkdir(parents=True, exist_ok=True)
+        pts, tris, cols, _ = dreiecke_aus(g, toleranz=1.5, winkel=0.5)
+        for datei in modell3d.schreiben(pts, tris, cols, ziel / "scanner"):
+            print(datei, f"{datei.stat().st_size / 1e6:.1f} MB")
+        return 0
     ziel = Path(args.ziel)
     ziel.mkdir(parents=True, exist_ok=True)
     for name in args.namen or list(ANSICHTEN):
@@ -242,6 +238,27 @@ def main() -> int:
         bild.save(datei, optimize=True)
         print(datei)
     return 0
+
+
+def anlage_aktuell(kipp: float | None = None):
+    """Anlage der aktuellen Version (wie bauen.py) mit dem längsten Balken mitten im Durchlauf.
+    kipp: andere Neigung nur fürs Bild, die Auslegung bleibt. Gibt (gruppe, balken, station, index)."""
+    from . import aenderungen as ae
+    from . import auslegung, modell
+    from .bauen import AENDERUNGEN
+
+    version = ae.aktuell(ae.lesen(AENDERUNGEN))
+    stand = ae.anwenden(version.get("werte") or {})
+    modell.setzen(stand.station, stand.balken, stand.bahn)
+    if kipp is not None:
+        auslegung.welt.__defaults__ = (kipp, 0.0)
+        modell.KIPP_GRAD = kipp
+    g = modell.anlage(mit_balken=False)
+    bl, st = modell.BALKEN, modell.STATION
+    x0 = -bl.laenge_max / 2  # Schwerpunkt in der Kameraebene
+    g.teile.append(modell.Bauteil(modell.balken_b(bl.b_max, bl.h_max, bl.laenge_max, x0).moved(
+        modell.kipp_ort(st.z0_welt)), "Balken", "balken"))
+    return g, bl, st, version.get("index") or ae.CODE_INDEX
 
 
 def beschriften(bild, text: str, schrift: str = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):

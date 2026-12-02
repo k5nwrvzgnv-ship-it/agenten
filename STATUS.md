@@ -222,8 +222,9 @@ Offen, wartet auf Jan:
   nie schreiben). Eine AUSNAHME geht nicht, weil die nur .md/.txt zulässt. Bis dahin bleibt der nächtliche Prüflauf rot;
   Commits in fehlstellenscan/ gehen durch (der Hook prüft nur die Bereiche im Commit).
 - Bedarf aus fehlstellenscan (02.12.2026): test_schreibschutz.test_ausnahmen_sind_nur_texte ist rot für
-  fehlstellenscan/docs/konstruktion/listen/bestellliste-C.csv und die Bilder docs/konstruktion/ansichten/*.png
-  (seit 02.12.). Vorschlag: "*.png", "*.csv" unter fehlstellenscan/docs/konstruktion/ in GESCHUETZT (erzeugt von
+  fehlstellenscan/docs/konstruktion/listen/bestellliste-C.csv, die Bilder docs/konstruktion/ansichten/*.png und
+  das Handy-Modell docs/konstruktion/modell3d/*.usdz, *.glb
+  (seit 02.12.). Vorschlag: "*.png", "*.csv", "*.usdz", "*.glb" unter fehlstellenscan/docs/konstruktion/ in GESCHUETZT (erzeugt von
   bauen.py bzw. ansicht3d.py, Claude soll dort nicht schreiben).
 - Bedarf aus fehlstellenscan (29.11.2026): shared/arbeitsplatz test_app.TestRecherchen.test_recherche_steht_am_ort
   liest den echten Verbrauch von heute. Hatte der Agent fehlstellenscan an dem Tag Claude-Läufe, steht
