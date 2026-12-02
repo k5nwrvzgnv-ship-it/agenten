@@ -85,8 +85,13 @@ function ganz(){V=[0,0,B[id].lmm,B[id].qmm]}
 function rand(){const L=B[id].lmm,Q=B[id].qmm,m=Math.max(V[2],V[3]*L/Q)*.25;V[0]=kl(V[0],Math.min(0,L-V[2])-m,Math.max(0,L-V[2])+m);V[1]=kl(V[1],Math.min(0,Q-V[3])-m*Q/L,Math.max(0,Q-V[3])+m*Q/L)}
 function zoom(f,x,y){x??=V[0]+V[2]/2;y??=V[1]+V[3]/2;const w=kl(V[2]*f,12,B[id].lmm*1.6),q=w/V[2];V=[x-(x-V[0])*q,y-(y-V[1])*q,w,V[3]*q];rand();bildZ()}
 function schwenk(x,y){V[0]+=x*V[2]*.15;V[1]+=y*V[3]*.15;rand();bildZ()}
+/* Das Foto bleibt ein festes <image>, neu gebaut wird nur die Ebene darüber (Jan 01.12.2026: bei jedem Zoomen und
+   Punktsetzen flackerte das Bild, weil der Browser das neu angelegte <image> erst wieder laden und dekodieren musste). */
+function hgBild(sv){let im=sv.querySelector(':scope>image.hg'),eb=sv.querySelector(':scope>g.eb');
+ if(!im||!eb){sv.innerHTML='<image class="hg" preserveAspectRatio="none"/><g class="eb"></g>';im=sv.firstChild;eb=sv.lastChild}
+ if(im.getAttribute('href')!=B[id].src)im.setAttribute('href',B[id].src);im.setAttribute('width',B[id].lmm);im.setAttribute('height',B[id].qmm);return eb}
 function bildZ(){const sv=$('bild'),r=sv.getBoundingClientRect();if(!r.width||!r.height)return;sv.setAttribute('viewBox',V.join(' '));const z=Math.max(V[2]/r.width,V[3]/r.height),T=matchMedia('(pointer:coarse)').matches;
- const w=W(),sw=w.strich;let s=`<image href="${B[id].src}" width="${B[id].lmm}" height="${B[id].qmm}" preserveAspectRatio="none"/>`+MS.rasterSvg(z),tags='';
+ const w=W(),sw=w.strich;let s=MS.rasterSvg(z),tags='';
  const schrift=`600 ${w.sgr}px ${getComputedStyle(document.documentElement).getPropertyValue('--font-heading')}`;
  const tag=(x,y,t,f,anker)=>{if(w.schild=='aus')return'';const k=w.sgr/13,h=20*k*z,c=document.createElement.ctx||=document.createElement('canvas').getContext('2d');c.font=schrift;const b=(c.measureText(t).width+12*k)*z;x=kl(anker=='m'?x-b/2:x,0,Math.max(0,B[id].lmm-b));y=kl(y,0,Math.max(0,B[id].qmm-h));const ka=w.schild=='kasten';return`<g pointer-events="none" transform="translate(${x} ${y}) scale(${z})">${ka?`<rect width="${b/z}" height="${h/z}" rx="${Math.min(w.ecken,10)}" fill="${DUNKEL}" stroke="${f}" stroke-width="1"/>`:''}<text x="${6*k}" y="${14.5*k}" font-size="${w.sgr}" fill="${ka?'#E5E7EB':'#fff'}" ${ka?'':'stroke="#000" stroke-width="4" paint-order="stroke" stroke-linejoin="round"'}>${t}</text></g>`};
  if(!nur){const G_=grp(),reihe=S().o.map((o,i)=>i).sort((a,b)=>(a==sel||mw.has(S().o[a]))-(b==sel||mw.has(S().o[b])));for(const i of reihe){if(F&&S().o[i].k==FUGE)continue;const o=S().o[i],a=i==sel&&!G_,h=a||G_&&mw.has(o),p=form(o),f=K[o.k][1],d=pfad(p,o.l?null:o.e),da=K[o.k][2]&&w.muster=='an'?`stroke-dasharray="${K[o.k][2].split(' ').map(x=>x*z).join(' ')}"`:'';
@@ -106,7 +111,7 @@ function bildZ(){const sv=$('bild'),r=sv.getBoundingClientRect();if(!r.width||!r
  s+=tags;if(F)s+=fSvg(z,T);
  if(zeich&&zeich.length){const l=[...zeich,maus||zeich.at(-1)].join(' ');s+=`<polyline points="${l}" fill="none" stroke="${DUNKEL}" stroke-width="${(sw+2.500*w.saum)*z}"/><polyline points="${l}" fill="none" stroke="${W().auswahl}" stroke-width="${sw*z}"/>`;zeich.forEach((q,i)=>{const g=(i?4:8)*z;s+=`<rect x="${q[0]-g}" y="${q[1]-g}" width="${2*g}" height="${2*g}" fill="${W().auswahl}" stroke="${DUNKEL}" stroke-width="${z}"/>`})}}
  if(zf){const d=pfad(zfPunkte(zf));s+=`<path d="${d}" fill="none" stroke="${DUNKEL}" stroke-width="${(sw+2.500*w.saum)*z}" pointer-events="none"/><path d="${d}" fill="none" stroke="${W().auswahl}" stroke-width="${sw*z}" pointer-events="none"/>`}
- s+=MS.linealSvg(z);sv.innerHTML=s;sv.classList.toggle('zeichnen',!!zeich);$('fit').hidden=voll()&&V[2]<=B[id].lmm+.01&&Math.abs(V[0])<.01&&Math.abs(V[1])<.01;$('minus').disabled=V[2]>=B[id].lmm*1.6-.01;$('plus').disabled=V[2]<=12.01;
+ s+=MS.linealSvg(z);hgBild(sv).innerHTML=s;sv.classList.toggle('zeichnen',!!zeich);$('fit').hidden=voll()&&V[2]<=B[id].lmm+.01&&Math.abs(V[0])<.01&&Math.abs(V[1])<.01;$('minus').disabled=V[2]>=B[id].lmm*1.6-.01;$('plus').disabled=V[2]<=12.01;
  const ein=px()?B[id].px:1,ziel=90*z*ein,e=10**Math.floor(Math.log10(ziel)),n=[5,2,1].find(x=>x*e<=ziel)*e;$('mstt').textContent=n+(px()?' px':' mm');$('mstb').style.width=n/ein/z+'px';knoepfe()}
 function knoepfe(){MS.leiste();const s=S();$('rueck').hidden=F?!F.h.length:zeich?!zeich.length:!s.h.length;fLeiste();$('wieder').hidden=!!zeich||!s.v.length;$('sp').hidden=!s.dreck||!offen(id)}
 /* Liste, Bearbeiten, Bilderleiste */
@@ -253,6 +258,26 @@ let speichert=false;
 /* Objekt so, wie der Server es speichert. Geöffnete Fotos haben Bearbeitungsform (b, r, g in mm), nie geöffnete noch
    die Form vom Server (p in Anteilen). form() rechnet mit dem aktuellen Foto, darum kurz umschalten. */
 function zumServer(o,i){if(!B[i].qmm)return{...o,c:o.c??undefined};const alt=id;id=i;try{return{...o.x,k:o.k,ok:o.ok,c:o.c??undefined,m:o.m&&o.m.length?o.m:undefined,e:!o.l&&o.e&&o.e.length?o.e:undefined,p:form(o).map(q=>[q[0]/B[i].lmm,q[1]/B[i].qmm]),...(o.l?{l:o.l.map(q=>[q[0]/B[i].lmm,q[1]/B[i].qmm]),w:o.w/B[i].lmm}:{})}}finally{id=alt}}
+/* Entwurf im Browser (Jan 02.12.2026, Felix labelt ohne Jan): ungespeicherte Änderungen alle 4 s und beim Verlassen in
+   localStorage nl-entwurf:<Foto>, mit dem Server-Stand, auf dem sie beruhen. Nach Absturz, leerem Akku oder Neuladen kommen
+   sie zurück, wenn der Server-Stand noch derselbe ist; sonst bleibt der Entwurf liegen und es kommt ein Hinweis.
+   Gespeichert (nicht mehr geändert) = Entwurf weg. Entwürfe älter als 14 Tage fallen weg. */
+const EW='nl-entwurf:',ewFremd=new Set(),ewText={};let ewVoll=false,ewBereit=false;
+function ewSchluessel(){const l=[];try{for(let j=0;j<localStorage.length;j++){const k=localStorage.key(j);if(k&&k.startsWith(EW))l.push(k)}}catch(e){}return l}
+function entwurfSichern(){if(!ewBereit)return;for(const i of IDS){if(!st[i].dreck||ewFremd.has(i))continue;let t;
+  try{t=JSON.stringify({zeit:Date.now(),stand:B[i].zv||null,objekte:st[i].o.map(o=>zumServer(o,i))})}catch(e){console.error('Entwurf',i,e);continue}
+  if(ewText[i]&&ewText[i].slice(ewText[i].indexOf(',"stand"'))==t.slice(t.indexOf(',"stand"')))continue;  // ohne Zeit verglichen
+  try{localStorage.setItem(EW+i,t);ewText[i]=t}catch(e){if(!ewVoll){ewVoll=true;fehler('Ungespeicherte Änderungen konnten im Browser nicht zwischengesichert werden. Bitte öfter speichern.')}}}
+ for(const k of ewSchluessel()){const i=k.slice(EW.length);if(B[i]&&!st[i].dreck&&!ewFremd.has(i)){try{localStorage.removeItem(k)}catch(e){}delete ewText[i]}}}
+function entwurfHolen(){const da=[],alt=[];for(const k of ewSchluessel()){const i=k.slice(EW.length);let d=null;try{d=JSON.parse(localStorage.getItem(k))}catch(e){}
+  if(!d||!Array.isArray(d.objekte)||Date.now()-(+d.zeit||0)>14*864e5){if(!d||Date.now()-(+d.zeit||0)>14*864e5)try{localStorage.removeItem(k)}catch(e){}continue}
+  if(!B[i])continue;                                   // anderes Foto-Set (Kodytek) oder Foto verworfen: liegen lassen
+  if((d.stand||null)!==(B[i].zv||null)){ewFremd.add(i);alt.push(i);continue}
+  st[i].o=d.objekte;st[i].dreck=true;ewText[i]=localStorage.getItem(k);da.push(i)}
+ ewBereit=true;
+ if(alt.length)fehler(`Ältere ungespeicherte Änderungen an ${alt.map(name).join(', ')} nicht übernommen: dort wurde inzwischen gespeichert. Sie bleiben im Browser liegen.`);
+ return da}
+setInterval(entwurfSichern,4000);addEventListener('pagehide',entwurfSichern);document.addEventListener('visibilitychange',()=>{if(document.hidden)entwurfSichern()});
 async function sichern(i){const t=st[i],j=await ruf('/api/label',{name:i,stand:B[i].zv,objekte:t.o.map(o=>zumServer(o,i))});t.zeit=uhrzeit(j.zeit);B[i].zv=j.zeit;t.dreck=false}
 
 /* Gruppiert annehmen (Jan 26.11.2026): mehrere offene Vorlabel auf einmal bestätigen, verwerfen oder umklassifizieren.
@@ -426,7 +451,10 @@ sv.onpointerdown=e=>{if(e.button)return;const a=ort(e),d=e.target.dataset;if(F&&
 sv.onpointermove=e=>{if(fz)return fZieh(e);if(!zeich&&MS.zieh(e,drin(ort(e))))return;if(zf){zf.b=fang(drin(ort(e)));zf.s=e.shiftKey;zf.m=e.altKey;return bildZ()}if(zeich){maus=e.pointerType=='touch'?null:drin(ort(e));if(zeich.length)bildZ();return}
  if(zieh){const o=akt();if(!zieh.an){if(Math.hypot(e.clientX-zieh.x,e.clientY-zieh.y)<4)return;merk();backe(o);zieh.s=(o.l||o.b).map(q=>[...q]);zieh.an=true}const a=ort(e);
   if(zieh.ganz&&o.l&&o.k==FUGE){o.l=zieh.s.map(q=>drin([q[0]+a[0]-zieh.a[0],q[1]+a[1]-zieh.a[1]]));return bildZ()}
-  if(zieh.ganz){const s=zieh.s,xs=s.map(q=>q[0]),ys=s.map(q=>q[1]),dx=kl(a[0]-zieh.a[0],-Math.min(...xs),B[id].lmm-Math.max(...xs)),dy=kl(a[1]-zieh.a[1],-Math.min(...ys),B[id].qmm-Math.max(...ys)),n=s.map(q=>[q[0]+dx,q[1]+dy]);if(o.l)o.l=n;else o.b=n;return bildZ()}
+  /* Über den Bildrand schieben schneidet ab (Jan 01.12.2026): jeder Punkt wird an den Rand gelegt, mindestens ein Fünftel
+     des Befunds bleibt im Bild. Gerechnet wird immer von der Ausgangslage, zurückschieben stellt die Form wieder her. */
+  if(zieh.ganz){const s=zieh.s,xs=s.map(q=>q[0]),ys=s.map(q=>q[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),L=B[id].lmm,Q=B[id].qmm,
+   dx=kl(a[0]-zieh.a[0],.2*(x1-x0)-x1,L-.2*(x1-x0)-x0),dy=kl(a[1]-zieh.a[1],.2*(y1-y0)-y1,Q-.2*(y1-y0)-y0),n=s.map(q=>drin([q[0]+dx,q[1]+dy]));if(o.l)o.l=n;else o.b=n;return bildZ()}
   if(o.l){const z=sv.getScreenCTM().a,q=drin([zieh.s[zieh.j][0]+a[0]-zieh.a[0],zieh.s[zieh.j][1]+a[1]-zieh.a[1]]),t=treffer(sel,zieh.j,q,12/z);zieh.t=t;o.l[zieh.j]=t?t.q:q;return bildZ()}
   {const s0=zieh.s[zieh.j],q=fang(drin([s0[0]+a[0]-zieh.a[0],s0[1]+a[1]-zieh.a[1]]));o.b=schieb(zieh.s,zieh.j,q[0]-s0[0],q[1]-s0[1])}return bildZ()}
  if(pan){const z=sv.getScreenCTM().a,dx=e.clientX-pan.x,dy=e.clientY-pan.y;if(Math.hypot(dx,dy)>4)pan.w=true;if(pan.w){V[0]=pan.v[0]-dx/z;V[1]=pan.v[1]-dy/z;rand();if(!pan.rf)pan.rf=requestAnimationFrame(()=>{if(pan)pan.rf=0;bildZ()})}}};
@@ -458,7 +486,7 @@ addEventListener('keydown',e=>{if(!id)return;const t=e.target;if(t.closest&&t.cl
 let lfd=0;const uhrzeit=t=>t.slice(11,16);
 const dichtE=(p,e)=>!Array.isArray(e)||!e.length||p.length>120?{}:{e:flae(p)<0?e.map(i=>p.length-1-i).sort((a,b)=>a-b):e},dicht=p=>{const q=flae(p)<0?[...p].reverse():p;return q.length>120?ber(q,120):q},messen=i=>new Promise((ja,nein)=>{const b=B[i];if(b.qmm)return ja();const im=new Image;im.onerror=async()=>{let t='Bild nicht ladbar.';try{const a=await fetch(b.src);if(!a.ok)t=(await a.json()).fehler}catch(e){t='Keine Verbindung zu Neurolign.'}nein(Error(t))};
  im.onload=()=>{b.nw=im.naturalWidth;const l=b.mmpx?b.nw*b.mmpx:b.laengs||168;b.lmm=l;b.qmm=l*im.naturalHeight/im.naturalWidth;if(b.mmpx||b.laengs)delete b.px;else b.px=im.naturalWidth/l;
-  st[i]={o:(b.roh||[]).map(o=>({k:o.k,c:o.c??null,ok:o.ok,r:0,g:0,b:o.l?null:dicht(o.p.map(q=>[q[0]*b.lmm,q[1]*b.qmm])),...(o.l?{}:dichtE(o.p,o.e)),...(o.l?{l:o.l.map(q=>[q[0]*b.lmm,q[1]*b.qmm]),w:o.w*b.lmm}:{}),x:{q:o.q,kv:o.kv,a:o.a,g:o.g,v:o.v},m:o.m||[]})),zeit:st[i].zeit,dreck:false,h:[],v:[]};ja()};im.src=b.src});
+  const d=!!st[i].dreck;st[i]={o:((d?st[i].o:b.roh)||[]).map(o=>({k:o.k,c:o.c??null,ok:o.ok,r:0,g:0,b:o.l?null:dicht(o.p.map(q=>[q[0]*b.lmm,q[1]*b.qmm])),...(o.l?{}:dichtE(o.p,o.e)),...(o.l?{l:o.l.map(q=>[q[0]*b.lmm,q[1]*b.qmm]),w:o.w*b.lmm}:{}),x:{q:o.q,kv:o.kv,a:o.a,g:o.g,v:o.v},m:o.m||[]})),zeit:st[i].zeit,dreck:d,h:[],v:[]};ja()};im.src=b.src});
 const SATZ_L=new URLSearchParams(location.search).get('satz')=='kodytek';
 /* Vorlabeln (vorlabeln.js): Knopf im Kopf jeder Balken-Gruppe und am aktuellen Foto. Ist ein Balken fertig, holt die
    Seite seine Labels neu; Fotos mit ungespeicherten Änderungen bleiben (ihr Speichern meldet dann den Konflikt). */
@@ -478,6 +506,8 @@ gestalte();reiter('liste');
 (async()=>{let a;try{const kp=fetch('/api/klassen'),bp=fetch('/api/bilder'+(SATZ_L?'?satz=kodytek':''));klassenSetzen(await(await kp).json());a=await(await bp).json()}catch(e){return fehler('Keine Verbindung zu Neurolign.')}
  for(const x of a){IDS.push(x.name);B[x.name]={src:`/zuschnitt/${x.name}.jpg`,klein:`/zuschnitt/${x.name}_k.jpg`,name:x.titel,balken:x.balken,seite:x.seite,nr:x.nr,nb:x.name_b||'',frei:!!x.frei,laengs:x.laengs_mm,mmpx:x.mm_je_px||null,roh:x.objekte,zv:x.zeit||null,bsh:!!x.bsh,lam:x.lamelle_mm||null,fw:x.fugen_winkel??null};st[x.name]={o:(x.objekte||[]),zeit:x.zeit&&uhrzeit(x.zeit),dreck:false,h:[],v:[]}}
  if(!IDS.length){$('leerseite').hidden=false;$('leerseite').innerHTML='<p>Noch keine Fotos.</p><a href="/">Zur Aufnahme</a>';$('aktion').hidden=$('sp').hidden=true;return}
+ const wieder=entwurfHolen();
  const w=new URLSearchParams(location.search).get('balken'),l=w?a.filter(x=>x.balken===w).map(x=>x.name):IDS;
  const fo=new URLSearchParams(location.search).get('foto'); // aus der 3D-Ansicht: genau dieses Foto (Jan 30.11.2026)
- await oeffne(fo&&st[fo]?fo:(l.length?l:IDS).find(i=>!st[i].zeit||offen(i))||(l[0]||IDS[0]));if(id)new ResizeObserver(()=>bildZ()).observe(sv)})();
+ await oeffne(fo&&st[fo]?fo:wieder[0]||(l.length?l:IDS).find(i=>!st[i].zeit||offen(i))||(l[0]||IDS[0]));if(id)new ResizeObserver(()=>bildZ()).observe(sv);
+ if(wieder.length){filmBau();sag(`Ungespeicherte Änderungen zurückgeholt (${wieder.length==1?name(wieder[0]):wieder.length+' Fotos'}). Prüfen und speichern.`,null,null,true)}})();

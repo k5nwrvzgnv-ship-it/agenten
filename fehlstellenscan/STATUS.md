@@ -172,6 +172,17 @@ die können später als Dateien Eingabe werden).
   einen Punkt entfernt ihn (mindestens 3 bleiben); Doppelklick selbst erkannt (Chrome meldet detail 0), gilt auch
   fürs Löschen von Rissen-Punkten. Empfehlung Vorlabel: erst Äste/Löcher der KI-Sicht bestätigen oder Risse-Klasse
   wählen, dann Risse mit nacht-n150 bei 0,15.
+- Absicherung Labeln (Jan 02.12.2026, „Felix will labeln, ich bin offline“; live, Dienst 09:57 neu gestartet):
+  Ungespeicherte Änderungen sichert labeln.js alle 4 s und beim Verlassen im Browser (localStorage nl-entwurf:<Foto>,
+  mit Server-Stand). Nach Absturz oder Neuladen kommen sie zurück (Hinweis, Foto öffnet zuerst, als geändert markiert),
+  wenn der Server-Stand gleich ist; sonst bleibt der Entwurf liegen, Hinweis „nicht übernommen“. Gespeichert = Entwurf
+  weg, nach 14 Tagen weg. Dazu: nie geöffnete Fotos mit ungespeicherter Änderung (Entwurf, fehlgeschlagenes
+  Gruppen-Speichern) verlieren sie beim Öffnen nicht mehr (messen baut aus st statt roh). Grenze fürs Speichern eines
+  Fotos 8 MB statt 1 MB (server.MAX_LABEL; größtes Foto B021 S1 001 lag bei 0,5 MB). Test
+  test_grosses_label_geht_durch; Entwurfslogik nur mit Node an einer Nachbildung geprüft (7 Fälle), nicht im echten
+  Browser (Playwright-Installation nicht erlaubt). Sicherung aller Labels und Verläufe vor dem Tag:
+  data/neurolign/sicherung-labels-20261202-095727.tar.gz. Unverändert schon vorhanden: atomares Schreiben, Schutz
+  gegen Überschreiben (stand), Verlauf jeder Fassung in <Foto>.verlauf.jsonl.
 - Labeln: Kopieren, Kanten, Ecken (Jan 30.11.2026, live, Dienst neu gestartet; am Mac noch alter Stand).
   Strg+C/Strg+V (Knöpfe: Kopieren neben Löschen, Einfügen in der Werkzeugleiste, nur wenn die Ablage voll ist)
   bringt gewählte Befunde an dieselbe Stelle (Anteile der Bildseiten) eines anderen Fotos, bestätigt; Ablage im

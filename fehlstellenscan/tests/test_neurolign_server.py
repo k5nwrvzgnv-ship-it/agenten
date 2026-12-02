@@ -176,6 +176,17 @@ class Servermodus(unittest.TestCase):
         st, _ = self.ruf("/api/label", {"name": name, "stand": a["zeit"], "objekte": []}, wer="felix")
         self.assertEqual(st, 200)
 
+    def test_grosses_label_geht_durch(self):
+        """Viele lange Risse: über 1 MB Anfrage, das Speichern darf nicht an der Grenze scheitern (02.12.2026)."""
+        kennung = self.balken()
+        self.ruf(f"/api/hochladen?balken={kennung}&seite=1", roh=jpeg(), wer="henri")
+        name = self.ruf("/api/bilder")[1][0]["name"]
+        umriss = [[round(0.1 + 0.8 * i / 1999, 6), round(0.2 + 0.1 * (i % 7) / 7, 6)] for i in range(2000)]
+        objekte = [{"k": 0, "ok": True, "p": umriss} for _ in range(30)]
+        self.assertGreater(len(json.dumps(objekte)), 1_000_000)
+        st, a = self.ruf("/api/label", {"name": name, "stand": None, "objekte": objekte}, wer="felix")
+        self.assertEqual(st, 200, a)
+
     def test_labels_zeigen_wer_angelegt_und_geaendert_hat(self):
         kennung = self.balken()
         self.ruf(f"/api/hochladen?balken={kennung}&seite=1", roh=jpeg(), wer="henri")
