@@ -57,6 +57,51 @@ Balkengewichts (Annahme):
 Dafür reicht die Fußtraverse von Y -300 bis +550 (850 lang). Mit 700 wie in Index A kippt der Bock beim Auflegen.
 Die Holzschiene biegt sich zwischen den Böcken (1.400) unter 70 % der Bodenlast um 2,2 mm (E 11.000, Annahme).
 
+### Neigung 15° statt 20° (Henri 01.12.2026): geprüft, bleibt 20°
+
+Gerechnet mit `auslegung` bei beiden Winkeln (70 kg, G = 687 N; kurzer Balken 1 m mit 25 kg):
+
+| Größe | 20° | 15° |
+|---|---:|---:|
+| Kraft an den Anschlag, 70 kg (G·sin) | 235 N | 178 N |
+| Kraft an den Anschlag, 25 kg | 84 N | 63 N |
+| Last auf die Bodenrollen, 70 kg (G·cos) | 645 N | 663 N |
+| Balken gleitet quer von selbst an den Anschlag, wenn μ unter | 0,36 | 0,27 |
+| Kippsicherheit Bock, Auflegen / Anschieben | 55 / 179 mm | 54 / 184 mm |
+| Bildfelder, Kameraabstände, Laserfächer | unverändert | unverändert |
+
+- **Entscheidend ist das Quergleiten.** Die Bodenrollen drehen nur längs. Quer muss der Balken auf ihnen
+  gleiten. Von selbst an den Anschlag rutscht er nur bei μ < tan(Neigung). Für Holz auf Stahl liegt μ nach
+  Tabellenwerten etwa bei 0,2 bis 0,6. Für raues Altholz ist eher das obere Ende zu erwarten. Gemessen ist das
+  nicht. Nötige Neigung nach μ: 0,25 → 14°, 0,30 → 17°, 0,40 → 22°, 0,50 → 27°. Bei 15° rutscht der Balken
+  also nur auf glatter Oberfläche nach. Bei 20° reicht es bis μ 0,36.
+- **Liegt der Balken am Anschlag, hält er bei beiden Winkeln.** Reibung und Hangabtrieb drücken dann in
+  dieselbe Richtung. Kritisch ist das Nachrutschen: beim Auflegen, wenn der Balken beim Schieben seitlich
+  weggedrückt wird und wenn ein krummer (Säbelwuchs) oder verdrehter Balken wandert, weil die Anlagepunkte am
+  Anschlag beim Vorschub wechseln. Dann liegt die Fläche nicht mehr am Anschlag an. Die seitliche Kamera
+  (Abstand 260) und der Laser messen dann falsch.
+- **Krumme Balken legt die Schwerkraft bei keinem Winkel gerade.** Ein Balken mit Säbelwuchs liegt an zwei
+  Punkten an. Der Spalt dazwischen bleibt gleich, egal wie steil die Bahn ist.
+- **Geometrie:** Alle Kamera- und Laserlagen sind im Balkensystem festgelegt und ändern sich nicht. In der Welt
+  verschieben sie sich um weniger als 30 mm. Die untere Kamera liegt bei 15° auf 453 mm Höhe, bei 20° auf 472 mm.
+  Die Kippsicherheit der Böcke bleibt praktisch gleich.
+- **Was 15° bringt:** 3 % mehr Last auf die Bodenrollen (unkritisch, Sicherheit 2,4). Der Balken liegt etwas
+  flacher und lässt sich leichter auflegen. Sonst nichts Messbares.
+
+Ergebnis: bei 20° bleiben. Mit 15° gewinnt man fast nichts und verliert ein Viertel der Kraft, die den Balken an
+den Anschlag zieht. Bei Altholz mit μ über 0,27 rutscht er dann gar nicht mehr von selbst nach. Klären lässt
+sich das mit einem einfachen Versuch: ein Stück typisches Altholz quer auf eine Stahlrolle oder ein Stahlrohr
+legen und neigen, bis es rutscht. Der Winkel, bei dem es rutscht, ist die Mindestneigung. Liegt er bei 20° oder
+darüber, braucht es mehr Neigung, eine Gleitleiste mit kleinem μ unter dem Balken oder eine Andruckrolle.
+
+### Ansichten (ansichten/)
+
+Schattierte Ansichten aus dem 3D-Modell (`python -m konstruktion.ansicht3d ZIEL [--kipp GRAD] [NAME ...]`, mit
+Speichergrenze wie bauen.py, etwa 40 s): `anlage-isometrie.png` (Gesamtanlage, Balken 2,5 m mitten im Durchlauf),
+`station-schraeg-vorn.png`, `station-stirn.png` und `vergleich-20-15-grad.png` (Stirnansicht 20° gegen 15°;
+`--kipp` dreht nur das Bild, die Auslegung bleibt bei KIPP_GRAD). Gerendert ohne CAD-Programm (Tiefenpuffer in
+numpy). Für die Ansichten gibt es keinen Connector.
+
 ## Blätter (zeichnungssatz-scanner.pdf)
 
 | Nr. | Inhalt |

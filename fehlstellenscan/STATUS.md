@@ -24,6 +24,13 @@ die können später als Dateien Eingabe werden).
   test_schreibschutz (iPhone-App-Quellen aufnahme/app ohne Schreibschutz, vorher schon rot, Sache des Hauptordners).
   Maßänderungen setzt Rüdiger selbst um (siehe Gruppen-Bot Rüdiger, data/konstruktion/aenderungen.json, Versionen
   ab Index C); Bauform-Wünsche aus data/konstruktion/wuensche.jsonl hier im Code einbauen, erledigte tragen „erledigt“.
+- Henris Wunsch Index B (01.12. 23:45, wuensche.jsonl, noch nicht „erledigt“): Teil 2 Neigung 15° geprüft (02.12.),
+  Ergebnis bei 20° bleiben (Quergleiten: rutscht nur bei μ < 0,27 statt 0,36 nach, Anschlagkraft 178 statt 235 N,
+  sonst kaum ein Unterschied), Zahlen in docs/konstruktion/README.md. Mindestneigung per Kippversuch mit Altholz auf
+  einer Stahlrolle messen. Teil 3 Ansichten: konstruktion/ansicht3d.py (numpy-Tiefenpuffer, kein neues Paket, kein
+  Connector dafür vorhanden), Bilder in docs/konstruktion/ansichten/, tests/test_konstruktion_ansicht3d.py. Offen:
+  Teil 1 kürzester Balken 1,0 m (Rollenlücken höchstens 500, Rollen in der Station), danach Ansichten neu erzeugen.
+  Nichts an die Gruppe gesendet.
 
 ## Ziele und Wettbewerb (Jan 12.11.2026)
 - Ziele: (1) Forschungsprojekt HNEE. (2) Mit Prototyp und Projekt auf die Ausschreibung der TU für einen
