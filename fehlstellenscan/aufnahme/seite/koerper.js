@@ -3,7 +3,7 @@
 // Seite 1 vorn, die Höhe (Seiten 1 und 3) steht senkrecht.
 const $=s=>document.querySelector(s),buehne=$('#kbuehne'),kk=$('#kk');
 const START={rx:-22,ry:-32,rz:0,zoom:1,px:0,py:0};let modus='globus'; // globus = Ziehen dreht, hand = Ziehen verschiebt
-let A={...START},M=null,id=null,bilder={},weg={},gebaut=1,warte=null,pxmm=1,FS={},KLASSE={},fsAn=false,WAHL=null;
+let A={...START},M=null,id=null,bilder={},weg={},gebaut=1,warte=null,pxmm=1,FS={},KLASSE={},fsAn=false,WAHL=null,durch=0,durchZuletzt=.7;
 // Fehlstellen (Jan 30.11.2026): Labels der Fotos auf den Seiten (kette.koerper -> koerperlabel.py), Farbe wie in Labeln:
 // eigene Farbe der Klasse, sonst Farbe ihrer Gruppe aus Jans Satz "neon" (labeln-optik.js, dort Farbkraft 1).
 const NEON=['#00e0ea','#ff3fa4','#a48dff','#ff9a3d','#5c9dff','#6bea7f'],GRUPPENFARBE=n=>n<6?NEON[[0,3,1,4,5,2][n]]:`hsl(${(n*137)%360} 85% ${n%2?72:60}%)`;
@@ -37,7 +37,7 @@ function bauen(){
  for(const s of[1,-1]){const w=W2*k,h=W1*k;
   fl.push(`<div class="kf ende" style="width:${w}px;height:${h}px;left:${-w/2}px;top:${-h/2}px;transform:rotateY(${90*s}deg) translateZ(${L*k/2}px)"></div>`)}
  // ohne Übergang, sonst läuft scale() zurück auf 1, während die Maße schon springen
- const frei=!kk.classList.contains('ziehen');kk.classList.add('ziehen');kk.innerHTML=fl.join('');zeigen();
+ durchSetzen();const frei=!kk.classList.contains('ziehen');kk.classList.add('ziehen');kk.innerHTML=fl.join('');zeigen();
  if(frei)requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!zug)kk.classList.remove('ziehen')}))}
 
 function vorn(){ // Fläche, die am meisten zum Betrachter zeigt: '1' bis '4' oder Stirnseite 'e-1' (links), 'e1' (rechts)
@@ -48,6 +48,8 @@ function vorn(){ // Fläche, die am meisten zum Betrachter zeigt: '1' bis '4' od
 
 function zeigen(){clearTimeout(warte);if(A.zoom!==gebaut)warte=setTimeout(bauen,180);kk.style.transform=`translate(${A.px}px,${A.py}px) scale(${A.zoom/gebaut}) rotateZ(${A.rz}deg) rotateX(${A.rx}deg) rotateY(${A.ry}deg)`;const v=vorn();
  for(const b of document.querySelectorAll('#kseiten button'))b.setAttribute('aria-pressed',String(b.dataset.s===v));
+ // Durchsicht: abgewandte Seiten markieren, ihre Fehlstellen liegen blasser dahinter
+ if(durch)kk.querySelectorAll('.kf[data-s]').forEach(el=>el.classList.toggle('ab',!seiteZu(+el.dataset.s)));
  kw.style.transform=`rotateZ(${A.rz}deg) rotateX(${A.rx}deg) rotateY(${A.ry}deg)`;wuerfelKlick();
  achsenBald()}
 
@@ -148,7 +150,7 @@ async function laden(){
   const [K,kl]=await Promise.all([json('/api/koerper?id='+encodeURIComponent(id)),json('/api/klassen').catch(()=>null)]);
   if(kl)for(const k of kl.klassen){const n=kl.gruppen.indexOf(k.gruppe);KLASSE[k.id]={name:k.name,farbe:k.farbe||GRUPPENFARBE(n<0?0:n)}}
   FS=Object.fromEntries(Object.entries(K.fehlstellen||{}).map(([n,f])=>[n,Array.isArray(f)?{streifen:[[0,M.L]],objekte:f.map(o=>({...o,s:0}))}:f])); // Liste = älteres Programm am Mac
-  const zahl=Object.values(FS).reduce((a,f)=>a+f.objekte.length,0);$('#kfehl').hidden=!zahl;
+  const zahl=Object.values(FS).reduce((a,f)=>a+f.objekte.length,0);$('#kfehl').hidden=!zahl;$('#kdurch').hidden=!zahl||!fsAn;
   $('#kfehl').title=`Fehlstellen: ${zahl} (F)`;$('#kfehl').setAttribute('aria-label',`Fehlstellen, ${zahl}`);
   // unplausible Seiten (schief, falsches Maß) nicht aufkleben, sondern rot markiert schraffieren
   for(const [n,s] of Object.entries(K.seiten)){if(s.grund)weg[n]=s.grund;else{const km=s.kacheln_mm,L=km?km.reduce((x,y)=>x+y,0):1;let a=0;
@@ -165,7 +167,9 @@ const zNorm=([x,y,z])=>{const g=Math.PI/180,rx=A.rx*g,ry=A.ry*g;return y*Math.si
 const seiteZu=i=>{const t=(i-1)*Math.PI/2;return zNorm([0,-Math.sin(t),Math.cos(t)])>.02};
 const mm=v=>Math.round(v).toLocaleString('de-DE'),proz=v=>Math.round(100*v)+' %';
 function antippen(x,y){
- const el=(fsAn?document.elementsFromPoint(x,y):[]).find(e=>e.dataset?.o&&seiteZu(+e.dataset.o.split(':')[0]));
+ // durchsichtig: vorn getroffene zuerst, sonst die auf der Rückseite
+ const alle=(fsAn?document.elementsFromPoint(x,y):[]).filter(e=>e.dataset?.o),vorn=e=>seiteZu(+e.dataset.o.split(':')[0]);
+ const el=alle.find(vorn)||(durch?alle[0]:null);
  if(!el)return infoZu();const [i,j]=el.dataset.o.split(':').map(Number);WAHL=[i,j];bauen();infoAuf(i,FS[i].objekte[j],x,y)}
 function infoAuf(i,o,x,y){const k=KLASSE[o.k]||{name:'Klasse '+o.k,farbe:'#fff'},box=$('#kinfo'),xs=o.p.map(q=>q[0]),ys=o.p.map(q=>q[1]);
  const laenge=o.l?o.l.slice(1).reduce((s,q,n)=>s+Math.hypot(q[0]-o.l[n][0],q[1]-o.l[n][1]),0):0;
@@ -201,7 +205,7 @@ buehne.addEventListener('dblclick',()=>{A={...START};zeigen()});
 buehne.addEventListener('keydown',e=>{const s=(modus==='hand')!==e.shiftKey?{ArrowLeft:['px',-40],ArrowRight:['px',40],ArrowUp:['py',-40],ArrowDown:['py',40]}[e.key]:{ArrowLeft:['ry',-15],ArrowRight:['ry',15],ArrowUp:['rx',15],ArrowDown:['rx',-15]}[e.key];
  if(e.key==='h'||e.key==='g'){return werkzeug(e.key==='h'?'hand':'globus')}
  if(s){A[s[0]]+=s[1]}else if(e.key==='+'||e.key==='='){A.zoom=Math.min(8,A.zoom*1.2)}else if(e.key==='-'){A.zoom=Math.max(.3,A.zoom/1.2)}
- else if(e.key==='0'||e.key==='Home'){A={...START}}else if(/^[1-4]$/.test(e.key)){return seiteNachVorn(+e.key)} else if(e.key==='k'){return achsenAn(aus())}else if(e.key==='f'&&!$('#kfehl').hidden){return fehlAn(!fsAn)}else return;
+ else if(e.key==='0'||e.key==='Home'){A={...START}}else if(/^[1-4]$/.test(e.key)){return seiteNachVorn(+e.key)} else if(e.key==='k'){return achsenAn(aus())}else if(e.key==='f'&&!$('#kfehl').hidden){return fehlAn(!fsAn)}else if(e.key==='d'&&!$('#kdurch').hidden){return durchAuf(durch?0:durchZuletzt)}else return;
  e.preventDefault();zeigen()});
 // Zurück in die Galerie: kommt man von dort, wie Zurück im Browser (Lage in der Liste bleibt)
 $('#kgalerie').onclick=e=>{try{if(new URL(document.referrer).pathname==='/galerie'&&new URL(document.referrer).host===location.host&&history.length>1){e.preventDefault();history.back()}}catch(x){}};
@@ -211,7 +215,19 @@ werkzeug(modus);
 $('#kzurueck').onclick=()=>{A={...START};zeigen()};
 addEventListener('resize',bauen);
 try{achsenAn(!!localStorage.kachsen)}catch(e){achsenAn(false)}
-function fehlAn(an){fsAn=an;if(!an){$('#kinfo').hidden=true;WAHL=null}$('#kfehl').setAttribute('aria-pressed',String(an));try{localStorage.kfehl=an?'1':''}catch(e){}bauen()}
+function fehlAn(an){fsAn=an;$('#kdurch').hidden=!an;if(!an){$('#kinfo').hidden=true;WAHL=null}$('#kfehl').setAttribute('aria-pressed',String(an));try{localStorage.kfehl=an?'1':''}catch(e){}bauen()}
 $('#kfehl').onclick=()=>fehlAn(!fsAn);
 try{fsAn=!!localStorage.kfehl}catch(e){}$('#kfehl').setAttribute('aria-pressed',String(fsAn));
+// Durchsicht (Jan 02.12.2026): bei gezeigten Fehlstellen den Balken durchsichtig machen, um Fehlstellen dahinter zu sehen,
+// z. B. ob Risse einander gegenüberliegen. 0 = deckend, höchstens 90 %. Rückseiten werden sichtbar (Fehlstellen dort
+// liegen an ihrer echten Stelle im Raum), Doppelklick oder D stellt auf deckend und zurück.
+const durchRegler=$('#kdurch input');
+function durchSetzen(){const an=fsAn&&durch>0;kk.classList.toggle('durch',an);kk.style.setProperty('--durch',an?durch:0);
+ if(!an)kk.querySelectorAll('.kf.ab').forEach(el=>el.classList.remove('ab'))}
+function durchAuf(w){durch=Math.max(0,Math.min(.9,w));if(durch)durchZuletzt=durch;durchRegler.value=Math.round(durch*100);
+ durchRegler.setAttribute('aria-valuetext',Math.round(durch*100)+' %');try{localStorage.kdurch=durch}catch(e){}durchSetzen();zeigen()}
+durchRegler.oninput=()=>durchAuf(durchRegler.value/100);
+durchRegler.ondblclick=()=>durchAuf(0);
+$('#kdurch').hidden=true;
+try{durch=Math.max(0,Math.min(.9,+localStorage.kdurch||0));if(durch)durchZuletzt=durch}catch(e){}durchRegler.value=Math.round(durch*100);
 laden();

@@ -896,6 +896,10 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   ··· zeigt Foto, Konfidenz, Quelle, Fläche oder Breite, angelegt/geändert, bestätigt. Knopf öffnet Labeln mit
   ?foto=<Name> (neu in labeln.js). Esc oder Kreuz schließt. An B005 geprüft: Vorlabel-Risse liegen schon im Zuschnitt ein paar mm neben dem Riss. Alte Körper ohne abb rechnen von selbst neu (koerper_veraltet). Tests: test_koerper TestAbbildung
   (gerade, schräg, gespiegelt, senkrecht), test_koerperlabel.
+  Durchsicht (Jan 02.12.2026, Regler neben F, nur bei gezeigten Fehlstellen, Taste D, Doppelklick = deckend, gemerkt in
+  localStorage kdurch, 0 bis 90 %): Fotos blasser, Rückseiten sichtbar (backface-visibility), Fehlstellen bleiben
+  kräftig, die abgewandter Seiten mit 60 % Deckkraft; so sieht man z. B., ob Risse einander gegenüberliegen. Klick
+  trifft vorn zuerst, sonst hinten. Per Playwright an B005 geprüft (1440/390 px), keine eigenen Tests (nur Oberfläche).
   Geprüft mit Playwright an B002-Kopie (8 Fehlstellen auf S2/S4 sitzen auf den Ästen; Würfel, Pfeile; 1440/390 px,
   axe ohne Befund), nicht am Mac.
 - Galerie (Jan 26.11.2026, „gleichzeitig Gruppen fürs Training zuordnen, per Drag and Drop“): /galerie (nur Mac-Modus,

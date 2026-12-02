@@ -77,3 +77,11 @@
 #kinfo dl{margin:0 4px 8px 0;font-size:13px}#kinfo dd{overflow-wrap:anywhere}
 #kinfo .tun{display:flex;justify-content:flex-end;gap:4px}#kinfo .tun .sy{min-height:32px;width:36px;background:var(--m);border-radius:3px;display:grid;place-items:center;color:var(--t);text-decoration:none}
 #kinfo .tun .sy:hover{background:var(--r)}
+/* Durchsicht: Fotos und Flächen blasser, Rückseiten sichtbar, Kanten hell; Fehlstellen bleiben kräftig, hinten blasser */
+#kk.durch .kf{backface-visibility:visible;background:none;outline:1px solid #ffffff40}
+#kk.durch .kf.bild{background-color:rgb(42 32 22/calc(1 - var(--durch)))}
+#kk.durch .kf>i{opacity:calc(1 - var(--durch))}
+#kk.durch .kf.ab .kfs{opacity:.6}
+#kdurch{display:flex;align-items:center;gap:6px;color:var(--l)}#kdurch[hidden]{display:none}
+#kdurch .ic{flex:none}#kdurch input{width:110px;accent-color:var(--w)}
+@media(max-width:800px){#kdurch input{width:90px}}
