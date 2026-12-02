@@ -172,6 +172,16 @@ die können später als Dateien Eingabe werden).
   einen Punkt entfernt ihn (mindestens 3 bleiben); Doppelklick selbst erkannt (Chrome meldet detail 0), gilt auch
   fürs Löschen von Rissen-Punkten. Empfehlung Vorlabel: erst Äste/Löcher der KI-Sicht bestätigen oder Risse-Klasse
   wählen, dann Risse mit nacht-n150 bei 0,15.
+- Labeln mit iPad und Apple Pencil (Jan 02.12.2026 „mit Pencil statt am Laptop rumklicken“; nur labeln.js, live ohne
+  Neustart): Stift zieht einen Befund in einem Zug, ohne vorher Zeichnen zu wählen. Ende nah am Anfang (unter 30
+  Bildschirmpunkten oder einem Fünftel der Länge) = Umriss mit der zuletzt gewählten Klasse, Überstand über den Anfang
+  abgeschnitten; sonst Riss-Linie (wie Enter beim Polygon). Ausgedünnt per Douglas-Peucker (1 bzw. 1,5 Bildschirmpunkte),
+  kürzer als 8 Punkte zählt nicht. Stift tippen wählt wie Klick, Stift auf Griffen zieht Punkte wie bisher, im
+  Zeichenmodus mit Ellipse/Rechteck zieht der Stift die Form auf. Sobald ein Stift da war, setzen Finger keine Punkte
+  und wählen nichts mehr, sie schieben und zoomen nur (Handballen). Maus und Finger ohne Stift unverändert.
+  Rückgängig, Bestätigen, Speichern, Löschen, Klasse gab es schon als Knöpfe. Reine Logik dp/strichForm in
+  tests/js/labeln_stift.mjs (8 Fälle), Ablauf per Playwright an B005-Kopie mit nachgestellten Pen-/Touch-Ereignissen
+  (1180 x 820), nicht am echten iPad und nicht in Safari.
 - Absicherung Labeln (Jan 02.12.2026, „Felix will labeln, ich bin offline“; live, Dienst 09:57 neu gestartet):
   Ungespeicherte Änderungen sichert labeln.js alle 4 s und beim Verlassen im Browser (localStorage nl-entwurf:<Foto>,
   mit Server-Stand). Nach Absturz oder Neuladen kommen sie zurück (Hinweis, Foto öffnet zuerst, als geändert markiert),

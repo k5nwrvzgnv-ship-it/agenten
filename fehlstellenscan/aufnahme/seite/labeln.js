@@ -19,6 +19,8 @@ const flae=p=>p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a[0]*b[1]-b[
 function ber(p,n){const L=[0];p.forEach((a,i)=>{const b=p[(i+1)%p.length];L.push(L[i]+Math.hypot(b[0]-a[0],b[1]-a[1]))});const o=[];let j=0;for(let k=0;k<n;k++){const t=L[p.length]*k/n;while(j<p.length-1&&L[j+1]<t)j++;const a=p[j],b=p[(j+1)%p.length],f=(t-L[j])/((L[j+1]-L[j])||1);o.push([a[0]+f*(b[0]-a[0]),a[1]+f*(b[1]-a[1])])}return o}
 const obj=(k,c,p)=>({k,c,b:ber(flae(p)<0?[...p].reverse():p,kl(Math.round(p.reduce((s,a,i)=>{const q=p[(i+1)%p.length];return s+Math.hypot(q[0]-a[0],q[1]-a[1])},0)/B[id].lmm*80),28,120)),r:0,g:0,ok:false});
 const st={};
+/* Apple Pencil (Jan 02.12.2026): sobald ein Stift da war, zeichnet nur er; Finger schieben und zoomen nur (Handballen) */
+let strich=null,stiftDa=false;
 let letzte=1,id=null,sel=-1,pkt=0,zeich=null,maus=null,zieh=null,pan=null,nur=false,mehr=false,auf=false,messAuf=false,V=null,uhr,tab='liste';
 const S=()=>st[id],akt=()=>S().o[sel],px=()=>!!B[id].px,name=i=>B[i].name||i,offen=i=>st[i].o.filter(o=>!o.ok).length;
 /* Catmull-Rom zentripetal (Abstände hoch 0,5), wie linien.spline: die gleichmäßige Fassung schoss bei ungleich langen
@@ -27,6 +29,17 @@ function crPunkte(a,b,c,d,n){const D=(u,v)=>Math.hypot(v[0]-u[0],v[1]-u[1])**.5,
  let d0=D(a,b),d2=D(c,d);if(d0<1e-9)d0=d1;if(d2<1e-9)d2=d1;
  const m1=[0,1].map(j=>((b[j]-a[j])/d0-(c[j]-a[j])/(d0+d1)+(c[j]-b[j])/d1)*d1),m2=[0,1].map(j=>((c[j]-b[j])/d1-(d[j]-b[j])/(d1+d2)+(d[j]-c[j])/d2)*d1);
  for(let k=1;k<=n;k++){const t=k/n,t2=t*t,t3=t2*t;o.push([0,1].map(j=>(2*t3-3*t2+1)*b[j]+(t3-2*t2+t)*m1[j]+(3*t2-2*t3)*c[j]+(t3-t2)*m2[j]))}return o}
+/* Stift-Strich (Jan 02.12.2026, iPad mit Pencil): dp dünnt nach Douglas-Peucker mit Toleranz t aus. strichForm sagt,
+   was ein Strich in einem Zug ist: Ende nah am Anfang (unter 30 Bildschirmpunkten oder einem Fünftel der Länge) heißt
+   Umriss, sonst Linie (Riss); kürzer als 8 Punkte heißt nichts. px = mm je Bildschirmpunkt. */
+function dp(p,t){if(p.length<3)return p.map(q=>[...q]);const a=p[0],b=p.at(-1),dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);let m=0,j=0;
+ for(let i=1;i<p.length-1;i++){const d=L<1e-9?Math.hypot(p[i][0]-a[0],p[i][1]-a[1]):Math.abs(dy*(p[i][0]-a[0])-dx*(p[i][1]-a[1]))/L;if(d>m){m=d;j=i}}
+ if(m<=t)return[[...a],[...b]];return[...dp(p.slice(0,j+1),t).slice(0,-1),...dp(p.slice(j),t)]}
+/* Über den Anfang hinaus gezogen: geschnitten wird in der zweiten Hälfte am Punkt, der dem Anfang am nächsten liegt. */
+function strichForm(p,px){const c=[0];for(let i=1;i<p.length;i++)c.push(c[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));const L=c.at(-1);if(p.length<2||L<8*px)return{art:null,p:[]};
+ let j=p.length-1,luecke=Infinity;for(let i=0;i<p.length;i++)if(c[i]>=L/2){const d=Math.hypot(p[i][0]-p[0][0],p[i][1]-p[0][1]);if(d<luecke){luecke=d;j=i}}
+ if(luecke<Math.max(30*px,.2*c[j])){const q=dp(p.slice(0,j+1),px);if(q.length>3&&Math.hypot(q.at(-1)[0]-q[0][0],q.at(-1)[1]-q[0][1])<2*px)q.pop();return q.length>=3?{art:'umriss',p:q}:{art:null,p:[]}}
+ return{art:'linie',p:dp(p,1.5*px)}}
 function spline(p,st){if(p.length<2)return p.map(q=>[...q]);const q=[p[0],...p,p.at(-1)],o=[[...p[0]]];for(let i=1;i<q.length-2;i++){const b=q[i],c=q[i+1];
  o.push(...crPunkte(q[i-1],b,c,q[i+2],Math.max(1,Math.ceil(Math.hypot(c[0]-b[0],c[1]-b[1])/Math.max(st,1e-9)))))}return o}
 /* Stück s der Kurve (zwischen Punkt s und s+1), mit denselben Tangenten wie spline() */
@@ -152,7 +165,7 @@ function bildZ(){ewZug++;const sv=$('bild'),r=sv.getBoundingClientRect();if(!r.w
   const E=new Set(o.e||[]);p.forEach((q,j)=>{const hier=auf&&j==pkt,ek=E.has(j)||amRand(q);if(p.length>WENIG&&j%(T?4:2)&&!hier&&!ek)return;const g=(hier?w.pgr+3:w.pgr)*(ek?1.2:1);if(w.punkte!='aus'||hier||ek)s+=`<rect x="${q[0]-g*z}" y="${q[1]-g*z}" width="${2*g*z}" height="${2*g*z}" rx="${ek?0:w.punkte=='rund'?g*z:0}" ${ek?`transform="rotate(45 ${q[0]} ${q[1]})"`:''} fill="${hier?W().akzent:W().auswahl}" stroke="${DUNKEL}" stroke-width="${z}" pointer-events="none"/><circle class="pk" data-p="${j}" cx="${q[0]}" cy="${q[1]}" r="${(T?16:11)*z}" fill="transparent"/>`});
   tags+=tag((li+re)/2,ob-32*z<0?un+12*z:ob-32*z,w.schild=='kurz'?bu(i):`${bu(i)} ${K[o.k][0]}, ${gr(p)}`,W().auswahl,'m')}}
  s+=tags;if(F)s+=fSvg(z,T);
- if(zeich&&zeich.length){const l=[...zeich,maus||zeich.at(-1)].join(' ');s+=`<polyline points="${l}" fill="none" stroke="${DUNKEL}" stroke-width="${(sw+2.500*w.saum)*z}"/><polyline points="${l}" fill="none" stroke="${W().auswahl}" stroke-width="${sw*z}"/>`;zeich.forEach((q,i)=>{const g=(i?4:8)*z;s+=`<rect x="${q[0]-g}" y="${q[1]-g}" width="${2*g}" height="${2*g}" fill="${W().auswahl}" stroke="${DUNKEL}" stroke-width="${z}"/>`})}}
+ if(zeich&&zeich.length){const l=[...zeich,maus||zeich.at(-1)].join(' ');s+=`<polyline points="${l}" fill="none" stroke="${DUNKEL}" stroke-width="${(sw+2.500*w.saum)*z}"/><polyline points="${l}" fill="none" stroke="${W().auswahl}" stroke-width="${sw*z}"/>`;(strich?zeich.slice(0,1):zeich).forEach((q,i)=>{const g=(i?4:8)*z;s+=`<rect x="${q[0]-g}" y="${q[1]-g}" width="${2*g}" height="${2*g}" fill="${W().auswahl}" stroke="${DUNKEL}" stroke-width="${z}"/>`})}}
  if(zf){const d=pfad(zfPunkte(zf));s+=`<path d="${d}" fill="none" stroke="${DUNKEL}" stroke-width="${(sw+2.500*w.saum)*z}" pointer-events="none"/><path d="${d}" fill="none" stroke="${W().auswahl}" stroke-width="${sw*z}" pointer-events="none"/>`}
  s+=MS.linealSvg(z);hgBild(sv).innerHTML=s;sv.classList.toggle('zeichnen',!!zeich);$('fit').hidden=voll()&&V[2]<=B[id].lmm+.01&&Math.abs(V[0])<.01&&Math.abs(V[1])<.01;$('minus').disabled=V[2]>=B[id].lmm*1.6-.01;$('plus').disabled=V[2]<=12.01;
  const ein=px()?B[id].px:1,ziel=90*z*ein,e=10**Math.floor(Math.log10(ziel)),n=[5,2,1].find(x=>x*e<=ziel)*e;$('mstt').textContent=n+(px()?' px':' mm');$('mstb').style.width=n/ein/z+'px';knoepfe()}
@@ -483,7 +496,7 @@ const fang=q=>{const r=8/sv.getScreenCTM().a,L=B[id].lmm,Q=B[id].qmm;return[q[0]
 /* Doppelklick auf einen Punkt selbst erkennen: Chrome meldet bei pointerdown oft detail 0 (Jan 30.11.2026) */
 let doppelLetzt={t:0,j:null},doppelZuletzt=false;
 function doppel(e,j){const n=performance.now(),d=e.detail>1||(n-doppelLetzt.t<450&&doppelLetzt.j===j);doppelLetzt={t:d?0:n,j};doppelZuletzt=d;return d}
-sv.onpointerdown=e=>{if(e.button)return;const a=ort(e),d=e.target.dataset;if(F&&!zeich&&fRunter(e,a,d)){sv.setPointerCapture(e.pointerId);return}if(!zeich&&MS.runter(e,drin(a))){sv.setPointerCapture(e.pointerId);return}if(!zeich&&MS.an()){pan={x:e.clientX,y:e.clientY,v:[...V],w:false,o:-1,mess:drin(a)};sv.setPointerCapture(e.pointerId);return}if(zeich&&FORM!='poly'){zf={a:fang(drin(a)),b:fang(drin(a)),s:e.shiftKey,m:e.altKey};sv.setPointerCapture(e.pointerId);return}if(zeich){const z=sv.getScreenCTM().a;if(zeich.length>2&&Math.hypot(a[0]-zeich[0][0],a[1]-zeich[0][1])*z<16){e.preventDefault();return schliess()}if(e.detail>1&&zeich.length>=2){e.preventDefault();return linieFertig()}zeich.push(fang(drin(a)));return zstand()}
+sv.onpointerdown=e=>{if(e.button)return;const a=ort(e),d=e.target.dataset;if(e.pointerType=='pen')stiftDa=true;else if(e.pointerType=='touch'&&stiftDa){pan={x:e.clientX,y:e.clientY,v:[...V],w:false,o:-1,finger:true};sv.setPointerCapture(e.pointerId);return}if(F&&!zeich&&fRunter(e,a,d)){sv.setPointerCapture(e.pointerId);return}if(!zeich&&MS.runter(e,drin(a))){sv.setPointerCapture(e.pointerId);return}if(!zeich&&MS.an()){pan={x:e.clientX,y:e.clientY,v:[...V],w:false,o:-1,mess:drin(a)};sv.setPointerCapture(e.pointerId);return}if(zeich&&FORM!='poly'){zf={a:fang(drin(a)),b:fang(drin(a)),s:e.shiftKey,m:e.altKey};sv.setPointerCapture(e.pointerId);return}if(zeich&&FORM=='poly'&&!zeich.length&&e.pointerType=='pen'){strich={p:[drin(a)],x:e.clientX,y:e.clientY,an:false,leer:false};sv.setPointerCapture(e.pointerId);return}if(zeich){const z=sv.getScreenCTM().a;if(zeich.length>2&&Math.hypot(a[0]-zeich[0][0],a[1]-zeich[0][1])*z<16){e.preventDefault();return schliess()}if(e.detail>1&&zeich.length>=2){e.preventDefault();return linieFertig()}zeich.push(fang(drin(a)));return zstand()}
  if(d.p!==undefined&&e.altKey&&akt()&&!akt().l)return ecke(+d.p);
  if(d.p!==undefined&&doppel(e,d.p)&&akt()&&!akt().l){const o=akt(),j=+d.p;if(form(o).length>3){merk();backe(o);o.b.splice(j,1);if(o.e)o.e=o.e.filter(x=>x!=j).map(x=>x>j?x-1:x);pkt=Math.min(j,o.b.length-1);mal()}return}
  if(d.lp!==undefined&&akt()&&!akt().l){const o=akt(),j=+d.lp+1;merk();backe(o);o.b.splice(j,0,fang(drin(a)));if(o.e)o.e=o.e.map(x=>x>=j?x+1:x);pkt=j;zieh={j,a,x:e.clientX,y:e.clientY,an:true,neu:true,s:o.b.map(q=>[...q])};sv.setPointerCapture(e.pointerId);return bildZ()}
@@ -492,8 +505,8 @@ sv.onpointerdown=e=>{if(e.button)return;const a=ort(e),d=e.target.dataset;if(F&&
  if(d.ln!==undefined&&akt()&&akt().l){const o=akt(),j=+d.ln+1;merk();o.l.splice(j,0,drin(a));pkt=j;zieh={j,a,x:e.clientX,y:e.clientY,an:true,neu:true,s:o.l.map(q=>[...q])};sv.setPointerCapture(e.pointerId);return bildZ()}
  /* Das gewählte Objekt am Körper ziehen verschiebt es ganz (Jan 30.11.2026, für eingefügte Befunde) */
  if(d.o!==undefined&&+d.o==sel&&!grp()&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&akt()){zieh={j:0,a,x:e.clientX,y:e.clientY,an:false,ganz:true};sv.setPointerCapture(e.pointerId);return}
- pan={x:e.clientX,y:e.clientY,v:[...V],w:false,o:d.o===undefined?-1:+d.o};sv.setPointerCapture(e.pointerId)};
-sv.onpointermove=e=>{if(fz)return fZieh(e);if(!zeich&&MS.zieh(e,drin(ort(e))))return;if(zf){zf.b=fang(drin(ort(e)));zf.s=e.shiftKey;zf.m=e.altKey;return bildZ()}if(zeich){maus=e.pointerType=='touch'?null:drin(ort(e));if(zeich.length)bildZ();return}
+ pan={x:e.clientX,y:e.clientY,v:[...V],w:false,o:d.o===undefined?-1:+d.o};if(e.pointerType=='pen'&&!MS.an()&&!F)pan.stift=drin(a);sv.setPointerCapture(e.pointerId)};
+sv.onpointermove=e=>{if(strich)return strichZieh(e);if(pan&&(pan.finger||pan.stift))return panZieh(e);if(fz)return fZieh(e);if(!zeich&&MS.zieh(e,drin(ort(e))))return;if(zf){zf.b=fang(drin(ort(e)));zf.s=e.shiftKey;zf.m=e.altKey;return bildZ()}if(zeich){maus=e.pointerType=='touch'?null:drin(ort(e));if(zeich.length)bildZ();return}
  if(zieh){const o=akt();if(!zieh.an){if(Math.hypot(e.clientX-zieh.x,e.clientY-zieh.y)<4)return;merk();backe(o);zieh.s=(o.l||o.b).map(q=>[...q]);zieh.an=true}const a=ort(e);
   if(zieh.ganz&&o.l&&o.k==FUGE){o.l=zieh.s.map(q=>drin([q[0]+a[0]-zieh.a[0],q[1]+a[1]-zieh.a[1]]));return bildZ()}
   /* Über den Bildrand schieben schneidet ab (Jan 01.12.2026): jeder Punkt wird an den Rand gelegt, mindestens ein Fünftel
@@ -502,12 +515,20 @@ sv.onpointermove=e=>{if(fz)return fZieh(e);if(!zeich&&MS.zieh(e,drin(ort(e))))re
    dx=kl(a[0]-zieh.a[0],.2*(x1-x0)-x1,L-.2*(x1-x0)-x0),dy=kl(a[1]-zieh.a[1],.2*(y1-y0)-y1,Q-.2*(y1-y0)-y0),n=s.map(q=>drin([q[0]+dx,q[1]+dy]));if(o.l)o.l=n;else o.b=n;return bildZ()}
   if(o.l){const z=sv.getScreenCTM().a,q=drin([zieh.s[zieh.j][0]+a[0]-zieh.a[0],zieh.s[zieh.j][1]+a[1]-zieh.a[1]]),t=treffer(sel,zieh.j,q,12/z);zieh.t=t;o.l[zieh.j]=t?t.q:q;return bildZ()}
   {const s0=zieh.s[zieh.j],q=fang(drin([s0[0]+a[0]-zieh.a[0],s0[1]+a[1]-zieh.a[1]]));o.b=schieb(zieh.s,zieh.j,q[0]-s0[0],q[1]-s0[1])}return bildZ()}
- if(pan){const z=sv.getScreenCTM().a,dx=e.clientX-pan.x,dy=e.clientY-pan.y;if(Math.hypot(dx,dy)>4)pan.w=true;if(pan.w){V[0]=pan.v[0]-dx/z;V[1]=pan.v[1]-dy/z;rand();if(!pan.rf)pan.rf=requestAnimationFrame(()=>{if(pan)pan.rf=0;bildZ()})}}};
-sv.onpointerup=e=>{if(zf){const f=zf;zf=null;f.s=e.shiftKey;f.m=e.altKey;return zfFertig(f)}if(fz){fz=null;return fFertig()}if(MS.hoch())return;if(zieh){const w=zieh;zieh=null;pkt=w.j;if(w.an&&w.t&&teilen(sel,w.j))sag('Geteilt.','Rückgängig',rueck);mal()}else if(pan){const p=pan;pan=null;if(p.w)return;if(p.mess)return MS.neu(p.mess);if(p.o>=0&&(e.ctrlKey||e.metaKey))return umschalten(p.o);if(p.o>=0&&e.shiftKey)return bereich(p.o);if(grp()||p.o!=sel)waehle(p.o)}};
-sv.onpointercancel=()=>{zf=null;if(fz){fz=null;fFertig()}MS.hoch();if(zieh&&zieh.an)mal();zieh=pan=null};
+ if(pan)panZieh(e)};
+function panZieh(e){const z=sv.getScreenCTM().a,dx=e.clientX-pan.x,dy=e.clientY-pan.y;if(Math.hypot(dx,dy)>4)pan.w=true;
+ if(pan.w&&pan.stift){const q=pan.stift;pan=null;zeichnen(true);strich={p:[q],x:e.clientX,y:e.clientY,an:true,leer:true};zeich=strich.p;return strichZieh(e)}
+ if(pan.w){V[0]=pan.v[0]-dx/z;V[1]=pan.v[1]-dy/z;rand();if(!pan.rf)pan.rf=requestAnimationFrame(()=>{if(pan)pan.rf=0;bildZ()})}}
+/* Stift: Strich sammeln (alle Zwischenpunkte des Pencils), Vorschau einmal je Bild */
+function strichZieh(e){const s=strich;if(!s.an){if(Math.hypot(e.clientX-s.x,e.clientY-s.y)<4)return;s.an=true;zeich=s.p;maus=null}
+ const l=e.getCoalescedEvents?e.getCoalescedEvents():[];for(const c of l.length?l:[e])s.p.push(drin(ort(c)));if(!s.rf)s.rf=requestAnimationFrame(()=>{s.rf=0;if(strich===s)bildZ()})}
+function strichAus(){const s=strich;strich=null;if(!s.an){zeich.push(fang(s.p[0]));return zstand()}const f=strichForm(s.p,1/sv.getScreenCTM().a);
+ if(!f.art){if(s.leer)return zeichnen(false);zeich=[];return zstand()}zeich=f.p;return f.art=='umriss'?schliess():linieFertig()}
+sv.onpointerup=e=>{if(strich)return strichAus();if(zf){const f=zf;zf=null;f.s=e.shiftKey;f.m=e.altKey;return zfFertig(f)}if(fz){fz=null;return fFertig()}if(MS.hoch())return;if(zieh){const w=zieh;zieh=null;pkt=w.j;if(w.an&&w.t&&teilen(sel,w.j))sag('Geteilt.','Rückgängig',rueck);mal()}else if(pan){const p=pan;pan=null;if(p.w||p.finger)return;if(p.mess)return MS.neu(p.mess);if(p.o>=0&&(e.ctrlKey||e.metaKey))return umschalten(p.o);if(p.o>=0&&e.shiftKey)return bereich(p.o);if(grp()||p.o!=sel)waehle(p.o)}};
+sv.onpointercancel=()=>{if(strich){const s=strich;strich=null;if(s.leer)zeichnen(false);else if(zeich){zeich=[];zstand()}}zf=null;if(fz){fz=null;fFertig()}MS.hoch();if(zieh&&zieh.an)mal();zieh=pan=null};
 sv.addEventListener('wheel',e=>{e.preventDefault();const a=ort(e);zoom((e.deltaY||e.deltaX)<0?.85:1/.85,a[0],a[1],true)},{passive:false});
 const fin=new Map;let zwei=null;const lage=()=>{const[a,b]=[...fin.values()];return{x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,d:Math.hypot(a[0]-b[0],a[1]-b[1])||1}};
-sv.addEventListener('pointerdown',e=>{if(e.pointerType!='touch')return;fin.set(e.pointerId,[e.clientX,e.clientY]);if(fin.size==2){if(zieh&&zieh.an)return;zieh=pan=zf=null;if(zeich){zeich.pop();zstand()}zwei=lage();e.stopPropagation()}else if(fin.size>2)e.stopPropagation()},true);
+sv.addEventListener('pointerdown',e=>{if(e.pointerType!='touch')return;fin.set(e.pointerId,[e.clientX,e.clientY]);if(fin.size==2){if(zieh&&zieh.an)return;zieh=pan=zf=null;if(zeich&&!stiftDa){zeich.pop();zstand()}zwei=lage();e.stopPropagation()}else if(fin.size>2)e.stopPropagation()},true);
 sv.addEventListener('pointermove',e=>{if(!fin.has(e.pointerId))return;fin.set(e.pointerId,[e.clientX,e.clientY]);if(!zwei)return;e.stopPropagation();if(fin.size<2)return;const n=lage(),z=sv.getScreenCTM().a;V[0]-=(n.x-zwei.x)/z;V[1]-=(n.y-zwei.y)/z;rand();const m=ort({clientX:n.x,clientY:n.y});zoom(zwei.d/n.d,m[0],m[1]);zwei=n},true);
 for(const t of['pointerup','pointercancel'])sv.addEventListener(t,e=>{fin.delete(e.pointerId);if(zwei){e.stopPropagation();if(!fin.size)zwei=null}},true);
 addEventListener('beforeunload',e=>{if(IDS.some(i=>st[i].dreck)||zeich&&zeich.length){e.preventDefault();e.returnValue=''}});
