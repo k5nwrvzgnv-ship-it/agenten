@@ -17,7 +17,10 @@ G = 9.81
 E_ALU = 70_000.0  # N/mm², EN AW-6060/6063
 E_HOLZ = 11_000.0  # N/mm², Nadelholz C24 (E0,mean), Annahme für Kantholz Fichte
 I_HOLZ_60 = 60.0**4 / 12  # Kantholz 60x60, mm⁴
-ROLLE_TRAGKRAFT_N = 160 * G  # Torwegge Stahl-Tragrolle Ø50, 160 kg je Rolle (Shopseite)
+# Gleitreibung Holz auf Gleitleiste (von, bis). Annahme: für Holz auf PTFE bzw. PE-UHMW fanden wir keine Messwerte,
+# PTFE auf Stahl liegt bei etwa 0,04-0,1, mit Rauigkeit steigend (BASF). Vor dem Bau messen (Kippversuch).
+MU_GLEIT = {"PTFE": (0.10, 0.20), "PE-UHMW": (0.15, 0.30)}
+MU_ROLLE = 0.03  # Annahme zum Vergleich: Rollwiderstand Stahlrolle unter Holz plus Lager
 
 # Camera Module 3 (Standard): 4608 x 2592 px, 66° x 41° (Raspberry Pi Doku, siehe Bericht Scanaufbau)
 KAMERA_PX = (4608, 2592)
@@ -32,60 +35,55 @@ class Balken:
     b_max: float = 240.0
     h_min: float = 80.0  # Höhe liegend (Anschlag- und freie Seite), mm
     h_max: float = 180.0
-    laenge_min: float = 1400.0  # Annahme: 2 x größte Rollenlücke (Station 700), siehe rollen_luecke
+    laenge_min: float = 1000.0  # Henri 01.12.2026; Lücke im Kamerafenster höchstens die Hälfte (auflage_luecke)
     laenge_max: float = 2500.0
     masse_max: float = 70.0  # kg, Fichte 0,108 m³ bei 600 kg/m³ (feuchtes Altholz) = 65 kg, aufgerundet
 
 
 @dataclass(frozen=True)
 class Station:
-    """Hauptmaße der Scanstation im System B (mm). Profil 40x40, Kaufrollen Ø50 (Torwegge)."""
+    """Hauptmaße der Scanstation im System B (mm). Profil 40x40, Gleitleisten 40x10 (Henri 02.12.2026)."""
 
     profil: float = 40.0
-    rolle_d: float = 50.0
     joch_x: float = 350.0  # Mitte der Joche bei x = ±joch_x
-    seitenrolle_x: float = 60.0  # Seitenrollen so weit innen vom Joch (Arme auf den Längsholmen)
+    fenster_x: float = 230.0  # Kamerafenster: Gleitleisten der Station enden bei x = ±fenster_x
     # Jochrahmen: Innenkanten
-    innen_y0: float = -60.0  # Innenfläche Anschlagstiel (Seitenrolle Ø50 bei y -50..0 mit 10 Luft)
-    innen_z0: float = -55.0  # Oberfläche Unterholm (Klötze 40 für die Bodenrolle, Achse bei z = -25)
+    innen_y0: float = -50.0  # Innenfläche Anschlagstiel: Gleitholm 40 und Leiste 10 bis zur Anschlagfläche
+    innen_z0: float = -50.0  # Oberfläche Unterholm: Gleitholm 40 und Leiste 10 bis zur Unterseite
     innen_y1: float = 350.0  # Innenfläche Stiel freie Seite
-    innen_z1: float = 225.0  # Unterfläche Oberholm: oberer Arm der Seitenrolle (EL 200) bei z 185..225
+    innen_z1: float = 225.0  # Unterfläche Oberholm
     # Kameras: Abstand Objektiv bis Fläche bei festen Flächen, Lage der Kamera bei beweglichen
     abstand_unten: float = 340.0  # Feld quer 254 mm, deckt b_max 240 mit Rand
     abstand_anschlag: float = 260.0  # Feld quer 194 mm, deckt h_max 180
     abstand_oben_min: float = 340.0  # zur höchsten Oberseite (h_max)
     abstand_frei_min: float = 260.0  # zur breitesten freien Seite (b_max)
     z0_welt: float = 750.0  # Höhe der Bezugskante (Unterseite/Anschlag) über dem Boden
-    zuschlag_einlauf: float = 2.0  # Rollen im Ein-/Auslauf so viel tiefer bzw. zurück: die Station führt
+    zuschlag_einlauf: float = 2.0  # Leisten im Ein-/Auslauf so viel tiefer bzw. zurück: die Station führt
 
 
 X_SEGMENT = 420.0  # Abstand Stationsmitte bis Stirnseite des Bahnsegments (Knotenblech der Station bei 398)
-ROLLE_RAND = 150.0  # erste und letzte Bodenrolle so weit vom Segmentende
-# Bahnsegment im System B (Kantholz 60x60): Schienen, Bock, Seitenrolle; gebraucht von modell und kipp_bahn
+LEISTE_ENDE = 410.0  # Gleitholme der Station reichen bis x = ±410 (10 Luft zum Bahnsegment)
+# Gleitleisten 40 x 10 (Henri 02.12.2026): je zwei unter dem Balken, eine am Anschlag, Station und Bahn gleich
+GLEIT_B, GLEIT_D = 40.0, 10.0
+LEISTE_Y = ((20.0, 60.0), (140.0, 180.0))  # Bodenleisten quer (Balken ab b_min 200 liegt auf beiden)
+LEISTE_Z = (8.0, 48.0)  # Anschlagleiste (Balken ab h_min 80 liegt an)
+# Bahnsegment im System B (Kantholz 60x60), Leisten 2 mm unter bzw. hinter der Station
 HOLZ = 60.0
-SCHIENE_Y = ((-65.0, -5.0), (295.0, 355.0))  # Innenflächen 300 auseinander = Einbaulänge EL 300
-SCHIENE_Z = (-70.0, -10.0)  # Achse der Bodenrolle bei z = -27 (2 mm unter der Station)
-STIEL_Y = (-125.0, -65.0)  # Stiel der Seitenrolle neben der Anschlagschiene
-ARM_Z = (190.0, 250.0)  # Arm über der Seitenrolle (EL 200 von z -10 bis 190)
+SCHIENE_Y = ((10.0, 70.0), (130.0, 190.0))  # Bodenschienen unter den Bodenleisten
+SCHIENE_Z = (-72.0, -12.0)
+ANSCHLAG_Y = (-72.0, -12.0)  # Anschlagschiene: unteres Kantholz neben den Bodenschienen, oberes darauf
+ANSCHLAG_Z = ((-72.0, -12.0), (-12.0, 48.0))
 STOSS = 0.25  # Annahme: waagerechte Stoßkraft beim Auflegen und Anschieben = 25 % des Balkengewichts
 START_SPITZE = 50.0  # Startlage: Balkenspitze so weit hinter dem Einlaufjoch (vor dem Kamerafeld)
 
 
 @dataclass(frozen=True)
 class Bahn:
-    """Ein- und Auslauf: je ein Segment aus Kantholz 60x60 mit Kaufrollen, gespiegelt (Henri 01.12.2026)."""
+    """Ein- und Auslauf: je ein Segment aus Kantholz 60x60 mit Gleitleisten, gespiegelt (Henri 01./02.12.2026)."""
 
     segment: float = 2000.0  # Schienenlänge = Kantholz 2000 ohne Schnitt
-    rollen: int = 4  # Bodenrollen EL 300 je Segment
     stuetzen: tuple[float, ...] = (300.0, 1700.0)  # x der Böcke ab der Stirnseite zur Station
-    fuss: tuple[float, float] = (-300.0, 550.0)  # Welt-Y der Fußtraverse (Enden), Kippsicherheit
-
-    def rollen_x(self) -> list[float]:
-        """x der Bodenrollen im Segment ab der Stirnseite."""
-        if self.rollen < 2:
-            return [self.segment / 2]
-        schritt = (self.segment - 2 * ROLLE_RAND) / (self.rollen - 1)
-        return [ROLLE_RAND + i * schritt for i in range(self.rollen)]
+    fuss: tuple[float, float] = (-250.0, 400.0)  # Welt-Y der Fußtraverse (Enden), Kippsicherheit
 
 
 @dataclass(frozen=True)
@@ -168,10 +166,15 @@ def sichtpruefung(s: Station | None = None, bl: Balken | None = None) -> list[st
         feld = kamera_feld(lage["min"])
         if feld["quer"] < quer_noetig[seite]:
             probleme.append(f"{seite}: Bildfeld quer {feld['quer']:.0f} < Fläche {quer_noetig[seite]:.0f} mm")
-        # Bodenrollen an den Jochen, Seitenrollen seitenrolle_x weiter innen: Innenkanten der Rollen
-        frei_laengs = 2 * (s.joch_x - s.rolle_d / 2 - (s.seitenrolle_x if seite == "anschlag" else 0.0))
+        # Boden- und Anschlagleisten enden am Kamerafenster
+        frei_laengs = 2 * s.fenster_x
         if feld["laengs"] > frei_laengs and seite in ("unten", "anschlag"):
-            probleme.append(f"{seite}: Bildfeld längs {feld['laengs']:.0f} > Rollenabstand {frei_laengs:.0f} mm")
+            probleme.append(f"{seite}: Bildfeld längs {feld['laengs']:.0f} > Kamerafenster {frei_laengs:.0f} mm")
+    if not s.fenster_x + 20 <= s.joch_x - s.profil / 2:
+        probleme.append(f"station: Kamerafenster ±{s.fenster_x:.0f} reicht bis an die Joche (±{s.joch_x:.0f}), "
+                        "Gleitholme brauchen dort Auflage")
+    if s.joch_x + s.profil / 2 > LEISTE_ENDE - 10:
+        probleme.append(f"station: Joche ±{s.joch_x:.0f} zu weit außen, Gleitholme enden bei ±{LEISTE_ENDE:.0f}")
     return probleme
 
 
@@ -205,41 +208,33 @@ def stuetzlaenge_einlauf(balken_laenge: float, sicherheit: float = 200.0) -> flo
     return balken_laenge / 2 + sicherheit
 
 
-def rollen_luecke(s: Station, bahn: Bahn) -> float:
-    """Größte Lücke zwischen benachbarten Bodenrollen über die ganze Anlage (Station und beide Segmente)."""
-    xs = [-s.joch_x, s.joch_x]
-    for r in (1, -1):
-        xs += [r * (X_SEGMENT + x) for x in bahn.rollen_x()]
-    xs.sort()
-    return max(b - a for a, b in zip(xs, xs[1:], strict=False))
+def auflage_luecke(s: Station) -> float:
+    """Größte Strecke ohne Auflage: das Kamerafenster zwischen den Gleitholmen der Station. Der Übergang zur Bahn
+    (LEISTE_ENDE bis X_SEGMENT, 10 mm) ist kleiner."""
+    return max(2 * s.fenster_x, X_SEGMENT - LEISTE_ENDE)
 
 
 def bahn_probleme(s: Station, bl: Balken, bahn: Bahn) -> list[str]:
     """Bedingungen an Ein- und Auslauf (ohne CAD). Leer = in Ordnung.
-    - Der kürzeste Balken liegt immer auf mindestens 2 Rollen, Schwerpunkt dazwischen: Lücke <= laenge_min / 2.
-    - Startlage des längsten Balkens (Spitze START_SPITZE hinter dem Einlaufjoch): letzte Einlaufrolle
-      mindestens 200 hinter dem Schwerpunkt. Gleiches gilt gespiegelt für die Endlage im Auslauf.
-    - Rollenteilung mindestens 60 (Rolle Ø50), Böcke im Segment, mindestens 60 neben jeder Bodenrolle."""
+    - Der kürzeste Balken überbrückt das Kamerafenster, Schwerpunkt immer über einer Leiste: Lücke <= laenge_min / 2.
+    - Startlage des längsten Balkens (Spitze START_SPITZE hinter dem Einlaufjoch): die Leiste reicht mindestens 200
+      hinter den Schwerpunkt. Gleiches gilt gespiegelt für die Endlage im Auslauf.
+    - Böcke im Segment, Fußtraverse lang genug, Bock kippt nicht."""
     p = []
-    luecke = rollen_luecke(s, bahn)
+    luecke = auflage_luecke(s)
     if luecke > bl.laenge_min / 2 + 0.01:
-        p.append(f"bahn: größte Rollenlücke {luecke:.0f} mm, für Balken ab {bl.laenge_min:.0f} mm höchstens "
+        p.append(f"bahn: Kamerafenster {luecke:.0f} mm ohne Auflage, für Balken ab {bl.laenge_min:.0f} mm höchstens "
                  f"{bl.laenge_min / 2:.0f}")
-    xs = bahn.rollen_x()
-    if len(xs) > 1 and xs[1] - xs[0] < 60:
-        p.append(f"bahn: Rollenteilung {xs[1] - xs[0]:.0f} mm, mindestens 60")
     schwer = s.joch_x - START_SPITZE + bl.laenge_max / 2
-    letzte = X_SEGMENT + xs[-1]
-    if letzte < schwer + 200:
-        p.append(f"bahn: letzte Rolle bei {letzte:.0f} mm, der {bl.laenge_max:.0f}-mm-Balken braucht in der "
-                 f"Startlage eine Rolle ab {schwer + 200:.0f} mm (Schwerpunkt {schwer:.0f} + 200)")
+    ende = X_SEGMENT + bahn.segment
+    if ende < schwer + 200:
+        p.append(f"bahn: Leiste endet bei {ende:.0f} mm, der {bl.laenge_max:.0f}-mm-Balken braucht in der "
+                 f"Startlage Auflage bis {schwer + 200:.0f} mm (Schwerpunkt {schwer:.0f} + 200)")
     st = sorted(bahn.stuetzen)
     if any(not 30 <= x <= bahn.segment - 30 for x in st):
         p.append("bahn.stuetzen: Böcke müssen 30 mm innerhalb des Segments stehen")
     if any(b - a < 100 for a, b in zip(st, st[1:], strict=False)):
         p.append("bahn.stuetzen: Böcke näher als 100 mm beieinander")
-    if any(abs(x - r) < 60 for x in st for r in xs):
-        p.append("bahn.stuetzen: ein Bock steht weniger als 60 mm neben einer Bodenrolle (Seitenrolle stößt an)")
     if bahn.fuss[1] - bahn.fuss[0] < 300:
         p.append("bahn.fuss: Fußtraverse kürzer als 300 mm")
     for fall, rand in kipp_bahn(s, bl, bahn).items():
@@ -257,12 +252,15 @@ def schienen_durchbiegung(masse_kg: float, bahn: Bahn) -> float:
     return durchbiegung_einfeld(0.7 * kraefte(masse_kg)["unten"], feld, I_HOLZ_60, E_HOLZ)
 
 
-def rollenlast(masse_kg: float) -> dict[str, float]:
-    """Ungünstigste Last je Rolle: ganzer Balken über einer Bodenrolle (Schwerpunkt über der Rolle, Ende frei)
-    bzw. ganze Anschlagkraft an einer Seitenrolle; Sicherheit gegen die Tragkraft 160 kg."""
-    f = kraefte(masse_kg)
-    return {"boden_n": f["unten"], "seite_n": f["anschlag"], "sicherheit_boden": ROLLE_TRAGKRAFT_N / f["unten"],
-            "sicherheit_seite": ROLLE_TRAGKRAFT_N / f["anschlag"]}
+def schiebekraft(masse_kg: float, mu: float, kipp_grad: float = KIPP_GRAD) -> float:
+    """Kraft zum Schieben auf den Gleitleisten: Reibung an Boden- und Anschlagleiste, N."""
+    f = kraefte(masse_kg, kipp_grad)
+    return mu * (f["unten"] + f["anschlag"])
+
+
+def gleitet_an(mu: float, kipp_grad: float = KIPP_GRAD) -> bool:
+    """Rutscht der Balken quer von selbst an den Anschlag? Nur wenn mu < tan(Neigung)."""
+    return mu < math.tan(math.radians(kipp_grad))
 
 
 def kippsicherheit(lasten: list[tuple[float, float]], kraft_h: float, hoehe_h: float,
@@ -279,11 +277,11 @@ def kipp_bahn(s: Station, bl: Balken, bahn: Bahn, eigen_n: float = 100.0, eigen_
     """Kippsicherheit eines Bahnbocks ohne Verankerung, je Fall der Abstand der Resultierenden zur Kippkante (mm).
     Ganzer Balken auf einem Bock (ungünstig), Eigengewicht des Bocks eigen_n bei Welt-Y eigen_y (Schätzung).
     auflegen: Balken von der freien Seite auf die Außenkante der freien Schiene gelegt, Stoß nach außen.
-    anschieben: Balken liegt auf den Rollen, Stoß gegen den Anschlag oben am Arm der Seitenrolle."""
+    anschieben: Balken liegt auf den Leisten, Stoß gegen den Anschlag oben an der Anschlagschiene."""
     g = bl.masse_max * G
     ya, za = welt(SCHIENE_Y[1][1], SCHIENE_Z[1], z0=s.z0_welt)
     yb, _ = welt(bl.b_max / 2, bl.h_max / 2, z0=s.z0_welt)
-    yc, zc = welt(STIEL_Y[0], ARM_Z[1], z0=s.z0_welt)
+    yc, zc = welt(ANSCHLAG_Y[0], ANSCHLAG_Z[1][1], z0=s.z0_welt)
     return {"auflegen": kippsicherheit([(eigen_n, eigen_y), (g, ya)], STOSS * g, za, bahn.fuss),
             "anschieben": kippsicherheit([(eigen_n, eigen_y), (g, yb)], -STOSS * g, zc, bahn.fuss)}
 
@@ -368,7 +366,7 @@ def stangen_bedarf(laengen: list[float], stange: float = 1980.0, schnitt: float 
 
 # ---------------------------------------------------------------- Stückliste
 
-_REIHENFOLGE = ("Aluprofil", "Rundrohr", "Rundstange", "Rillenkugellager", "Lagereinsatz", "Lagerbock", "Winkel",
+_REIHENFOLGE = ("Aluprofil", "Gleitleiste", "Rundrohr", "Rundstange", "Rillenkugellager", "Lagereinsatz", "Lagerbock", "Winkel",
                 "Nutenstein", "Zylinderschraube", "Abdeckkappe", "Stellfuß", "Knotenblech", "Keil")
 
 

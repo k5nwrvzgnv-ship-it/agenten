@@ -1,0 +1,26 @@
+Lieferant;Benennung;Art.-Nr.;Menge;Einheit;Preis brutto;Summe;Status;Gruppe;URL;Bemerkung
+Hornbach;Kantholz Fichte 60 x 60 x 2000 mm (Konsta);3303922;16;Stk;6,70;107,20;belegt;Holz;https://www.hornbach.de/p/konsta-kantholz-fichte-2000-x-60-x-60-mm/3303922/;Abholung im Markt, Preis je Stück brutto
+Kunststoffhandel (Zuschnitt);Gleitleiste PE-UHMW 40 x 10, Zuschnitt;;12;m;7,00;84,00;schaetzung;Gleitbahn;;Meterpreis geschätzt, Angebot einholen
+Kunststoffhandel (Zuschnitt);Gleitleiste PTFE 40 x 10, Zuschnitt;;1,08;m;28,00;30,24;schaetzung;Station Gleitleisten;;Meterpreis geschätzt, Angebot einholen
+Kunststoffhandel (Zuschnitt);Versand Kunststoffhandel (Überlänge 2 m);;1;Stk;15,00;15,00;schaetzung;Versand;;geschätzt
+Motedis;Nutenstein mit Steg I-Typ Nut 8 M6;S8ISMONM6;12;Stk;0,23;2,76;schaetzung;Station Gleitleisten;https://www.motedis.com/de/Nutenstein-mit-Steg-I-Typ-Nut-8-M6;Preis wie M8
+Motedis;Senkschraube DIN 7991 M6x20;DIN 7991 M6x20;12;Stk;0,15;1,80;schaetzung;Station Gleitleisten;;Preis geschätzt
+Motedis;Zylinderschraube DIN 912 M8x60;DIN 912 M8x60;8;Stk;0,40;3,20;schaetzung;Station Joch;;Stirnverschraubung, Preis geschätzt
+Motedis;Stellfuß M8 Stahl;;4;Stk;7,01;28,04;belegt;Untergestell;https://www.motedis.com/de/Stellfuesse-M8-Stahl;Variante (Teller-Ø, Gewindelänge) im Shop wählen
+Motedis;Zylinderschraube DIN 912 M8x30;DIN 912 M8x30;8;Stk;0,20;1,60;schaetzung;Untergestell;https://www.motedis.com/de/Zylinderschraube-mit-Innensechskant-nach-DIN-912/M8x30;Preis wie M8x16 geschätzt
+Motedis;Versand Motedis (Staffel, Verpackung, Überlänge);;1;Stk;24,06;24,06;belegt;Versand;https://www.motedis.com/de/liefer-und-versandkosten:_:1.html;
+Motedis;Aluprofil 40x40 leicht I-Typ Nut 8, Zuschnitt;40x40L I-Typ Nut 8;8,54;m;18,94;161,84;belegt;mehrere;https://www.motedis.com/de/Aluprofil-40x40L-I-Typ-Nut-8;
+Motedis;Nutenstein mit Steg I-Typ Nut 8 M8;S8ISMONM8;72;Stk;0,23;16,56;belegt;mehrere;https://www.motedis.com/de/Nutenstein-mit-Steg-I-Typ-Nut-8-M8;
+Motedis;Winkel 40 I-Typ Nut 8;S8IBR40;32;Stk;0,94;30,08;belegt;mehrere;https://www.motedis.com/de/Winkel-40-I-Typ-Nut-8;
+Motedis;Zylinderschraube DIN 912 M8x16;DIN 912 M8x16;64;Stk;0,15;9,60;belegt;mehrere;https://www.motedis.com/de/Zylinderschraube-mit-Innensechskant-nach-DIN-912/M8x16;ab-Preis
+;PETG-Filament 1 kg (alle Druckteile);;1;Stk;20,00;20,00;schaetzung;Druckteile;;
+;Sechskantschraube DIN 933 M8x60 mit Kontermutter (Stellschraube);;8;Stk;0,40;3,20;schaetzung;Gleitbahn;;
+;Senkkopf-Holzschraube 4x40;;84;Stk;0,05;4,20;schaetzung;Gleitbahn;;
+;Bühnenmolton schwarz 300 g/m², 3 m x 1,5 m;;3;m;10,00;30,00;schaetzung;Lichtabschluss;;Hülle mit Schlitzen für Ein-/Auslauf
+;Klettband selbstklebend 5 m;;1;Stk;9,00;9,00;schaetzung;Lichtabschluss;;
+;Einschlagmutter M8 (Stellfuß im Kantholz);;12;Stk;0,25;3,00;schaetzung;mehrere;;
+;Holzschraube 6x100 Teilgewinde;;194;Stk;0,15;29,10;schaetzung;mehrere;;
+
+Summe;;;;;;614,48
+vorhanden;Kantholz Fichte 60x60, Zuschnitt aus Stange 2000;;29,96;m;;;belegt;mehrere
+vorhanden;Knotenblech Multiplex Birke 18 mm (Restholz);;20;Stk;;;vorhanden;mehrere

@@ -19,6 +19,7 @@ FARBEN = {
     "druck": (0.93, 0.52, 0.16),  # PETG orange
     "kauf": (0.30, 0.32, 0.35),  # Kaufteile allgemein: anthrazit
     "rolle": (0.62, 0.64, 0.66),  # Tragrolle Stahl verzinkt
+    "gleit": (0.97, 0.97, 0.95),  # Gleitleiste PTFE/PE-UHMW, naturweiß
     "led": (0.95, 0.95, 0.92),
     "laser": (0.75, 0.12, 0.10),
     "kamera": (0.10, 0.35, 0.25),  # Platine grün

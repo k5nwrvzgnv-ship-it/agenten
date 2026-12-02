@@ -55,11 +55,17 @@ class Festigkeit(unittest.TestCase):
     def test_stuetzlaenge(self):
         self.assertEqual(a.stuetzlaenge_einlauf(3600), 2000)
 
-    def test_rollenlast_70_kg(self):
-        r = a.rollenlast(70)
-        self.assertAlmostEqual(r["boden_n"], 70 * 9.81 * math.cos(math.radians(20)))
-        self.assertGreater(r["sicherheit_boden"], 2)
-        self.assertGreater(r["sicherheit_seite"], 6)
+    def test_schiebekraft_gleitleisten(self):
+        g = 70 * 9.81
+        soll = 0.2 * g * (math.cos(math.radians(20)) + math.sin(math.radians(20)))
+        self.assertAlmostEqual(a.schiebekraft(70, 0.2), soll)
+        self.assertGreater(a.schiebekraft(70, 0.2), a.schiebekraft(70, a.MU_ROLLE))
+
+    def test_gleitet_an_den_anschlag(self):
+        self.assertTrue(a.gleitet_an(0.30))  # tan 20° = 0,364
+        self.assertFalse(a.gleitet_an(0.40))
+        self.assertFalse(a.gleitet_an(0.30, 15))  # tan 15° = 0,268
+        self.assertTrue(all(a.gleitet_an(hoch) for _, hoch in a.MU_GLEIT.values()))
 
     def test_schiene_biegt_wenig(self):
         self.assertLess(a.schienen_durchbiegung(70, a.Bahn()), 3)
@@ -68,19 +74,21 @@ class Festigkeit(unittest.TestCase):
 
 
 class Bahn(unittest.TestCase):
-    def test_rollen_x(self):
-        self.assertEqual(a.Bahn(segment=1000, rollen=3).rollen_x(), [150, 500, 850])
-        self.assertEqual(a.Bahn(rollen=1).rollen_x(), [1000])
+    def test_luecke_ist_das_kamerafenster(self):
+        self.assertEqual(a.auflage_luecke(a.Station()), 460)
+        self.assertLessEqual(a.auflage_luecke(a.Station()), a.Balken().laenge_min / 2)  # Henri: 1-m-Balken
+        p = a.bahn_probleme(a.Station(fenster_x=300), a.Balken(), a.Bahn())
+        self.assertTrue(any("Kamerafenster" in x for x in p))
 
-    def test_rollenluecke_zwischen_den_jochen(self):
-        self.assertEqual(a.rollen_luecke(a.Station(), a.Bahn()), 700)
-        self.assertGreater(a.rollen_luecke(a.Station(), a.Bahn(rollen=3)), 700)
+    def test_fenster_frei_fuer_die_kameras(self):
+        self.assertEqual(a.sichtpruefung(), [])
+        self.assertTrue(any("Kamerafenster" in x for x in a.sichtpruefung(a.Station(fenster_x=200))))
 
     def test_grundstand_ohne_probleme(self):
         self.assertEqual(a.bahn_probleme(a.Station(), a.Balken(), a.Bahn()), [])
 
-    def test_startlage_braucht_rolle_hinter_dem_schwerpunkt(self):
-        p = a.bahn_probleme(a.Station(), a.Balken(laenge_max=3600), a.Bahn())
+    def test_startlage_braucht_leiste_hinter_dem_schwerpunkt(self):
+        p = a.bahn_probleme(a.Station(), a.Balken(laenge_max=4000), a.Bahn())
         self.assertTrue(any("Startlage" in x for x in p))
 
     def test_kippen(self):
@@ -93,7 +101,7 @@ class Bahn(unittest.TestCase):
     def test_bahnbock_kippt_nicht(self):
         k_ = a.kipp_bahn(a.Station(), a.Balken(), a.Bahn())
         self.assertGreater(min(k_.values()), 20)
-        self.assertLess(a.kipp_bahn(a.Station(), a.Balken(), a.Bahn(fuss=(-300, 400)))["auflegen"], 0)
+        self.assertLess(a.kipp_bahn(a.Station(), a.Balken(), a.Bahn(fuss=(-250, 330)))["auflegen"], 0)
 
     def test_laser_faecher(self):
         self.assertAlmostEqual(a.laser_faecher((0, 0), [(1, 0), (0, 1)]), 90)

@@ -3,9 +3,9 @@
 Ohne CAD und ohne Netz, getestet in tests/test_konstruktion_aenderungen.py. Rüdiger (gruppe.py) setzt hier
 Änderungswünsche aus der Projektgruppe um, bauen.py liest die aktuelle Version.
 
-Werte stehen unter Schlüsseln wie "station.joch_x" oder "bahn.3600.rollen" (SCHLUESSEL: erlaubte Schlüssel mit
+Werte stehen unter Schlüsseln wie "station.joch_x" oder "bahn.segment" (SCHLUESSEL: erlaubte Schlüssel mit
 Grenzen). Eine Version speichert nur die Abweichungen vom Code (werte), dazu Index, Basis, Herkunft und
-Begründung. Index CODE_INDEX (B, Henris Bauform) ist der Stand des Codes ohne Abweichungen, jede neue Version bekommt
+Begründung. Index CODE_INDEX (C, Gleitleisten) ist der Stand des Codes ohne Abweichungen, jede neue Version bekommt
 den nächsten Buchstaben. Index A war die erste Fassung mit Rollenböcken (Archiv in data/konstruktion/).
 """
 
@@ -17,7 +17,7 @@ from pathlib import Path
 
 from .auslegung import Bahn, Balken, Station, bahn_probleme, sichtpruefung
 
-CODE_INDEX = "B"  # Stand des Codes: Henris Bauform (01.12.2026); Index A war die Fassung mit Rollenböcken
+CODE_INDEX = "C"  # Stand des Codes: Gleitleisten statt Rollen (Henri 02.12.2026); B Kaufrollen, A Rollenböcke
 
 
 @dataclass(frozen=True)
@@ -35,14 +35,15 @@ _STATION = {
     "abstand_oben_min": Feld("Kamera oben: Objektiv bis Oberseite des höchsten Balkens, mm", 200, 600),
     "abstand_frei_min": Feld("Kamera freie Seite: Objektiv bis freie Seite des breitesten Balkens, mm", 150, 500),
     "z0_welt": Feld("Bezugshöhe: Unterkante Anschlag/Unterseite über dem Boden, mm", 500, 1100),
-    "joch_x": Feld("Joche bei x = ±joch_x um die Kameraebene (halber Jochabstand), mm", 250, 600),
+    "joch_x": Feld("Joche bei x = ±joch_x um die Kameraebene (halber Jochabstand), mm", 250, 380),
+    "fenster_x": Feld("Kamerafenster: Gleitleisten der Station enden bei x = ±fenster_x, mm", 150, 340),
 }
 _BALKEN = {
     "b_min": Feld("Balkenbereich: kleinste Breite (liegend, Unterseite), mm", 80, 300),
     "b_max": Feld("Balkenbereich: größte Breite, mm", 80, 290),
     "h_min": Feld("Balkenbereich: kleinste Höhe (Anschlagseite), mm", 40, 200),
     "h_max": Feld("Balkenbereich: größte Höhe, mm", 40, 200),
-    "laenge_min": Feld("Balkenbereich: kürzester Balken, mm (Rollenlücken höchstens die Hälfte)", 600, 3000),
+    "laenge_min": Feld("Balkenbereich: kürzester Balken, mm (Kamerafenster höchstens die Hälfte)", 600, 3000),
     "laenge_max": Feld("Balkenbereich: längster Balken, mm (Ein-/Auslauf tragen ihn über den Schwerpunkt)",
                        1000, 4000),
     "masse_max": Feld("Auslegungslast: Masse des schwersten Balkens, kg", 10, 150),
@@ -50,7 +51,6 @@ _BALKEN = {
 _BAHN = {
     "segment": Feld("Ein-/Auslauf: Länge eines Segments (Kantholzschiene, höchstens 2000 = ganze Stange), mm",
                     600, 2000),
-    "rollen": Feld("Ein-/Auslauf: Bodenrollen je Segment (Kaufrolle EL 300)", 2, 20, "ganz"),
     "stuetzen": Feld("Ein-/Auslauf: x der Böcke ab der Stirnseite zur Station, mm", 30, 1970, "liste", (1, 4)),
     "fuss": Feld("Ein-/Auslauf: Fußtraverse des Bocks von/bis Welt-Y (quer, 0 = Anschlag), mm", -1000, 1500,
                  "liste", (2, 2)),
@@ -97,7 +97,7 @@ def anwenden(abweichungen: dict) -> Stand:
     w = gesamt(abweichungen)
     station = replace(Station(), **{k: float(w[f"station.{k}"]) for k in _STATION})
     balken = replace(Balken(), **{k: float(w[f"balken.{k}"]) for k in _BALKEN})
-    bahn = Bahn(segment=float(w["bahn.segment"]), rollen=int(w["bahn.rollen"]),
+    bahn = Bahn(segment=float(w["bahn.segment"]),
                 stuetzen=tuple(sorted(float(x) for x in w["bahn.stuetzen"])),
                 fuss=tuple(sorted(float(x) for x in w["bahn.fuss"])))
     return Stand(station, balken, bahn)

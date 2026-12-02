@@ -1,10 +1,10 @@
 {
- "index": "B",
+ "index": "C",
  "varianten": {
-  "C": {
-   "text": "autark: eigene Bahn aus Kantholz, Kaufrollen, Balken bis 2,5 m (Henri 01.12.2026)",
-   "summe": 662.44,
-   "mechanik": 662.44
+  "D": {
+   "text": "autark, Gleitleisten statt Rollen (PTFE in der Station, PE-UHMW in der Bahn), Balken 1,0 bis 2,5 m (Henri 02.12.2026)",
+   "summe": 614.48,
+   "mechanik": 614.48
   }
  }
 }

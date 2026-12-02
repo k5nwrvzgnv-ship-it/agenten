@@ -199,3 +199,38 @@ def elektronik() -> list[Teil]:
              "https://www.ebay.de/b/Dibond-3mm/141296/bn_7005334638", "belegt", g),
         Teil("Druck ChArUco, Sprühkleber, Etiketten", 1, "Stk", 10.0, "", "", "", "schaetzung", g),
     ]
+
+
+# ---------------------------------------------------------------- Gleitleisten (Henri 02.12.2026)
+
+KUNSTSTOFF = "Kunststoffhandel (Zuschnitt)"
+GLEIT_PREIS_M = {"PTFE": 28.0, "PE-UHMW": 7.0}  # EUR brutto je m, 40 x 10, geschätzt: kein Shoppreis gefunden
+
+
+def gleitleiste_name(werkstoff: str) -> str:
+    return f"Gleitleiste {werkstoff} 40 x 10, Zuschnitt"
+
+
+def gleitleiste(werkstoff: str, laenge_mm: float, menge: int = 1, gruppe: str = "") -> Teil:
+    """Flachstab 40 x 10 als Gleitleiste, Senkbohrungen alle 150 mm. PTFE: kleinste Reibung, weich (Kriechen,
+    Abrieb). PE-UHMW (PE 1000): Standard für Gleitleisten in Förderern, abriebfester, billiger, etwas mehr Reibung.
+    Preise geschätzt (02.12.2026 kein Meterpreis für 40 x 10 gefunden), Angebot einholen."""
+    return Teil(gleitleiste_name(werkstoff), round(menge * laenge_mm / 1000, 3), "m", GLEIT_PREIS_M[werkstoff],
+                KUNSTSTOFF, "", "", "schaetzung", gruppe, "Meterpreis geschätzt, Angebot einholen",
+                laengen=[laenge_mm] * menge)
+
+
+def gleit_schraube(menge: int, gruppe: str = "", an_profil: bool = True) -> list[Teil]:
+    """Befestigung der Leiste alle 150 mm, Kopf 2 mm versenkt: am Alu Senkschraube M6x20 DIN 7991 mit Nutenstein
+    M6, am Kantholz Senkkopf-Holzschraube 4x40."""
+    if an_profil:
+        return [Teil("Senkschraube DIN 7991 M6x20", menge, "Stk", 0.15, MOTEDIS, "DIN 7991 M6x20", "", "schaetzung",
+                     gruppe, "Preis geschätzt"),
+                Teil("Nutenstein mit Steg I-Typ Nut 8 M6", menge, "Stk", brutto(0.19), MOTEDIS, "S8ISMONM6",
+                     U_MOT + "Nutenstein-mit-Steg-I-Typ-Nut-8-M6", "schaetzung", gruppe, "Preis wie M8")]
+    return [Teil("Senkkopf-Holzschraube 4x40", menge, "Stk", 0.05, "", "", "", "schaetzung", gruppe)]
+
+
+def versand_kunststoff() -> Teil:
+    return Teil("Versand Kunststoffhandel (Überlänge 2 m)", 1, "Stk", 15.0, KUNSTSTOFF, "", "", "schaetzung",
+                "Versand", "geschätzt")

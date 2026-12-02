@@ -45,10 +45,10 @@ class Pruefen(unittest.TestCase):
         self.assertTrue(ae.pruefen({"station.z0_welt": "800"}))
         self.assertTrue(ae.pruefen({"station.z0_welt": True}))
         self.assertTrue(ae.pruefen({"station.z0_welt": float("nan")}))
-        self.assertTrue(ae.pruefen({"bahn.rollen": 4.5}))
+        self.assertTrue(ae.pruefen({"bahn.rollen": 5}))  # Rollen gibt es seit Index C nicht mehr
         self.assertTrue(ae.pruefen({"bahn.segment": 2400}))  # länger als eine Kantholzstange
         self.assertEqual(ae.pruefen({"station.z0_welt": 850}), [])
-        self.assertEqual(ae.pruefen({"bahn.rollen": 5.0}), [])
+        self.assertEqual(ae.pruefen({"station.fenster_x": 240.0}), [])
 
     def test_listen(self):
         self.assertTrue(ae.pruefen({"bahn.stuetzen": 300}))
@@ -61,20 +61,19 @@ class Pruefen(unittest.TestCase):
         self.assertTrue(any("h_min" in p for p in ae.pruefen({"balken.h_min": 190})))
         self.assertTrue(any("laenge_min" in p for p in ae.pruefen({"balken.laenge_min": 2800})))
 
-    def test_rollenluecke_gegen_kuerzesten_balken(self):
-        self.assertTrue(any("Rollenlücke" in p for p in ae.pruefen({"bahn.rollen": 3})))  # 850 > 700
-        self.assertTrue(any("Rollenlücke" in p for p in ae.pruefen({"balken.laenge_min": 1200})))
-        self.assertTrue(any("Rollenlücke" in p for p in ae.pruefen({"station.joch_x": 450})))  # Joche 900
+    def test_kamerafenster_gegen_kuerzesten_balken(self):
+        self.assertTrue(any("Kamerafenster" in p for p in ae.pruefen({"balken.laenge_min": 900})))  # 460 > 450
+        self.assertTrue(any("Kamerafenster" in p for p in ae.pruefen({"station.fenster_x": 280})))
+        self.assertEqual(ae.pruefen({"balken.laenge_min": 920}), [])
 
     def test_langer_balken_braucht_laengere_bahn(self):
-        p = ae.pruefen({"balken.laenge_max": 3600})
+        p = ae.pruefen({"balken.laenge_max": 4000})  # durchgehende Leisten tragen bis 3,8 m
         self.assertTrue(any("Startlage" in x for x in p))
         self.assertTrue(ae.pruefen({"bahn.segment": 1500}))
 
     def test_boecke_der_bahn(self):
-        self.assertTrue(any("neben einer Bodenrolle" in p for p in ae.pruefen({"bahn.stuetzen": [150, 1700]})))
         self.assertTrue(any("innerhalb" in p for p in ae.pruefen({"bahn.segment": 1600, "bahn.stuetzen": [300, 1590]})))
-        self.assertTrue(any("kippt" in p for p in ae.pruefen({"bahn.fuss": [-300, 400]})))
+        self.assertTrue(any("kippt" in p for p in ae.pruefen({"bahn.fuss": [-250, 330]})))
         self.assertEqual(ae.pruefen({"bahn.fuss": [-350, 600]}), [])
 
     def test_sichtpruefung_wird_angewendet(self):
@@ -85,19 +84,18 @@ class Pruefen(unittest.TestCase):
 
     def test_basis_zaehlt_mit(self):
         basis = {"balken.laenge_min": 1800}
-        self.assertEqual(ae.pruefen({"bahn.rollen": 3}, basis), [])
-        self.assertTrue(ae.pruefen({"bahn.rollen": 3}))
+        self.assertEqual(ae.pruefen({"station.fenster_x": 300}, basis), [])
+        self.assertTrue(ae.pruefen({"station.fenster_x": 300}))
 
 
 class Anwenden(unittest.TestCase):
     def test_werte_landen_im_stand(self):
-        st = ae.anwenden({"station.joch_x": 330, "balken.h_max": 160, "bahn.rollen": 5,
+        st = ae.anwenden({"station.joch_x": 330, "balken.h_max": 160, "station.fenster_x": 240,
                           "bahn.stuetzen": [1700, 300], "bahn.fuss": [-350, 600]})
         self.assertEqual(st.station.joch_x, 330.0)
         self.assertEqual(st.station.z0_welt, Station().z0_welt)
         self.assertEqual(st.balken.h_max, 160.0)
-        self.assertEqual(st.bahn.rollen, 5)
-        self.assertIsInstance(st.bahn.rollen, int)
+        self.assertEqual(st.station.fenster_x, 240.0)
         self.assertEqual(st.bahn.stuetzen, (300.0, 1700.0))
         self.assertEqual(st.bahn.fuss, (-350.0, 600.0))
         self.assertEqual(st.bahn.segment, Bahn().segment)
@@ -128,19 +126,19 @@ class Versionen(unittest.TestCase):
     def test_neue_version_und_zurueck(self):
         d = ae.leer()
         d, b = ae.neue_version(d, {"station.z0_welt": 850.0}, "Henri", "höher", "2026-12-01T18:00:00")
-        self.assertEqual(d["versionen"][0]["index"], "B")  # Code-Stand: Henris Bauform
-        self.assertEqual((b["index"], b["basis"], b["werte"]), ("C", 0, {"station.z0_welt": 850}))
-        d, c = ae.neue_version(d, {"station.joch_x": 400}, "Felix", "", "t")
-        self.assertEqual(c["werte"], {"station.z0_welt": 850, "station.joch_x": 400})
-        self.assertEqual(ae.aktuell(d)["index"], "D")
+        self.assertEqual(d["versionen"][0]["index"], "C")  # Code-Stand: Gleitleisten
+        self.assertEqual((b["index"], b["basis"], b["werte"]), ("D", 0, {"station.z0_welt": 850}))
+        d, c = ae.neue_version(d, {"station.joch_x": 370}, "Felix", "", "t")
+        self.assertEqual(c["werte"], {"station.z0_welt": 850, "station.joch_x": 370})
+        self.assertEqual(ae.aktuell(d)["index"], "E")
+        d, v = ae.zurueck(d)
+        self.assertEqual(v["index"], "D")
+        d, e = ae.neue_version(d, {"station.joch_x": 360}, "Jan", "", "t")
+        self.assertEqual((e["index"], e["basis"]), ("F", 1))  # neuer Buchstabe, Basis D
+        d, v = ae.zurueck(d)
+        self.assertEqual(v["index"], "D")  # zurück auf die Basis, nicht auf D
         d, v = ae.zurueck(d)
         self.assertEqual(v["index"], "C")
-        d, e = ae.neue_version(d, {"station.joch_x": 380}, "Jan", "", "t")
-        self.assertEqual((e["index"], e["basis"]), ("E", 1))  # neuer Buchstabe, Basis C
-        d, v = ae.zurueck(d)
-        self.assertEqual(v["index"], "C")  # zurück auf die Basis, nicht auf D
-        d, v = ae.zurueck(d)
-        self.assertEqual(v["index"], "B")
         with self.assertRaises(ae.KeineVorige):
             ae.zurueck(d)
         self.assertEqual(len(d["versionen"]), 4)  # Verlauf bleibt

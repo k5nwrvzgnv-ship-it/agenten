@@ -1,4 +1,4 @@
-"""Erzeugt Zeichnungssatz (PDF), 3D-Modelle (STEP), Stück- und Bestellliste der Bauform B (Variante C).
+"""Erzeugt Zeichnungssatz (PDF), 3D-Modelle (STEP), Stück- und Bestellliste der Bauform C (Gleitleisten, Variante D).
 
 Aufruf (am Server, Speichergrenze wie die anderen Läufe):
   systemd-run --user --scope -p MemoryMax=2500M .venv/bin/python -m konstruktion.bauen [--nur BLATT]
@@ -23,9 +23,10 @@ from . import aenderungen as ae
 from . import katalog as k
 from . import modell as m
 from . import zeichnung as z
-from .auslegung import (X_SEGMENT, Bahn, Balken, Station, Teil, brutto, kameras, kamera_feld, kipp_bahn, kraefte,
-                        laser_ecken, laser_faecher, rollen_luecke, rollenlast, schienen_durchbiegung, stangen_bedarf,
-                        stueckliste, summe, versand_motedis, zusammenfassen)
+from .auslegung import (KIPP_GRAD, LEISTE_ENDE, MU_GLEIT, MU_ROLLE, X_SEGMENT, Bahn, Balken, Station, Teil, auflage_luecke,
+                        brutto, gleitet_an, kameras, kamera_feld, kipp_bahn, kraefte, laser_ecken, laser_faecher,
+                        schiebekraft, schienen_durchbiegung, stangen_bedarf, stueckliste, summe, versand_motedis,
+                        zusammenfassen)
 
 AUS = Path(__file__).resolve().parents[1] / "docs" / "konstruktion"
 AENDERUNGEN = Path(__file__).resolve().parents[1] / "data" / "konstruktion" / "aenderungen.json"
@@ -123,7 +124,7 @@ def _kurz(name: str) -> str:
     """Kürzere Benennung für die Stückliste auf dem Blatt."""
     for alt, neu in (("Aluprofil 40x40 leicht I-Typ Nut 8, Zuschnitt", "Profil 40x40L Nut 8"),
                      (k.KANTHOLZ, "Kantholz Fichte 60x60"),
-                     ("Tragrolle Stahl verzinkt Ø50x1,5", "Tragrolle Ø50"),
+                     (", Zuschnitt", ""), ("Kunststoffhandel (Zuschnitt)", "Kunststoffhandel"),
                      ("LED-Leiste: Alu-Profil 16x12 mit Diffusor und LED-Streifen", "LED-Leiste mit Diffusor")):
         name = name.replace(alt, neu)
     return name
@@ -174,13 +175,13 @@ def blaetter_station() -> list[z.Blatt]:
         f"Balken: B {BL.b_min:.0f}-{BL.b_max:.0f}, H {BL.h_min:.0f}-{BL.h_max:.0f}, L {BL.laenge_min:.0f}-"
         f"{BL.laenge_max:.0f}, bis {BL.masse_max:.0f} kg.",
         f"Bei {BL.masse_max:.0f} kg drückt die Schwerkraft den Balken mit {kraefte(BL.masse_max)['anschlag']:.0f} N",
-        f"an den Anschlag und mit {kraefte(BL.masse_max)['unten']:.0f} N auf die Bodenrollen.",
-        "Keine Andruckrollen. Verbinder (Winkel 40, Nutensteine,",
-        "Schrauben) nicht dargestellt, Anzahl siehe Stückliste.",
-        "Kaufrollen Ø50 (Torwegge, 160 kg): Boden EL 300 zwischen",
-        "Klötzen 40, Seite EL 200 zwischen Armen, je 2 x M8 in die Achse.",
-        "Stellfüße so einstellen, dass die Rollenoberkanten beider",
-        "Joche in einer Ebene liegen (Richtlatte, ±0,5).",
+        f"an den Anschlag und mit {kraefte(BL.masse_max)['unten']:.0f} N auf die Bodenleisten.",
+        "Keine Rollen, keine Andruckrollen. Verbinder (Winkel 40,",
+        "Nutensteine, Schrauben) nicht dargestellt, siehe Stückliste.",
+        "Gleitleisten PTFE 40x10 auf Gleitholmen 40x40, Senkschrauben",
+        f"M6 alle 150, 2 mm versenkt. Kamerafenster ±{S.fenster_x:.0f} ohne Leiste.",
+        "Stellfüße so einstellen, dass die Bodenleisten beider",
+        "Seiten in einer Ebene liegen (Richtlatte, ±0,3).",
         "Lichtabschluss (Stoff/Molton mit Klett) nicht dargestellt.",
     ], 2.6, "Hinweise")
     b3 = z.Blatt(kopf("Scanstation", "Positionsnummern", "FS-200", "1:7,5"))
@@ -254,11 +255,11 @@ def blatt_baulage() -> z.Blatt:
         "Koordinaten im Balkensystem: y quer ab Anschlagfläche,",
         "z senkrecht ab Unterseite, Kameras bei x = 0 (Mitte).",
         "Camera Module 3, 66° x 41°, 4608 px längs zum Balken.",
-        "Unterseite und Anschlagseite liegen fest auf den Rollen,",
+        "Unterseite und Anschlagseite liegen fest an den Leisten,",
         "Abstand einmal kalibriert. Oberseite und freie Seite:",
         "Abstand je Bild aus der Laserlinie (Laserebene x = +100).",
-        "Station: Oberkante Rolle = Bezugsebene, ±0,3.",
-        "Ein-/Auslauf: Rollen 2 mm tiefer/zurück (Bohrung tiefer).",
+        "Station: Oberfläche Gleitleiste = Bezugsebene, ±0,3.",
+        "Ein-/Auslauf: Leisten 2 mm tiefer/zurück, Enden 2x30° gefast.",
         f"Linienlaser: Fächer oben/frei {_laser()[1]:.0f}°, unten/Anschlag {_laser()[0]:.0f}°.",
         "LED-Leisten: Langloch im Halter, 20-30° zur Fläche.",
         "Strich-Punkt: kleinster und größter Balkenquerschnitt.",
@@ -320,14 +321,14 @@ def _laser() -> tuple[float, float]:
     return laser_faecher(unten, laser_ecken(BL, "unten_anschlag")), laser_faecher(oben, laser_ecken(BL, "oben_frei"))
 
 
-def blaetter_rollenbahn() -> list[z.Blatt]:
+def blaetter_gleitbahn() -> list[z.Blatt]:
     laenge = round(BA.segment)
-    g = m.rollenbahn_welt(0.0, 1, BA, S)
+    g = m.gleitbahn_welt(0.0, 1, BA, S)
     zeilen, pos = liste_und_pos(g)
     kurz_liste(zeilen)
     form = g.compound()
     nr = "FS-500"
-    titel = f"Rollenbahn-Segment {laenge}"
+    titel = f"Gleitbahn-Segment {laenge}"
     ms = 10
     b = z.Blatt(kopf(titel, f"Balken bis {BL.laenge_max / 1000:.1f} m, je ein Segment Ein- und Auslauf", nr,
                      f"1:{_zahl(ms)}", "1/2"))
@@ -343,29 +344,22 @@ def blaetter_rollenbahn() -> list[z.Blatt]:
     xo0, yo0, xo1, yo1 = ao.rand()
     for i, xs in enumerate(BA.stuetzen):
         b.mass(ao.p((0, 0, 0)), ao.p((xs, 0, 0)), yo1 + 7 + 7 * i, f"{xs:.0f}")
-    xr = BA.rollen_x()
-    p0, p1 = ao.p((0, 140, 0)), ao.p((xr[0], 140, 0))
-    b.mass(p0, p1, yo0 - 5, f"{xr[0]:.0f}")
-    if len(xr) > 1:
-        b.mass(p1, ao.p((xr[1], 140, 0)), yo0 - 5, f"{xr[1] - xr[0]:.0f}")
     b.mass((xo1, yo0), (xo1, yo1), xo1 + 8, f"{round((yo1 - yo0) * ms)}", "v")
     b.ansicht(ao, "Draufsicht", abstand=7 + 7 * len(BA.stuetzen) + 6)
     b.notiz(262, 140, [
-        f"{BA.rollen} Bodenrollen EL 300 zwischen zwei Schienen Kantholz 60x60",
-        "(Innenflächen 300 auseinander), "
-        f"{len(BA.stuetzen)} Böcke mit je einer Seitenrolle EL 200",
-        "zwischen Anschlagschiene und Arm.",
+        "Zwei Bodenschienen Kantholz 60x60 und eine Anschlagschiene",
+        "(zwei Kanthölzer übereinander), durchgehend 2000.",
+        "Darauf Gleitleisten PE-UHMW 40x10: zwei unter dem Balken,",
+        "eine am Anschlag. Senkkopf-Holzschrauben 4x40 alle 150,",
+        "Kopf 2 mm versenkt.",
         f"Stirnseite x = 0 zur Station, {X_SEGMENT:.0f} von der Stationsmitte.",
         "Einlauf = gleiches Segment gespiegelt.",
-        "Bohrungen Ø8,5 quer durch beide Schienen, Achse 17 unter der",
-        "Oberkante: Rollen 2 mm unter der Station.",
-        "Seitenrolle: M8x70 von unten durch die Anschlagschiene und von",
-        "oben durch den Arm in die Achse.",
-        "Böcke wie FS-220 aus Kantholz, Knotenbleche beidseitig,",
+        "Leisten 2 mm unter bzw. hinter der Station, Enden zur",
+        "Station 2x30° gefast: die Station führt.",
+        f"{len(BA.stuetzen)} Böcke wie FS-220 aus Kantholz, Knotenbleche beidseitig,",
         f"Fußtraverse {BA.fuss[1] - BA.fuss[0]:.0f} mit 2 Stellschrauben M8 in Einschlagmuttern,",
         "ohne Verankerung kippsicher (FS-010).",
-        "Ausrichten: Rollen 2 mm unter der Station, Seitenrollen 2 mm",
-        "hinter dem Anschlag (Richtschnur).",
+        "Ausrichten mit Richtschnur über beide Segmente und Station.",
     ], 2.6, "Hinweise")
     b2 = z.Blatt(kopf(titel, "Ansicht in Laufrichtung, Stückliste", nr, "1:5", "2/2"))
     aa = ansicht(form, VORNE, 5)
@@ -399,14 +393,14 @@ def blatt_anlage() -> z.Blatt:
     e0, e1 = ao.p((X_SEGMENT, 0, 0)), ao.p((X_SEGMENT + BA.segment, 0, 0))
     b.mass(mitte, e0, yo1 + 7, f"{X_SEGMENT:.0f}")
     b.mass(e0, e1, yo1 + 7, f"{BA.segment:.0f}")
-    luecke = rollen_luecke(S, BA)
+    luecke = auflage_luecke(S)
     schwer = S.joch_x - m.START_SPITZE + BL.laenge_max / 2
     b.notiz(25, 230, [
         "x = 0: Stationsmitte (Kameraebene). Durchlauf von links nach rechts. Ohne Rollenböcke, Adapter und Keil.",
         f"Startlage: Spitze {m.START_SPITZE:.0f} hinter dem Einlaufjoch, Schwerpunkt {schwer:.0f} vor der Kameraebene,"
-        f" letzte Einlaufrolle bei {X_SEGMENT + BA.rollen_x()[-1]:.0f}. Endlage im Auslauf gespiegelt.",
-        f"Größte Rollenlücke {luecke:.0f} (zwischen den Jochen): Balken ab {2 * luecke:.0f} mm liegen immer auf"
-        " zwei Rollen, der Schwerpunkt dazwischen.",
+        f" Einlaufleiste bis {X_SEGMENT + BA.segment:.0f}. Endlage im Auslauf gespiegelt.",
+        f"Durchgehende Gleitleisten, einzige Lücke das Kamerafenster ({luecke:.0f}): Balken ab {2 * luecke:.0f} mm"
+        " liegen immer auf, der Schwerpunkt über einer Leiste.",
         "Die Station richtet: Ein- und Auslauf 2 mm tiefer, Anschlag 2 mm zurück.",
         f"Platzbedarf: Länge {2 * (X_SEGMENT + BA.segment):.0f}, Breite mit Bedienseite etwa 1,8 m.",
     ], 2.6, "Hinweise")
@@ -414,41 +408,48 @@ def blatt_anlage() -> z.Blatt:
 
 
 def blatt_auslegung() -> z.Blatt:
-    """Rechnungen zu Lasten, Rollen, Bahn, Kippsicherheit, Kameras und Laser (auslegung.py), ohne Zeichnung."""
-    b = z.Blatt(kopf("Auslegung", "Lasten, Rollen, Bahn, Kippen, Kameras, Laser", "FS-010", "–", "1/1",
+    """Rechnungen zu Lasten, Gleitleisten, Bahn, Kippsicherheit, Kameras und Laser (auslegung.py), ohne Zeichnung."""
+    b = z.Blatt(kopf("Auslegung", "Lasten, Gleitleisten, Bahn, Kippen, Kameras, Laser", "FS-010", "–", "1/1",
                      "Berechnung", "–"))
     f = kraefte(BL.masse_max)
-    rl = rollenlast(BL.masse_max)
     kipp = kipp_bahn(S, BL, BA)
     lu, lo = _laser()
+    tan = math.tan(math.radians(KIPP_GRAD))
+
+    def mu_text(w: str) -> str:
+        a_, b_ = MU_GLEIT[w]
+        return (f"{w} μ {_komma(a_)}-{_komma(b_)}: Schieben {schiebekraft(BL.masse_max, a_):.0f}-"
+                f"{schiebekraft(BL.masse_max, b_):.0f} N, rutscht quer an den Anschlag: "
+                + ("ja" if gleitet_an(b_) else "nur bis μ " + _komma(tan)))
+
     links = [
         f"Balken Fichte bis {BL.laenge_max:.0f} x {BL.b_max:.0f} x {BL.h_max:.0f} mm = "
         f"{BL.laenge_max * BL.b_max * BL.h_max / 1e9:.3f} m³; bei 450-500 kg/m³ 49-54 kg,",
-        f"feuchtes Altholz 600 kg/m³ 65 kg. Auslegungslast {BL.masse_max:.0f} kg (Henris Vorschlag).",
-        f"Gewicht {f['gewicht']:.0f} N, bei 20° Neigung {f['unten']:.0f} N auf die Bodenrollen,"
+        f"feuchtes Altholz 600 kg/m³ 65 kg. Auslegungslast {BL.masse_max:.0f} kg.",
+        f"Gewicht {f['gewicht']:.0f} N, bei {KIPP_GRAD:.0f}° Neigung {f['unten']:.0f} N auf die Bodenleisten,"
         f" {f['anschlag']:.0f} N an den Anschlag.",
         "",
-        "Rollen: Stahl-Tragrolle Ø50 (Torwegge), 160 kg = 1570 N je Rolle laut Shop.",
-        f"Ungünstigster Fall: ganzer Balken auf einer Bodenrolle ({rl['boden_n']:.0f} N): Sicherheit"
-        f" {rl['sicherheit_boden']:.1f}.",
-        f"Ganze Anschlagkraft an einer Seitenrolle ({rl['seite_n']:.0f} N): Sicherheit {rl['sicherheit_seite']:.1f}.",
+        "Gleitleisten 40 x 10 statt Rollen (Henri 02.12.2026): Station PTFE, Ein-/Auslauf PE-UHMW.",
+        "Reibwerte Holz auf Leiste angenommen (keine Messwerte gefunden), vor dem Bau messen:",
+        mu_text("PTFE") + ".",
+        mu_text("PE-UHMW") + ".",
+        f"Zum Vergleich Rollen (Rollwiderstand ~{_komma(MU_ROLLE)}): {schiebekraft(BL.masse_max, MU_ROLLE):.0f} N, quer aber "
+        f"Holz auf Stahl μ 0,2-0,6.",
+        f"Quer rutscht der Balken nur bei μ < tan {KIPP_GRAD:.0f}° = {_komma(tan)} von selbst an den Anschlag.",
         "",
-        f"Bahn: je Seite {BA.segment:.0f} mm, {BA.rollen} Bodenrollen (Teilung "
-        f"{(BA.rollen_x()[1] - BA.rollen_x()[0]) if BA.rollen > 1 else 0:.0f}), Böcke bei "
+        f"Bahn: je Seite {BA.segment:.0f} mm durchgehende Leisten, Böcke bei "
         + ", ".join(f"{x:.0f}" for x in BA.stuetzen) + ".",
-        f"Größte Rollenlücke {rollen_luecke(S, BA):.0f} mm (Joche): kürzester Balken {BL.laenge_min:.0f} mm"
-        " (Annahme, nicht vorgegeben).",
+        f"Einzige Lücke: Kamerafenster {auflage_luecke(S):.0f} mm (Leisten der Station ±{S.fenster_x:.0f} bis "
+        f"±{LEISTE_ENDE:.0f}): kürzester Balken {BL.laenge_min:.0f} mm.",
         f"Durchbiegung Holzschiene zwischen den Böcken: {schienen_durchbiegung(BL.masse_max, BA):.1f} mm"
-        " (70 % auf einer Schiene, E 11000).",
-        "Eine eigene Bahn muss den Balken nicht auf ganzer Länge tragen: es reicht eine Rolle hinter dem",
-        "Schwerpunkt (200 Abstand). Je Seite 2,0 m statt 2,5 m, das ist eine Kantholzstange.",
+        " (70 % als Einzellast, E 11000).",
         "",
         f"Kippen eines Bahnbocks (ohne Verankerung, Fußtraverse Y {BA.fuss[0]:.0f} bis {BA.fuss[1]:.0f}):",
         f"Auflegen von der freien Seite auf die Schienenkante, Stoß 25 % nach außen: {kipp['auflegen']:.0f} mm",
-        f"Anschieben gegen den Anschlag oben am Arm, Stoß 25 %: {kipp['anschieben']:.0f} mm",
+        f"Anschieben gegen den Anschlag oben an der Anschlagschiene, Stoß 25 %: {kipp['anschieben']:.0f} mm",
         "(Abstand der Resultierenden zur Kippkante; ganzer Balken auf einem Bock, Eigengewicht 100 N geschätzt.)",
     ]
-    b.notiz(25, 22, links, 2.8, "Lasten, Rollen, Bahn, Kippsicherheit")
+    b.notiz(25, 22, links, 2.8, "Lasten, Gleitleisten, Bahn, Kippsicherheit")
     zeilen = []
     for seite, lage in kameras(S, BL).items():
         f0, f1 = kamera_feld(lage["min"]), kamera_feld(lage["max"])
@@ -460,13 +461,13 @@ def blatt_auslegung() -> z.Blatt:
         f"Querschnitt bis {BL.b_max:.0f} x {BL.h_max:.0f}: Abstände unten/oben 340 statt 370",
         "(Feld quer 254 deckt 240), seitlich 260 statt 200/220 (Feld quer 194",
         "deckt 180; mit 220 wären es nur 164). Kameraarme oben/unten kürzer,",
-        "seitlich länger. Station innen höher: Oberholm 225 über der Unterseite.",
+        "seitlich länger. Leisten enden vor dem Bildfeld (Kamerafenster).",
         "",
         f"Linienlaser: oben/frei braucht {lo:.0f}°, unten/Anschlag {lu:.0f}° Fächer",
         "(über alle Balken des Bereichs). Gerät mit mindestens 70° wählen.",
         "",
-        "Annahmen: kürzester Balken, Stoß 25 %, Eigengewicht Bock, E Holz,",
-        "Einschraubtiefe der Rollenachse (M8, vor dem Kauf messen).",
+        "Annahmen: Reibwerte der Leisten, Stoß 25 %, Eigengewicht Bock,",
+        "E Holz, Preise der Leisten (geschätzt).",
     ], 2.8, "Kameras und Laser")
     del y
     return b
@@ -496,7 +497,7 @@ def blatt_kosten(kauf: list[Teil], gruppen: dict[str, float]) -> list[z.Blatt]:
     letzte.notiz(200, y0 + 4, [
         "Preise brutto mit 19 % MwSt., Stand 01.12.2026, nicht im Warenkorb geprüft.",
         "belegt = Shoppreis mit Quelle (Bestellliste CSV: URL), schaetzung = geschätzt.",
-        "Tragrollen im Staffelpreis nach Gesamtmenge. Kantholz: Abholung im Markt.",
+        "Gleitleisten geschätzt (Angebot einholen). Kantholz: Abholung im Markt.",
         "Elektronik nicht enthalten: Stufe 0 (Licht, eine Kamera) etwa 260 EUR.",
     ], 2.6, "Hinweise")
     return blaetter
@@ -530,14 +531,14 @@ def blatt_zuschnitt(teile: list[Teil]) -> z.Blatt:
 # ---------------------------------------------------------------- Varianten und Listen
 
 
-VARIANTE = "C"
-TEXT = "autark: eigene Bahn aus Kantholz, Kaufrollen, Balken bis 2,5 m (Henri 01.12.2026)"
+VARIANTE = "D"
+TEXT = "autark, Gleitleisten statt Rollen (PTFE in der Station, PE-UHMW in der Bahn), Balken 1,0 bis 2,5 m (Henri 02.12.2026)"
 
 
 def variante() -> tuple[list[Teil], list[Teil], str, dict[str, float]]:
     """Teile (Kaufliste), Bestandsteile, Beschreibung, Summe je Baugruppe (brutto, vor dem Zusammenfassen)."""
     baugruppen: dict[str, list[Teil]] = {
-        "Station (Rahmen, Kameraarme, Rollen)": list(m.station_b().liste),
+        "Station (Rahmen, Kameraarme, Gleitleisten)": list(m.station_b().liste),
         "Untergestell (Kantholz)": list(m.untergestell().liste),
         f"Ein-/Auslauf: 2 Segmente {BA.segment:.0f}": list(m.ein_aus().liste),
     }
@@ -546,7 +547,6 @@ def variante() -> tuple[list[Teil], list[Teil], str, dict[str, float]]:
     baugruppen["Kantholz (Stangen 2000)"] = [k.stangen_kantholz(len(stangen_bedarf(holz, 2000.0)))]
     baugruppen["Druckteile (Filament)"] = [k.druckteile()]
     baugruppen["Lichtabschluss"] = k.lichtabschluss("molton")
-    baugruppen = {n: k.tragrollen_staffeln(liste, alle) for n, liste in baugruppen.items()}
     teile = [t for liste in baugruppen.values() for t in liste]
     kauf = [t for t in zusammenfassen(teile) if t.status != "vorhanden" and t.preis > 0]
     netto_mot = sum(t.summe for t in kauf if t.lieferant == k.MOTEDIS) / 1.19
@@ -554,13 +554,11 @@ def variante() -> tuple[list[Teil], list[Teil], str, dict[str, float]]:
     versand = [Teil("Versand Motedis (Staffel, Verpackung, Überlänge)", 1, "Stk",
                     brutto(versand_motedis(netto_mot, laengen)), k.MOTEDIS, "",
                     k.U_MOT + "liefer-und-versandkosten:_:1.html", "belegt", "Versand")]
-    gewicht = sum(t.menge * k.ROLLE_GEWICHT_KG[el] for t in kauf for el in k.ROLLE_GEWICHT_KG
-                  if t.name == k.rollen_name(el))
-    versand.append(k.versand_torwegge(gewicht))
+    versand.append(k.versand_kunststoff())
     kauf += versand
     bestand = [t for t in zusammenfassen(teile) if t.status == "vorhanden" or t.preis == 0]
     sums = {n: summe(liste) for n, liste in baugruppen.items()}
-    sums["Versand (Motedis, Torwegge)"] = summe(versand)
+    sums["Versand (Motedis, Kunststoff)"] = summe(versand)
     return kauf, bestand, TEXT, sums
 
 
@@ -587,6 +585,10 @@ def listen_schreiben(ziel: Path) -> dict[str, dict]:
     zeilen.append(f"| davon mit Shoppreis belegt | {_eur(belegt)} |")
     (ziel / "uebersicht.md").write_text("\n".join(zeilen) + "\n", encoding="utf-8")
     return uebersicht
+
+
+def _komma(x: float) -> str:
+    return f"{x:.2f}".replace(".", ",")
 
 
 def _eur(x: float | None) -> str:
@@ -635,7 +637,7 @@ def main() -> int:
         "FS-200": blaetter_station,
         "FS-210": lambda: [blatt_baulage()],
         "FS-220": lambda: [blatt_untergestell()],
-        "FS-500": blaetter_rollenbahn,
+        "FS-500": blaetter_gleitbahn,
         "FS-900": lambda: [blatt_zuschnitt(kauf + bestand)],
         "FS-910": lambda: blatt_kosten(kauf, gruppen),
     }
@@ -662,7 +664,7 @@ def main() -> int:
     if not args.ohne_step:
         (aus / "step").mkdir(exist_ok=True)
         export_step(m.station_welt().compound(), str(aus / "step" / "scanstation.step"))
-        export_step(m.rollenbahn_welt(0, 1).compound(), str(aus / "step" / f"rollenbahn-segment-{BA.segment:.0f}.step"))
+        export_step(m.gleitbahn_welt(0, 1).compound(), str(aus / "step" / f"gleitbahn-segment-{BA.segment:.0f}.step"))
         export_step(m.anlage().compound(), str(aus / "step" / "anlage.step"))
     return 0
 

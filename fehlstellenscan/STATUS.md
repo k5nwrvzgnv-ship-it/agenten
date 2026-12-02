@@ -6,38 +6,32 @@ Prof. Böhme): Datensätze bauen und prüfen, Trainingsläufe auswerten und verg
 neuen Bildern. Getrennt von uni/ (Moodle, Post) und holzbalkenscan/ (Prüfstand für Felix' Streifenbilder;
 die können später als Dateien Eingabe werden).
 
-- Konstruktion gekippter Vierseiten-Scanner, Index B = Henris Bauform (01.12.2026, Wunsch aus der Gruppe, Jan „speedmode“,
-  committet 8ad878e, nicht entschieden): Balken bis 2,5 m und 240 x 180 (Fichte), Auslegung 70 kg, autark ohne
-  BS-Rollenböcke: Station Alu wie bisher, aber Kaufrollen Torwegge Ø50 160 kg (Boden EL 300 zwischen Klötzen, Seite
-  EL 200 zwischen Armen), Kameras oben/unten 340, seitlich 260; Untergestell und Ein-/Auslauf aus Kantholz 60x60
-  (Hornbach), je Seite Segment 2000 mit 4 Bodenrollen, 2 Böcken mit Seitenrolle, Fußtraverse 850 (kippsicher bei 25 %
-  Stoß). Mechanik 662 EUR brutto (550 belegt): unter 700, nicht unter 440; Hebel und Rechnungen in
-  docs/konstruktion/README.md und Blatt FS-010. Zeichnungssatz FS-010 bis FS-910 (zeichnungssatz-scanner.pdf),
-  listen/bestellliste-C.csv, step/. Code konstruktion/ (auslegung.py rein: Lasten, Rollenlücke, Startlage,
-  Kippen, Laserfächer, Schienenbiegung; katalog.py Preise mit Quelle; modell.py build123d; zeichnung.py; bauen.py),
-  Tests tests/test_konstruktion*.py. Erzeugen: `systemd-run --user --scope -p MemoryMax=2500M .venv/bin/python -m
-  konstruktion.bauen --pruefen` (Prüfung bestanden 01.12.). Index A (Rollenböcke, 3,6 m, A1..B2-2000, an die Gruppe
-  gesendet) nur noch als Archiv data/konstruktion/archiv-index-A-vor-henri.tar.gz. Offen: kürzester Balken 1,4 m
-  ist Annahme (Jochabstand 700), Laser mit 70° Fächer, Bezugshöhe 750, ob die Hebel Richtung 440 EUR gezeichnet
-  werden sollen, Einschraubtiefe der Rollenachse messen. Neuer Stand ist noch nicht in der Gruppe (nichts gesendet).
-  Rüdiger am 01.12. 21:15 neu gestartet, kennt die neuen Schlüssel. pruefen.sh: alles grün außer shared/agentkit
-  test_schreibschutz (iPhone-App-Quellen aufnahme/app ohne Schreibschutz, vorher schon rot, Sache des Hauptordners).
-  Maßänderungen setzt Rüdiger selbst um (siehe Gruppen-Bot Rüdiger, data/konstruktion/aenderungen.json, Versionen
-  ab Index C); Bauform-Wünsche aus data/konstruktion/wuensche.jsonl hier im Code einbauen, erledigte tragen „erledigt“.
-- Henris Wunsch Index B (01.12. 23:45, wuensche.jsonl, noch nicht „erledigt“): Teil 2 Neigung 15° geprüft (02.12.),
-  Ergebnis bei 20° bleiben (Quergleiten: rutscht nur bei μ < 0,27 statt 0,36 nach, Anschlagkraft 178 statt 235 N,
-  sonst kaum ein Unterschied), Zahlen in docs/konstruktion/README.md. Mindestneigung per Kippversuch mit Altholz auf
-  einer Stahlrolle messen. Teil 3 Ansichten: konstruktion/ansicht3d.py (numpy-Tiefenpuffer, kein neues Paket, kein
-  Connector dafür vorhanden), Bilder in docs/konstruktion/ansichten/, tests/test_konstruktion_ansicht3d.py. Offen:
-  Teil 1 kürzester Balken 1,0 m (Rollenlücken höchstens 500, Rollen in der Station), danach Ansichten und Handy-Modell neu erzeugen.
-  Handy-Modell (02.12.): docs/konstruktion/modell3d/scanner.usdz (iPhone Quick Look, AR) und .glb, aus
-  konstruktion/modell3d.py über `ansicht3d --modell`, tests/test_konstruktion_modell3d.py. Auf einem echten iPhone
-  noch nicht geöffnet (erst per Meldung an Jan).
-  Rüdiger schickt seit 02.12. (Jan „Ja, einbauen“, Dienst neu gestartet 08:15) bei „senden“, neuer Version und
-  /zurueck auch die Bilder (Anlage, Station) und das Handy-Modell (USDZ, GLB) mit: gruppe_logik.satz_dateien
-  (fehlende Dateien älterer Versionen fallen weg). bauen.py erzeugt ansichten/ und modell3d/ immer mit (aus
-  ansicht3d.erzeugen, abschaltbar mit --ohne-ansichten); Neubau über hintergrund.py dauert damit rund 70 s.
-  Nichts an die Gruppe gesendet.
+- Konstruktion gekippter Vierseiten-Scanner, Index C = Gleitleisten statt Rollen (02.12.2026, Henris Feedback über
+  Jan: Rollen sind schlecht für krumme oder verdrehte Balken, PTFE-Leisten geben eine feste Auflage; Jan „speedmode“,
+  nicht entschieden, nichts gesendet). Balken 1,0 bis 2,5 m, bis 240 x 180, 70 kg, 20°. Je zwei Bodenleisten
+  40 x 10 (y 20-60, 140-180) und eine Anschlagleiste (z 8-48): in der Station PTFE auf Gleitholmen 40x40 von x ±230
+  bis ±410 (Kamerafenster ±230 frei, einzige Lücke 460 = Henris Teil 1, kürzester Balken 1 m erfüllt), in Ein-/Auslauf
+  PE-UHMW auf Kantholz (2 Boden-, 1 Anschlagschiene aus zwei Kanthölzern), 2 mm tiefer. Messrad auf der Unterseite
+  zwischen den Leisten. Fußtraverse Bahn 650. Mechanik 614 EUR (B: 662), Leistenpreise geschätzt (kein Meterpreis
+  40 x 10 gefunden), ganz PTFE rund 870. Nachteil: Schiebekraft 88-264 N statt ~26 N (μ angenommen: PTFE 0,10-0,20,
+  PE-UHMW 0,15-0,30, keine Messwerte gefunden); Vorteil: rutscht quer sicher an den Anschlag. Henris „Form
+  zurückrechnen“ steht als Idee in der README, nicht gebaut. Alles in docs/konstruktion/README.md, Blatt FS-010,
+  zeichnungssatz-scanner.pdf (FS-500 jetzt Gleitbahn-Segment), listen/bestellliste-D.csv, ansichten/, modell3d/,
+  step/. Code konstruktion/ (auslegung.py: auflage_luecke, schiebekraft, gleitet_an, MU_GLEIT; katalog.gleitleiste;
+  modell.gleitholme, gleitbahn_b/_welt; aenderungen CODE_INDEX C, neuer Schlüssel station.fenster_x, bahn.rollen
+  entfällt, joch_x höchstens 380), Tests tests/test_konstruktion*.py. Erzeugen: `systemd-run --user --scope -p
+  MemoryMax=2500M .venv/bin/python -m konstruktion.bauen --pruefen` (Prüfung bestanden 02.12., rund 90 s).
+  Kaufrollen-Funktionen in katalog.py bleiben (falls die Bahn wieder Rollen bekommt). Index B steht in Git bis
+  0b03d87, Index A im Archiv data/konstruktion/archiv-index-A-vor-henri.tar.gz. Henris Wunsch Index B in
+  wuensche.jsonl ist „erledigt“ (15° geprüft, bleibt 20°; Ansichten und Handy-Modell; 1 m über Index C).
+  Offen: Reibwert per Kippversuch messen (Altholz auf PTFE und PE-UHMW), Angebot für die Leisten, Laser mit 70°
+  Fächer, Bezugshöhe 750, Handy-Modell auf echtem iPhone öffnen. Rüdiger (fehlstellenscan-gruppe) ist noch nicht neu
+  gestartet und hat den alten Stand im Speicher (CODE_INDEX B, Schlüssel bahn.rollen): vor der nächsten Maßänderung
+  neu starten, sonst bekäme seine nächste Version wieder den Buchstaben C.
+  Maßänderungen setzt Rüdiger selbst um (data/konstruktion/aenderungen.json, Versionen ab Index D); Bauform-Wünsche
+  aus data/konstruktion/wuensche.jsonl hier im Code einbauen, erledigte tragen „erledigt“. Rüdiger schickt bei
+  „senden“, neuer Version und /zurueck Zeichnungssatz, Kosten, Bilder und Handy-Modell (gruppe_logik.SATZ_DATEIEN).
+  pruefen.sh: shared/agentkit test_schreibschutz war vorher rot (aufnahme/app ohne Schreibschutz, Sache des Hauptordners).
 
 ## Ziele und Wettbewerb (Jan 12.11.2026)
 - Ziele: (1) Forschungsprojekt HNEE. (2) Mit Prototyp und Projekt auf die Ausschreibung der TU für einen
