@@ -597,6 +597,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--nur", help="nur ein Blatt erzeugen (Nummer, z. B. FS-210), schnell zum Prüfen")
     ap.add_argument("--ohne-step", action="store_true")
+    ap.add_argument("--ohne-ansichten", action="store_true", help="ohne PNG-Ansichten und Handy-Modell")
     ap.add_argument("--werte", type=Path, help='JSON {"index", "werte"} statt der aktuellen Version')
     ap.add_argument("--aus", type=Path, default=AUS, help="Zielordner (Standard docs/konstruktion)")
     ap.add_argument("--pruefen", action="store_true", help="erst Grenzen, Sicht, Kollisionen und Durchlauf")
@@ -653,6 +654,11 @@ def main() -> int:
                                        for v, u in uebersicht.items()}}, ensure_ascii=False, indent=1))
     for v, u in uebersicht.items():
         print(f"{v}: {u['text']}: Mechanik {u['summe']:.2f} EUR, belegt {u['belegt']:.2f}")
+    if not args.ohne_ansichten:  # Bilder und Handy-Modell (Jan 02.12.2026), Rüdiger schickt sie mit
+        from . import ansicht3d
+        print("Ansichten", flush=True)
+        for datei in ansicht3d.erzeugen(aus, INDEX):
+            print(datei)
     if not args.ohne_step:
         (aus / "step").mkdir(exist_ok=True)
         export_step(m.station_welt().compound(), str(aus / "step" / "scanstation.step"))

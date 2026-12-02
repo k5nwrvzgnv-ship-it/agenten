@@ -209,39 +209,34 @@ def main() -> int:
     ap.add_argument("namen", nargs="*")
     args = ap.parse_args()
     g, bl, st, index = anlage_aktuell(args.kipp)
-    from . import modell
-
+    ziel = Path(args.ziel)
     if args.modell:
-        from . import modell3d
-        ziel = Path(args.ziel)
-        ziel.mkdir(parents=True, exist_ok=True)
-        pts, tris, cols, _ = dreiecke_aus(g, toleranz=1.5, winkel=0.5)
-        for datei in modell3d.schreiben(pts, tris, cols, ziel / "scanner"):
+        for datei in modell_schreiben(g, ziel):
             print(datei, f"{datei.stat().st_size / 1e6:.1f} MB")
         return 0
-    ziel = Path(args.ziel)
     ziel.mkdir(parents=True, exist_ok=True)
     for name in args.namen or list(ANSICHTEN):
-        richtung, aus, (b, h) = ANSICHTEN[name]
-        if name.startswith("anlage"):
-            gruppe = g
-        else:
-            gruppe = modell.Gruppe("Station")
-            gruppe.teile = [t for t in g.teile if t.art != "balken" and _in(t.form, aus)]
-            stueck = 1400.0  # nur ein Stück Balken durch die Station
-            gruppe.teile.append(modell.Bauteil(modell.balken_b(bl.b_max, bl.h_max, stueck, -stueck / 2).moved(
-                modell.kipp_ort(st.z0_welt)), "Balken", "balken"))
-        bild = beschriften(render(gruppe, richtung, b, h),
-                           f"Neigung {modell.KIPP_GRAD:.0f}°  ·  Balken {bl.laenge_max:.0f} x {bl.b_max:.0f} x "
-                           f"{bl.h_max:.0f} mm  ·  Index {index}")
         datei = ziel / f"{name}{'' if args.kipp is None else f'-{args.kipp:.0f}grad'}.png"
-        bild.save(datei, optimize=True)
+        ansicht(g, bl, st, name, index).save(datei, optimize=True)
         print(datei)
     return 0
 
 
+def anlage_mit_balken():
+    """Anlage des gesetzten Stands (modell.setzen) mit dem längsten Balken mitten im Durchlauf.
+    Gibt (gruppe, balken, station)."""
+    from . import modell
+
+    g = modell.anlage(mit_balken=False)
+    bl, st = modell.BALKEN, modell.STATION
+    x0 = -bl.laenge_max / 2  # Schwerpunkt in der Kameraebene
+    g.teile.append(modell.Bauteil(modell.balken_b(bl.b_max, bl.h_max, bl.laenge_max, x0).moved(
+        modell.kipp_ort(st.z0_welt)), "Balken", "balken"))
+    return g, bl, st
+
+
 def anlage_aktuell(kipp: float | None = None):
-    """Anlage der aktuellen Version (wie bauen.py) mit dem längsten Balken mitten im Durchlauf.
+    """Wie bauen.py: aktuelle Version aus aenderungen.json setzen, dann anlage_mit_balken.
     kipp: andere Neigung nur fürs Bild, die Auslegung bleibt. Gibt (gruppe, balken, station, index)."""
     from . import aenderungen as ae
     from . import auslegung, modell
@@ -253,12 +248,46 @@ def anlage_aktuell(kipp: float | None = None):
     if kipp is not None:
         auslegung.welt.__defaults__ = (kipp, 0.0)
         modell.KIPP_GRAD = kipp
-    g = modell.anlage(mit_balken=False)
-    bl, st = modell.BALKEN, modell.STATION
-    x0 = -bl.laenge_max / 2  # Schwerpunkt in der Kameraebene
-    g.teile.append(modell.Bauteil(modell.balken_b(bl.b_max, bl.h_max, bl.laenge_max, x0).moved(
-        modell.kipp_ort(st.z0_welt)), "Balken", "balken"))
-    return g, bl, st, version.get("index") or ae.CODE_INDEX
+    return (*anlage_mit_balken(), version.get("index") or ae.CODE_INDEX)
+
+
+def ansicht(g, bl, st, name: str, index: str):
+    """Eine Ansicht aus ANSICHTEN als beschriftetes PIL-Bild."""
+    from . import modell
+
+    richtung, aus, (b, h) = ANSICHTEN[name]
+    if name.startswith("anlage"):
+        gruppe = g
+    else:
+        gruppe = modell.Gruppe("Station")
+        gruppe.teile = [t for t in g.teile if t.art != "balken" and _in(t.form, aus)]
+        stueck = 1400.0  # nur ein Stück Balken durch die Station
+        gruppe.teile.append(modell.Bauteil(modell.balken_b(bl.b_max, bl.h_max, stueck, -stueck / 2).moved(
+            modell.kipp_ort(st.z0_welt)), "Balken", "balken"))
+    return beschriften(render(gruppe, richtung, b, h),
+                       f"Neigung {modell.KIPP_GRAD:.0f}°  ·  Balken {bl.laenge_max:.0f} x {bl.b_max:.0f} x "
+                       f"{bl.h_max:.0f} mm  ·  Index {index}")
+
+
+def modell_schreiben(g, ziel) -> list:
+    """3D-Modell fürs Handy (scanner.usdz, scanner.glb) nach ziel."""
+    from . import modell3d
+
+    ziel.mkdir(parents=True, exist_ok=True)
+    pts, tris, cols, _ = dreiecke_aus(g, toleranz=1.5, winkel=0.5)
+    return modell3d.schreiben(pts, tris, cols, ziel / "scanner")
+
+
+def erzeugen(aus, index: str) -> list:
+    """Für bauen.py: alle Ansichten nach aus/ansichten, Handy-Modell nach aus/modell3d (gesetzter Stand)."""
+    g, bl, st = anlage_mit_balken()
+    (aus / "ansichten").mkdir(parents=True, exist_ok=True)
+    dateien = []
+    for name in ANSICHTEN:
+        datei = aus / "ansichten" / f"{name}.png"
+        ansicht(g, bl, st, name, index).save(datei, optimize=True)
+        dateien.append(datei)
+    return dateien + modell_schreiben(g, aus / "modell3d")
 
 
 def beschriften(bild, text: str, schrift: str = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):

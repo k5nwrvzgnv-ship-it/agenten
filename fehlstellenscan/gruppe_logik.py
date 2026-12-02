@@ -605,3 +605,20 @@ def befehl_zurueck(update: dict, zugang: Zugang) -> dict | None:
     if not treffer or (treffer.group(1) and treffer.group(1).lower() != f"@{zugang.bot_name}".lower()):
         return None
     return {"chat_id": m["chat"]["id"], "nachricht_id": m["message_id"], "nutzer_id": von["id"], "name": _name(von)}
+
+
+# Dateien eines Konstruktionsstands für die Gruppe (Jan 02.12.2026: mit Ansichten und Handy-Modell)
+SATZ_DATEIEN = (
+    ("zeichnungssatz-scanner.pdf", "scanner-zeichnungssatz-{index}.pdf"),
+    ("listen/uebersicht.md", "scanner-kosten-{index}.md"),
+    ("ansichten/anlage-isometrie.png", "scanner-anlage-{index}.png"),
+    ("ansichten/station-schraeg-vorn.png", "scanner-station-{index}.png"),
+    ("modell3d/scanner.usdz", "scanner-3d-{index}.usdz"),
+    ("modell3d/scanner.glb", "scanner-3d-{index}.glb"),
+)
+
+
+def satz_dateien(ordner: Path, index: str) -> list[tuple[Path, str]]:
+    """(Pfad, Name in der Gruppe) aller vorhandenen Dateien eines Satzes; fehlende (ältere Versionen ohne
+    Ansichten) fallen weg."""
+    return [(ordner / pfad, name.format(index=index)) for pfad, name in SATZ_DATEIEN if (ordner / pfad).is_file()]

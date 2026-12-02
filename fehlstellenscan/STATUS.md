@@ -33,6 +33,10 @@ die können später als Dateien Eingabe werden).
   Handy-Modell (02.12.): docs/konstruktion/modell3d/scanner.usdz (iPhone Quick Look, AR) und .glb, aus
   konstruktion/modell3d.py über `ansicht3d --modell`, tests/test_konstruktion_modell3d.py. Auf einem echten iPhone
   noch nicht geöffnet (erst per Meldung an Jan).
+  Rüdiger schickt seit 02.12. (Jan „Ja, einbauen“, Dienst neu gestartet 08:15) bei „senden“, neuer Version und
+  /zurueck auch die Bilder (Anlage, Station) und das Handy-Modell (USDZ, GLB) mit: gruppe_logik.satz_dateien
+  (fehlende Dateien älterer Versionen fallen weg). bauen.py erzeugt ansichten/ und modell3d/ immer mit (aus
+  ansicht3d.erzeugen, abschaltbar mit --ohne-ansichten); Neubau über hintergrund.py dauert damit rund 70 s.
   Nichts an die Gruppe gesendet.
 
 ## Ziele und Wettbewerb (Jan 12.11.2026)

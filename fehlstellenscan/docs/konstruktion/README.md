@@ -106,6 +106,8 @@ numpy). Für die Ansichten gibt es keinen Connector.
 drehen und zoomen und per AR in Originalgröße auf den Boden stellen. `scanner.glb` ist für Android und Browser.
 Maßstab 1:1 in Metern, rund 10.000 Dreiecke, Farben wie in den Ansichten. Erzeugen: `python -m
 konstruktion.ansicht3d --modell docs/konstruktion/modell3d` (`konstruktion/modell3d.py`, ohne neues Paket).
+`bauen.py` erzeugt Ansichten und Modell bei jedem Lauf mit (auch für jede neue Version über Rüdiger), Rüdiger
+schickt sie mit Zeichnungssatz und Kostenliste in die Gruppe.
 
 ## Blätter (zeichnungssatz-scanner.pdf)
 

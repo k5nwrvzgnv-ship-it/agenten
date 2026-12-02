@@ -540,8 +540,7 @@ def _summen(ordner: Path) -> dict | None:
 
 
 def _satz(ordner: Path, index: str) -> list[tuple[Path, str]]:
-    return [(ordner / "zeichnungssatz-scanner.pdf", f"scanner-zeichnungssatz-{index}.pdf"),
-            (ordner / "listen" / "uebersicht.md", f"scanner-kosten-{index}.md")]
+    return gl.satz_dateien(ordner, index)
 
 
 def satz_ordner(index: str, ordner: Path = KONSTRUKTION, docs: Path = KONSTRUKTION_DOCS) -> Path:
@@ -565,7 +564,7 @@ def bau_ausfuehren(auftrag: dict, ordner: Path = KONSTRUKTION,
             return gl.FEHLER, []
         dateien = _satz(satz, akt["index"])
         if satz == docs and (docs / "README.md").is_file():
-            dateien.append((docs / "README.md", f"scanner-erlaeuterung-{akt['index']}.md"))
+            dateien.insert(2, (docs / "README.md", f"scanner-erlaeuterung-{akt['index']}.md"))
         return gl.stand_text(akt["index"], gl.kosten_text(_summen(satz) or {}, None)), dateien
     if auftrag["art"] == "zurueck":
         try:

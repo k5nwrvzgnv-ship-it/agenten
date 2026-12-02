@@ -323,6 +323,19 @@ class TestGeruestGruppe(unittest.TestCase):
 
 
 class TestKonstruktion(unittest.TestCase):
+    def test_satz_dateien_mit_ansichten_und_modell(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            ordner = Path(d)
+            for pfad in ("zeichnungssatz-scanner.pdf", "listen/uebersicht.md", "ansichten/anlage-isometrie.png",
+                         "modell3d/scanner.usdz"):
+                (ordner / pfad).parent.mkdir(parents=True, exist_ok=True)
+                (ordner / pfad).write_text("x")
+            namen = [n for _, n in gl.satz_dateien(ordner, "C")]
+        # fehlende Dateien (Station-Bild, GLB) fallen weg, Reihenfolge PDF, Kosten, Bilder, Modell
+        self.assertEqual(namen, ["scanner-zeichnungssatz-C.pdf", "scanner-kosten-C.md", "scanner-anlage-C.png",
+                                 "scanner-3d-C.usdz"])
+
     def test_auftrag_aus_antwort(self):
         self.assertEqual(gl.konstruktionsauftrag_aus('{"konstruktion_auftrag": "  Station 100 mm  höher "}'),
                          "Station 100 mm höher")
