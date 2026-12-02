@@ -183,6 +183,16 @@ die können später als Dateien Eingabe werden).
   Browser (Playwright-Installation nicht erlaubt). Sicherung aller Labels und Verläufe vor dem Tag:
   data/neurolign/sicherung-labels-20261202-095727.tar.gz. Unverändert schon vorhanden: atomares Schreiben, Schutz
   gegen Überschreiben (stand), Verlauf jeder Fassung in <Foto>.verlauf.jsonl.
+- Labeln Tempo (Jan 02.12.2026 „in Bezug auf Geschwindigkeit überarbeiten, keine Bugs“; nur labeln.js, live ohne
+  Neustart): Dauerspeicher hinter dem Zwischenspeicher je Aufgabe für form, mass, mitte, Pfad und Rahmen. Gültig über
+  Ereignisse hinweg, solange die Eingabe Zahl für Zahl gleich ist (Kopie als Float64Array), also sicher gegen Änderungen
+  an Ort und Stelle. Pfad-Zahlen auf 0,001 mm (nur Anzeige). Schriftname nur bei neuer Optik, Schildbreiten gemerkt
+  (erst nach geladener Schrift). Rad-Zoom zeichnet einmal je Bildschirmbild. Entwurfssicherung rechnet nur nach Zeichnen
+  oder merk() (Zähler ewZug). Gemessen (Node, reine Rechenzeit, B021 98 Befunde): Neuzeichnen 428 -> 35 ms, Auswählen
+  488 -> 49 ms, Zoomen 517 -> 39 ms, Enter 517 -> 49 ms, SVG 5,4 -> 2,2 MB; Jans Chrome live: B021 Bild fertig in 17 ms.
+  Geprüft: 129 Fotos alt gegen neu, Gespeichertes und Liste exakt gleich, SVG höchstens 0,0005 mm anders;
+  tests/test_labeln_js.py (Node, tests/js/labeln_zwischenspeicher.mjs). Chrome headless läuft auf dem Server nicht
+  (Systembibliotheken fehlen), Bedienung (Ziehen, Touch) nicht im Browser geprüft.
 - Labeln: Kopieren, Kanten, Ecken (Jan 30.11.2026, live, Dienst neu gestartet; am Mac noch alter Stand).
   Strg+C/Strg+V (Knöpfe: Kopieren neben Löschen, Einfügen in der Werkzeugleiste, nur wenn die Ablage voll ist)
   bringt gewählte Befunde an dieselbe Stelle (Anteile der Bildseiten) eines anderen Fotos, bestätigt; Ablage im

@@ -42,7 +42,19 @@ function treffer(i,j,a,r){let best=null;S().o.forEach((o,k)=>{if(!o.l)return;con
    Aufgabe, danach leert ein Microtask. Schlüssel zusätzlich die Merkmale, damit eine Änderung in derselben Aufgabe greift. */
 let ZW=new WeakMap,ZWM=new WeakMap,zwLeer=false;
 const zwPlan=()=>{if(!zwLeer){zwLeer=true;queueMicrotask(()=>{ZW=new WeakMap;ZWM=new WeakMap;zwLeer=false})}};
-function form(o){const s=[o.b,o.l,o.r,o.g,o.w,o.e,id,B[id].lmm],z=ZW.get(o);if(z&&z.s.every((x,i)=>x===s[i]))return z.p;const p=formRoh(o);ZW.set(o,{s,p});zwPlan();return p}
+/* Dauerspeicher dahinter (Jan 02.12.2026, Tempo: B021 mit 98 Befunden rechnete bei jedem Klick 0,4 s neu). Er gilt über
+   Ereignisse hinweg, aber nur, solange die Eingabe Zahl für Zahl gleich ist: gemerkt wird eine Kopie der Zahlen, nicht
+   das Array. Änderungen an Ort und Stelle (o.l[j]=..., splice) machen ihn darum nie falsch, der Vergleich kostet einen
+   Durchlauf über die Punkte. Zahl unbekannter Art = NaN, NaN ist nie gleich: dann wird immer neu gerechnet. */
+const DW=new WeakMap,DM=new WeakMap;
+function zahlen(kopf,p){const a=new Float64Array(kopf.length+1+2*p.length);kopf.forEach((v,i)=>a[i]=typeof v=='number'?v:v==null?-1e300:NaN);a[kopf.length]=p.length;
+ for(let i=0,j=kopf.length+1;i<p.length;i++,j+=2){const q=p[i];a[j]=q&&typeof q[0]=='number'?q[0]:NaN;a[j+1]=q&&typeof q[1]=='number'?q[1]:NaN}return a}
+const gleich=(a,b)=>{if(a.length!==b.length)return false;for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true};
+function form(o){const s=[o.b,o.l,o.r,o.g,o.w,o.e,id,B[id].lmm],z=ZW.get(o);if(z&&z.s.every((x,i)=>x===s[i]))return z.p;
+ const e=o.e||[],k=zahlen([B[id].lmm,B[id].qmm,B[id].nw,o.r,o.g,o.w,o.l?1:0,e.length,...e],o.l||o.b),d=DW.get(o);let p;
+ if(d&&gleich(d.k,k))p=d.p;else{p=formRoh(o);DW.set(o,{k,p})}ZW.set(o,{s,p});zwPlan();return p}
+/* je Umriss p (Ausgabe von form): Maß, Mitte, Pfad und Rahmen, gültig solange p dieselben Zahlen hat */
+function dauerP(p){let z=ZWM.get(p);if(z)return z;const k=zahlen([],p);z=DM.get(p);if(!z||!gleich(z.k,k)){z={k};DM.set(p,z)}ZWM.set(p,z);zwPlan();return z}
 function formRoh(o){if(o.l)return umrissL(o.l,breiteL(o));let p=o.b;const E=new Set(o.e||[]);for(let t=0;t<o.g;t++)p=p.map((a,j)=>{if(E.has(j)||amRand(a))return a;const n=p.length,v=p[(j+n-1)%n],w=p[(j+1)%n];return[a[0]*.5+(v[0]+w[0])*.25,a[1]*.5+(v[1]+w[1])*.25]});
  return p.map((a,j)=>{const n=p.length,v=p[(j+n-1)%n],w=p[(j+1)%n],x=w[0]-v[0],y=w[1]-v[1],l=Math.hypot(x,y)||1;return[kl(a[0]+o.r*y/l,0,B[id].lmm),kl(a[1]-o.r*x/l,0,B[id].qmm)]})}
 /* Kante (Jan 30.11.2026): die Fotos sind auf das Bauteil zugeschnitten, der Bildrand ist die Holzkante. Punkte auf dem Rand
@@ -51,8 +63,13 @@ function formRoh(o){if(o.l)return umrissL(o.l,breiteL(o));let p=o.b;const E=new 
 /* bis 3 Pixel vor dem Rand zählt als Rand: Vorlabel-Masken enden oft 1 bis 3 Pixel davor */
 const amRand=q=>{const e=3*B[id].lmm/(B[id].nw||1000);return q[0]<e||q[1]<e||q[0]>B[id].lmm-e||q[1]>B[id].qmm-e};
 /* Ecken von Hand (o.e, Indizes in b): Alt-Klick auf einen Punkt oder Knopf im Punkt-Abschnitt, für Kanten im Bild */
-const pfad=(p,e)=>{const n=p.length,E=new Set(e||[]),r=p.map((q,i)=>E.has(i)||amRand(q)),c=q=>`${kl(q[0],0,B[id].lmm)} ${kl(q[1],0,B[id].qmm)}`;return p.reduce((d,a,i)=>{const j=(i+1)%n,z=p[(i+n-1)%n],b=p[j],cc=p[(i+2)%n],u=r[i]?a:[a[0]+(b[0]-z[0])/6,a[1]+(b[1]-z[1])/6],v=r[j]?b:[b[0]-(cc[0]-a[0])/6,b[1]-(cc[1]-a[1])/6];return d+`C${c(u)} ${c(v)} ${b[0]} ${b[1]}`},`M${p[0]}`)+'Z'};
-function mass(p){const z=ZWM.get(p);if(z&&z.m)return z.m;const m=massRoh(p);ZWM.set(p,{...z,m});zwPlan();return m}
+/* Zahlen im Pfad auf 0,001 mm (Jan 02.12.2026, Tempo): mit allen 17 Stellen war das SVG von B021 5 MB groß. Stärkster
+   Zoom sind 12 mm auf die Bildbreite, 0,001 mm ist dort unter 0,1 Bildschirmpunkt. Der Pfad ist nur Anzeige, gespeichert
+   werden die Punkte. Gemerkt je Umriss (dauerP), solange Punkte, Ecken und Bildmaße gleich sind. */
+const r3=x=>Math.round(x*1e3)/1e3;
+const pfad=(p,e)=>{const z=dauerP(p),k=`${(e||[]).join()}|${B[id].lmm}|${B[id].qmm}|${B[id].nw}`;if(z.pk!==k){z.pd=pfadRoh(p,e);z.pk=k}return z.pd};
+const pfadRoh=(p,e)=>{const n=p.length,E=new Set(e||[]),r=p.map((q,i)=>E.has(i)||amRand(q)),c=q=>`${r3(kl(q[0],0,B[id].lmm))} ${r3(kl(q[1],0,B[id].qmm))}`;return p.reduce((d,a,i)=>{const j=(i+1)%n,z=p[(i+n-1)%n],b=p[j],cc=p[(i+2)%n],u=r[i]?a:[a[0]+(b[0]-z[0])/6,a[1]+(b[1]-z[1])/6],v=r[j]?b:[b[0]-(cc[0]-a[0])/6,b[1]-(cc[1]-a[1])/6];return d+`C${c(u)} ${c(v)} ${r3(b[0])} ${r3(b[1])}`},`M${r3(p[0][0])},${r3(p[0][1])}`)+'Z'};
+function mass(p){const z=dauerP(p);return z.m||(z.m=massRoh(p))}
 function massRoh(p){let m={w:1e9},x=0;for(let g=0;g<180;g+=2){const u=[Math.cos(g*Math.PI/180),Math.sin(g*Math.PI/180)],q=p.map(a=>a[0]*u[0]+a[1]*u[1]),lo=Math.min(...q),hi=Math.max(...q);if(hi-lo<m.w)m={w:hi-lo,u,lo,hi};x=Math.max(x,hi-lo)}m.x=x;m.v=[-m.u[1],m.u[0]];const q=p.map(a=>a[0]*m.v[0]+a[1]*m.v[1]);m.m=(Math.min(...q)+Math.max(...q))/2;return m}
 const angs=p=>p.some(a=>a[0]<.8||a[1]<.8||a[0]>B[id].lmm-.8||a[1]>B[id].qmm-.8);
 const wert=x=>px()?Math.round(x*B[id].px)+' px':fix(x)+' mm',gr=p=>angs(p)?'am Rand':wert(mass(p).w),wr=o=>(o.r>0?'+':'')+wert(o.r);
@@ -67,14 +84,14 @@ function nummer(i){const s=String(B[id].seite||''),L=seiteL();if(!L||!S().o[i])r
  if(o.k==FUGE)return'F'+(S().o.slice(0,i+1).filter(x=>x.k==FUGE).length);
  if(!NUMV||NUMV.id!==id){let v=0;for(const j of gruppe(B[id].balken)){if(j==id)break;if(String(B[j].seite||'')!=s)continue;v+=((st[j]&&st[j].o)||B[j].roh||[]).filter(x=>x.k!=FUGE).length}NUMV={id,v};queueMicrotask(()=>NUMV=null)}
  const x=lageB(o),r=S().o.filter((q,j)=>q.k!=FUGE&&q!==o&&(lageB(q)<x||lageB(q)==x&&j<i)).length;return L+'.'+String(NUMV.v+r+1).padStart(2,'0')}
-const mitte=p=>{const z=ZWM.get(p);if(z&&z.c)return z.c;const c=[p.reduce((s,a)=>s+a[0],0)/p.length,p.reduce((s,a)=>s+a[1],0)/p.length];ZWM.set(p,{...z,c});zwPlan();return c};
+const mitte=p=>{const z=dauerP(p);return z.c||(z.c=[p.reduce((s,a)=>s+a[0],0)/p.length,p.reduce((s,a)=>s+a[1],0)/p.length])};
 const doppelt=i=>{const p=form(S().o[i]),m=mitte(p),w=mass(p).w;return S().o.findIndex((o,j)=>{if(j==i)return false;const q=form(o),n=mitte(q);return Math.hypot(m[0]-n[0],m[1]-n[1])<Math.min(w,mass(q).w)*.4})};
 const streit=i=>{if(i<0)return-1;const d=doppelt(i);return d>=0&&!S().o[i].ok&&!S().o[d].ok?d:-1};
 const erstes=()=>folge().find(j=>!S().o[j].ok)??-1;
 /* nächstes offenes Objekt im Ausschnitt, am nächsten zu o (Enter soll nicht wegspringen, Jan 28.11.2026) */
 const imAusschnitt=o=>{const c=o?mitte(form(o)):[V[0]+V[2]/2,V[1]+V[3]/2];let b=-1,d=1e18;S().o.forEach((x,j)=>{if(x.ok)return;const m=mitte(form(x));if(m[0]<V[0]||m[1]<V[1]||m[0]>V[0]+V[2]||m[1]>V[1]+V[3])return;const e=Math.hypot(m[0]-c[0],m[1]-c[1]);if(e<d){d=e;b=j}});return b};
 const naechstes=o=>{const b=imAusschnitt(o);return b>=0?b:erstes()};
-function merk(){fwegZuletzt=gzurZuletzt=false;const s=S();s.h.push(JSON.stringify([s.o,sel]));if(s.h.length>80)s.h.shift();s.v=[];s.dreck=true}
+function merk(){ewZug++;fwegZuletzt=gzurZuletzt=false;const s=S();s.h.push(JSON.stringify([s.o,sel]));if(s.h.length>80)s.h.shift();s.v=[];s.dreck=true}
 function sag(t,k,f,bleibt){$('hin').hidden=false;$('hint').textContent=t;$('hink').hidden=!k;$('hink').innerHTML=k?ic({Rückgängig:'arrow-counter-clockwise',Schließen:'check'}[k]||'arrow-left')+`<span class="vs">${k}</span>`:'';$('hink').title=k||'';$('hink').onclick=()=>{stumm();f&&f()};clearTimeout(uhr);if(!bleibt)uhr=setTimeout(stumm,5000)}
 function stumm(){$('hin').hidden=true;clearTimeout(uhr)}
 function fehler(t){$('fehl').hidden=false;$('fehlt').textContent=t}$('fehlz').onclick=()=>$('fehl').hidden=true;
@@ -83,20 +100,32 @@ const voll=()=>V[2]>=B[id].lmm-.01;
 function ganz(){V=[0,0,B[id].lmm,B[id].qmm]}
 // Rand frei (Felix 29.11.2026): Bild bis zu einem Viertel der Ansicht über den Rand hinaus schieben, weiter rauszoomen
 function rand(){const L=B[id].lmm,Q=B[id].qmm,m=Math.max(V[2],V[3]*L/Q)*.25;V[0]=kl(V[0],Math.min(0,L-V[2])-m,Math.max(0,L-V[2])+m);V[1]=kl(V[1],Math.min(0,Q-V[3])-m*Q/L,Math.max(0,Q-V[3])+m*Q/L)}
-function zoom(f,x,y){x??=V[0]+V[2]/2;y??=V[1]+V[3]/2;const w=kl(V[2]*f,12,B[id].lmm*1.6),q=w/V[2];V=[x-(x-V[0])*q,y-(y-V[1])*q,w,V[3]*q];rand();bildZ()}
+function zoom(f,x,y,bald){x??=V[0]+V[2]/2;y??=V[1]+V[3]/2;const w=kl(V[2]*f,12,B[id].lmm*1.6),q=w/V[2];V=[x-(x-V[0])*q,y-(y-V[1])*q,w,V[3]*q];rand();if(!bald)return bildZ();
+ /* Rad (Jan 02.12.2026): Trackpads schicken mehrere Ereignisse je Bildschirmbild. Der Ausschnitt gilt sofort (das nächste
+    Ereignis rechnet seinen Ort damit), neu gezeichnet wird einmal vor dem nächsten Bild. */
+ $('bild').setAttribute('viewBox',V.join(' '));if(!bildBald)bildBald=requestAnimationFrame(()=>{bildBald=0;if(id)bildZ()})}
 function schwenk(x,y){V[0]+=x*V[2]*.15;V[1]+=y*V[3]*.15;rand();bildZ()}
 /* Das Foto bleibt ein festes <image>, neu gebaut wird nur die Ebene darüber (Jan 01.12.2026: bei jedem Zoomen und
    Punktsetzen flackerte das Bild, weil der Browser das neu angelegte <image> erst wieder laden und dekodieren musste). */
 function hgBild(sv){let im=sv.querySelector(':scope>image.hg'),eb=sv.querySelector(':scope>g.eb');
  if(!im||!eb){sv.innerHTML='<image class="hg" preserveAspectRatio="none"/><g class="eb"></g>';im=sv.firstChild;eb=sv.lastChild}
  if(im.getAttribute('href')!=B[id].src)im.setAttribute('href',B[id].src);im.setAttribute('width',B[id].lmm);im.setAttribute('height',B[id].qmm);return eb}
-function bildZ(){const sv=$('bild'),r=sv.getBoundingClientRect();if(!r.width||!r.height)return;sv.setAttribute('viewBox',V.join(' '));const z=Math.max(V[2]/r.width,V[3]/r.height),T=matchMedia('(pointer:coarse)').matches;
+/* Schriftname nur neu holen, wenn die Optik neu gerechnet wurde (W() ist dann ein neues Objekt, gestalte() setzt
+   --font-heading); getComputedStyle bei jedem Zeichnen zwang den Browser, das ganze SVG neu durchzurechnen. Breiten der
+   Schilder je Schrift und Text gemerkt. Rahmen (links, rechts, oben, unten) je Umriss gemerkt. */
+let SCHRIFT={w:null,s:''};const BREITE=new Map;
+/* Zähler: jedes Zeichnen und jedes merk() zählt hoch. Die Entwurfssicherung rechnet nur, wenn er sich bewegt hat. */
+let ewZug=0,bildBald=0;
+function breiteT(f,t){const k=f+'|'+t;let b=BREITE.get(k);if(b===undefined){const c=document.createElement.ctx||=document.createElement('canvas').getContext('2d');c.font=f;b=c.measureText(t).width;if(document.fonts&&document.fonts.status=='loaded'){if(BREITE.size>5000)BREITE.clear();BREITE.set(k,b)}}return b}   // vor dem Laden der Schrift nicht merken
+if(document.fonts)document.fonts.addEventListener('loadingdone',()=>BREITE.clear());
+function rahmen(p){const z=dauerP(p);if(!z.r){let li=Infinity,re=-Infinity,ob=Infinity,un=-Infinity;for(const q of p){if(q[0]<li)li=q[0];if(q[0]>re)re=q[0];if(q[1]<ob)ob=q[1];if(q[1]>un)un=q[1]}z.r=[li,re,ob,un]}return z.r}
+function bildZ(){ewZug++;const sv=$('bild'),r=sv.getBoundingClientRect();if(!r.width||!r.height)return;sv.setAttribute('viewBox',V.join(' '));const z=Math.max(V[2]/r.width,V[3]/r.height),T=matchMedia('(pointer:coarse)').matches;
  const w=W(),sw=w.strich;let s=MS.rasterSvg(z),tags='';
- const schrift=`600 ${w.sgr}px ${getComputedStyle(document.documentElement).getPropertyValue('--font-heading')}`;
- const tag=(x,y,t,f,anker)=>{if(w.schild=='aus')return'';const k=w.sgr/13,h=20*k*z,c=document.createElement.ctx||=document.createElement('canvas').getContext('2d');c.font=schrift;const b=(c.measureText(t).width+12*k)*z;x=kl(anker=='m'?x-b/2:x,0,Math.max(0,B[id].lmm-b));y=kl(y,0,Math.max(0,B[id].qmm-h));const ka=w.schild=='kasten';return`<g pointer-events="none" transform="translate(${x} ${y}) scale(${z})">${ka?`<rect width="${b/z}" height="${h/z}" rx="${Math.min(w.ecken,10)}" fill="${DUNKEL}" stroke="${f}" stroke-width="1"/>`:''}<text x="${6*k}" y="${14.5*k}" font-size="${w.sgr}" fill="${ka?'#E5E7EB':'#fff'}" ${ka?'':'stroke="#000" stroke-width="4" paint-order="stroke" stroke-linejoin="round"'}>${t}</text></g>`};
+ if(SCHRIFT.w!==w)SCHRIFT={w,s:`600 ${w.sgr}px ${getComputedStyle(document.documentElement).getPropertyValue('--font-heading')}`};const schrift=SCHRIFT.s;
+ const tag=(x,y,t,f,anker)=>{if(w.schild=='aus')return'';const k=w.sgr/13,h=20*k*z,b=(breiteT(schrift,t)+12*k)*z;x=kl(anker=='m'?x-b/2:x,0,Math.max(0,B[id].lmm-b));y=kl(y,0,Math.max(0,B[id].qmm-h));const ka=w.schild=='kasten';return`<g pointer-events="none" transform="translate(${x} ${y}) scale(${z})">${ka?`<rect width="${b/z}" height="${h/z}" rx="${Math.min(w.ecken,10)}" fill="${DUNKEL}" stroke="${f}" stroke-width="1"/>`:''}<text x="${6*k}" y="${14.5*k}" font-size="${w.sgr}" fill="${ka?'#E5E7EB':'#fff'}" ${ka?'':'stroke="#000" stroke-width="4" paint-order="stroke" stroke-linejoin="round"'}>${t}</text></g>`};
  if(!nur){const G_=grp(),reihe=S().o.map((o,i)=>i).sort((a,b)=>(a==sel||mw.has(S().o[a]))-(b==sel||mw.has(S().o[b])));for(const i of reihe){if(F&&S().o[i].k==FUGE)continue;const o=S().o[i],a=i==sel&&!G_,h=a||G_&&mw.has(o),p=form(o),f=K[o.k][1],d=pfad(p,o.l?null:o.e),da=K[o.k][2]&&w.muster=='an'?`stroke-dasharray="${K[o.k][2].split(' ').map(x=>x*z).join(' ')}"`:'';
  s+=`<path class="o${a?' zg':''}" data-o="${i}" d="${d}" fill="${f}" fill-opacity="${h?w.fuell*.4:w.fuell}" stroke="${h?W().auswahl:DUNKEL}" stroke-width="${(h?sw+1.500*w.saum+2*w.ring:sw+2.500*w.saum)*z}"/>${h?`<path d="${d}" fill="none" stroke="${DUNKEL}" stroke-width="${(sw+1.500*w.saum)*z}" pointer-events="none"/>`:''}<path d="${d}" fill="none" stroke="${f}" stroke-width="${sw*z}" ${da} pointer-events="none"/>`;
- const xs=p.map(q=>q[0]),ys=p.map(q=>q[1]),li=Math.min(...xs),re=Math.max(...xs),ob=Math.min(...ys),un=Math.max(...ys);
+ const[li,re,ob,un]=rahmen(p);
  if(!a)tags+=tag((li+re)/2,doppelt(i)>=0?un+8*z:ob-26*z,bu(i)+(o.ok?' ✓':''),f,'m');
  else if(!zeich&&o.l){const L=o.l,mp=`M${spline(L,Math.max(.2,2*z)).map(q=>q.join(' ')).join('L')}`;s+=`<path d="${mp}" fill="none" stroke="${DUNKEL}" stroke-width="${3.5*z}" pointer-events="none"/><path d="${mp}" fill="none" stroke="${W().auswahl}" stroke-width="${1.5*z}" pointer-events="none"/>`;
   for(let j=0;j<L.length-1;j++){const sp=stueck(L,j,Math.max(.2,2*z));s+=`<path class="ln" data-ln="${j}" d="M${sp.map(q=>q.join(' ')).join('L')}" fill="none" stroke="transparent" stroke-width="${(T?24:14)*z}"/>`}
@@ -262,9 +291,11 @@ function zumServer(o,i){if(!B[i].qmm)return{...o,c:o.c??undefined};const alt=id;
    localStorage nl-entwurf:<Foto>, mit dem Server-Stand, auf dem sie beruhen. Nach Absturz, leerem Akku oder Neuladen kommen
    sie zurück, wenn der Server-Stand noch derselbe ist; sonst bleibt der Entwurf liegen und es kommt ein Hinweis.
    Gespeichert (nicht mehr geändert) = Entwurf weg. Entwürfe älter als 14 Tage fallen weg. */
-const EW='nl-entwurf:',ewFremd=new Set(),ewText={};let ewVoll=false,ewBereit=false;
+const EW='nl-entwurf:',ewFremd=new Set(),ewText={};let ewVoll=false,ewBereit=false,ewZugGesehen=-1;
 function ewSchluessel(){const l=[];try{for(let j=0;j<localStorage.length;j++){const k=localStorage.key(j);if(k&&k.startsWith(EW))l.push(k)}}catch(e){}return l}
-function entwurfSichern(){if(!ewBereit)return;for(const i of IDS){if(!st[i].dreck||ewFremd.has(i))continue;let t;
+/* Nur wenn seit dem letzten Mal gezeichnet oder gemerkt wurde (ewZug): sonst kostete jeder Takt bei B021 über 10 ms
+   (Text aller geänderten Fotos bauen und vergleichen), auch ohne Änderung. Aufräumen läuft immer. */
+function entwurfSichern(){if(!ewBereit)return;const neu=ewZug!==ewZugGesehen;ewZugGesehen=ewZug;if(neu)for(const i of IDS){if(!st[i].dreck||ewFremd.has(i))continue;let t;
   try{t=JSON.stringify({zeit:Date.now(),stand:B[i].zv||null,objekte:st[i].o.map(o=>zumServer(o,i))})}catch(e){console.error('Entwurf',i,e);continue}
   if(ewText[i]&&ewText[i].slice(ewText[i].indexOf(',"stand"'))==t.slice(t.indexOf(',"stand"')))continue;  // ohne Zeit verglichen
   try{localStorage.setItem(EW+i,t);ewText[i]=t}catch(e){if(!ewVoll){ewVoll=true;fehler('Ungespeicherte Änderungen konnten im Browser nicht zwischengesichert werden. Bitte öfter speichern.')}}}
@@ -460,7 +491,7 @@ sv.onpointermove=e=>{if(fz)return fZieh(e);if(!zeich&&MS.zieh(e,drin(ort(e))))re
  if(pan){const z=sv.getScreenCTM().a,dx=e.clientX-pan.x,dy=e.clientY-pan.y;if(Math.hypot(dx,dy)>4)pan.w=true;if(pan.w){V[0]=pan.v[0]-dx/z;V[1]=pan.v[1]-dy/z;rand();if(!pan.rf)pan.rf=requestAnimationFrame(()=>{if(pan)pan.rf=0;bildZ()})}}};
 sv.onpointerup=e=>{if(zf){const f=zf;zf=null;f.s=e.shiftKey;f.m=e.altKey;return zfFertig(f)}if(fz){fz=null;return fFertig()}if(MS.hoch())return;if(zieh){const w=zieh;zieh=null;pkt=w.j;if(w.an&&w.t&&teilen(sel,w.j))sag('Geteilt.','Rückgängig',rueck);mal()}else if(pan){const p=pan;pan=null;if(p.w)return;if(p.mess)return MS.neu(p.mess);if(p.o>=0&&(e.ctrlKey||e.metaKey))return umschalten(p.o);if(p.o>=0&&e.shiftKey)return bereich(p.o);if(grp()||p.o!=sel)waehle(p.o)}};
 sv.onpointercancel=()=>{zf=null;if(fz){fz=null;fFertig()}MS.hoch();if(zieh&&zieh.an)mal();zieh=pan=null};
-sv.addEventListener('wheel',e=>{e.preventDefault();const a=ort(e);zoom((e.deltaY||e.deltaX)<0?.85:1/.85,a[0],a[1])},{passive:false});
+sv.addEventListener('wheel',e=>{e.preventDefault();const a=ort(e);zoom((e.deltaY||e.deltaX)<0?.85:1/.85,a[0],a[1],true)},{passive:false});
 const fin=new Map;let zwei=null;const lage=()=>{const[a,b]=[...fin.values()];return{x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,d:Math.hypot(a[0]-b[0],a[1]-b[1])||1}};
 sv.addEventListener('pointerdown',e=>{if(e.pointerType!='touch')return;fin.set(e.pointerId,[e.clientX,e.clientY]);if(fin.size==2){if(zieh&&zieh.an)return;zieh=pan=zf=null;if(zeich){zeich.pop();zstand()}zwei=lage();e.stopPropagation()}else if(fin.size>2)e.stopPropagation()},true);
 sv.addEventListener('pointermove',e=>{if(!fin.has(e.pointerId))return;fin.set(e.pointerId,[e.clientX,e.clientY]);if(!zwei)return;e.stopPropagation();if(fin.size<2)return;const n=lage(),z=sv.getScreenCTM().a;V[0]-=(n.x-zwei.x)/z;V[1]-=(n.y-zwei.y)/z;rand();const m=ort({clientX:n.x,clientY:n.y});zoom(zwei.d/n.d,m[0],m[1]);zwei=n},true);
