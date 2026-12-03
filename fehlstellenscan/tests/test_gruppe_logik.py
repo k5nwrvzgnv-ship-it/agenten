@@ -233,6 +233,32 @@ class TestText(unittest.TestCase):
                      'Text {"mail_auftrag": "x"}'):
             self.assertIsNone(gl.mailauftrag_aus(kein), kein)
 
+    def test_vorlage_erkennen(self):
+        self.assertEqual(gl.vorlagenauftrag_aus('{"mail_vorlage": "mueller-ki-labor"}'), "mueller-ki-labor")
+        for kein in ('{"mail_vorlage": "../stand"}', '{"mail_vorlage": "a b"}', '{"mail_vorlage": ""}',
+                     "Text", '{"mail_auftrag": "x"}'):
+            self.assertIsNone(gl.vorlagenauftrag_aus(kein), kein)
+
+    def test_vorlage_lesen(self):
+        text = ("An: a@hnee.de\nKopie: b@hnee.de, c@hnee.de\nBetreff: Labor  Zugang\n\n"
+                "Sehr geehrter Herr Müller,\n\nerster Absatz.\n\nGrüße\nJan, Henri und Felix\n")
+        v = gl.vorlage_lesen(text)
+        self.assertEqual((v["an"], v["cc"], v["betreff"]), (["a@hnee.de"], ["b@hnee.de", "c@hnee.de"], "Labor  Zugang"))
+        self.assertEqual(v["text"], "Sehr geehrter Herr Müller,\n\nerster Absatz.\n\nGrüße\nJan, Henri und Felix")
+        self.assertIn("Kopie", gl.vorlage_lesen("An: a@x.de\nBetreff: b\n\nKopie: steht im Text\n")["text"])
+        for kaputt in ("An: a@x.de\nBetreff: b\nText ohne Leerzeile", "Von: a@x.de\n\nText"):
+            with self.assertRaises(gl.LogikFehler):
+                gl.vorlage_lesen(kaputt)
+        self.assertEqual(gl.vorlagen_text({"m": v}), "- m: Labor  Zugang (an a@hnee.de)")
+
+    def test_prompt_mit_vorlagen(self):
+        a = gl.Anfrage(GRUPPE, 5, JAN, "Jan", "schick mir den Entwurf")
+        ohne = gl.prompt_frage(a, [], [], datetime(2026, 12, 3, 12, 0))
+        self.assertNotIn("Vorbereitete Mail-Entwürfe", ohne)
+        mit = gl.prompt_frage(a, [], [], datetime(2026, 12, 3, 12, 0), vorlagen="- m: Labor (an a@hnee.de)")
+        self.assertLess(mit.index("- m: Labor"), mit.index("«schick mir den Entwurf»"))
+        self.assertIn("mail_vorlage", gl.ROLLE)
+
     def test_prompt_und_verlauf(self):
         a = gl.Anfrage(GRUPPE, 5, HENRI, "Henri", "Und die Belichtung?", zitat="Zeilenkamera")
         verlauf = [{"zeit": "2026-11-19T10:00:00", "name": "Henri", "frage": "Kamera?", "antwort": "Zeile"}]

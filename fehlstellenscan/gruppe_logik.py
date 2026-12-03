@@ -343,8 +343,12 @@ So arbeitest du:
   Zeichnungssatz oder die Kosten in der Gruppe haben, ohne etwas zu ändern („schick die neue Version raus“, „stell
   die Zeichnungen rein“), antworte ebenso NUR mit {{"konstruktion_auftrag": "aktuellen Stand schicken, nichts
   ändern"}}: Python schickt PDF, Kostenliste und Erläuterung. Sag nie, dass du den Satz nicht schicken kannst.
-  Fragen zur Konstruktion ohne Änderungs- oder Sendewunsch beantwortest du normal. Sonst antworte mit normalem
-  Text, nie mit JSON."""
+  Fragen zur Konstruktion ohne Änderungs- oder Sendewunsch beantwortest du normal.
+- Vorbereitete Mail-Entwürfe (Jan 03.12.2026): Stehen in der Nachricht „Vorbereitete Mail-Entwürfe“ und will
+  jemand einen davon sehen, haben oder verschicken („schick mir den Entwurf“, „zeig die Mail an Müller“), antworte
+  NUR mit {{"mail_vorlage": "<Name aus der Liste>"}}. Python zeigt ihn wörtlich mit Freigabe-Knöpfen. Ist unklar,
+  welcher gemeint ist, frag kurz nach. Ohne passenden Eintrag gilt mail_auftrag wie oben.
+  Sonst antworte mit normalem Text, nie mit JSON."""
 
 
 def ordner_text(ordner: dict[str, str]) -> str:
@@ -382,7 +386,7 @@ def leer_text(dateien: list[str], zitat: str) -> str:
     return "(nur Erwähnung, ohne Text und ohne Datei)"
 
 
-def prompt_frage(a: Anfrage, verlauf: list[dict], dateien: list[str], heute: datetime) -> str:
+def prompt_frage(a: Anfrage, verlauf: list[dict], dateien: list[str], heute: datetime, vorlagen: str = "") -> str:
     proben = stilproben(verlauf, a.zitat, a.text)
     teile = [f"Heute ist {heute.strftime('%d.%m.%Y %H:%M')}.",
              "Stilproben, so schreibt die Gruppe:\n" + "\n".join(f"- {t}" for t in proben),
@@ -391,6 +395,8 @@ def prompt_frage(a: Anfrage, verlauf: list[dict], dateien: list[str], heute: dat
         teile.append(f"Die neue Nachricht antwortet auf:\n«{a.zitat}»")
     if dateien:
         teile.append("Mitgeschickte Dateien (mit Read ansehen):\n" + "\n".join(f"- {d}" for d in dateien))
+    if vorlagen:
+        teile.append("Vorbereitete Mail-Entwürfe (Name: Betreff, an wen):\n" + vorlagen)
     teile.append(f"Neue Nachricht von {a.name}:\n«{a.text or leer_text(dateien, a.zitat)}»")
     return "\n\n".join(teile)
 
@@ -422,6 +428,43 @@ def mailauftrag_aus(antwort: str) -> str | None:
 def konstruktionsauftrag_aus(antwort: str) -> str | None:
     """Der Änderungswunsch an der Konstruktion, wenn Claude {"konstruktion_auftrag": "..."} geschrieben hat."""
     return _auftrag_aus(antwort, "konstruktion_auftrag")
+
+
+def vorlagenauftrag_aus(antwort: str) -> str | None:
+    """Name des vorbereiteten Entwurfs, wenn Claude {"mail_vorlage": "..."} geschrieben hat (nur [A-Za-z0-9_-])."""
+    name = _auftrag_aus(antwort, "mail_vorlage")
+    return name if name and VORLAGE_NAME.fullmatch(name) else None
+
+
+VORLAGE_NAME = re.compile(r"[A-Za-z0-9_-]{1,80}")
+VORLAGE_FELDER = {"an": "an", "kopie": "cc", "cc": "cc", "betreff": "betreff"}
+
+
+def vorlage_lesen(text: str) -> dict:
+    """Vorbereiteter Mail-Entwurf (data/gruppe/mailvorlagen/<name>.txt, Jan 03.12.2026) als Entwurf für
+    agentkit.mail.pruefen. Aufbau: Kopfzeilen „An:“, „Kopie:“ (frei), „Betreff:“, eine Leerzeile, dann der Text
+    wörtlich. Mehrere Adressen mit Komma. Prüfen der Adressen und Längen macht mail.pruefen."""
+    kopf, leer, rumpf = text.replace("\r\n", "\n").lstrip("\n").partition("\n\n")
+    if not leer:
+        raise LogikFehler("Vorlage: Leerzeile zwischen Kopf und Text fehlt")
+    entwurf = {"an": [], "cc": [], "betreff": ""}
+    for zeile in kopf.splitlines():
+        name, doppelpunkt, wert = zeile.partition(":")
+        feld = VORLAGE_FELDER.get(name.strip().lower())
+        if not doppelpunkt or not feld:
+            raise LogikFehler(f"Vorlage: unbekannte Kopfzeile {zeile.strip()[:40]!r}")
+        if feld == "betreff":
+            entwurf["betreff"] = wert.strip()
+        else:
+            entwurf[feld] += [x.strip() for x in wert.split(",") if x.strip()]
+    entwurf["text"] = rumpf.strip()
+    entwurf["begruendung"] = "Vorbereiteter Entwurf, Wortlaut unverändert."
+    return entwurf
+
+
+def vorlagen_text(vorlagen: dict[str, dict]) -> str:
+    """Liste für den Prompt: Name, Betreff, Empfänger."""
+    return "\n".join(f"- {name}: {v['betreff']} (an {', '.join(v['an'])})" for name, v in vorlagen.items())
 
 
 def mail_text(wunsch: str, name: str, verlauf: list[dict]) -> str:

@@ -313,6 +313,13 @@ die können später als Dateien Eingabe werden).
   (Telegram per urllib, Long-Polling, kein neues Paket), gruppe_logik.py (rein, tests/test_gruppe_logik.py).
 - Lesezugriff auf uni/ (Jan 01.12.2026, Datenschutz kein Thema): Normen liegen in uni/data/normen/ (DIN 4074-1 bis -5,
   EN 14080/14081 mit Textfassung). Nur NIE_LESEN-Rest (finance, lia, ...) bleibt gesperrt; .env immer gesperrt.
+- Vorbereitete Mail-Entwürfe (Jan 03.12.2026 „schick mir den Entwurf“ soll reichen): Ein Chat legt den Wortlaut als
+  data/gruppe/mailvorlagen/<name>.txt ab (Kopf An:/Kopie:/Betreff:, Leerzeile, Text; Name nur A-Z a-z 0-9 - _).
+  Rüdiger kennt die offenen Vorlagen aus dem Prompt, meldet {"mail_vorlage": name}, Python legt den Wortlaut ohne
+  Claude in die Freigabe und zeigt ihn mit Knöpfen; nach erfolgreichem Senden nach mailvorlagen/gesendet/.
+  Antworten darauf ändern wie sonst (dann formuliert Claude). Tests in test_gruppe_logik.py.
+  Der Müller-Entwurf (docs/plan-rechenzentrum.md) wurde am 03.12. einmalig per Skript gezeigt (Freigabe
+  20261203-110320-fehlstellenscan-56f5e2), nicht als Vorlage.
 - Dienst fehlstellenscan-gruppe.service (Vorlage systemd/, dauerhaft, MemoryMax 1G, OnFailure=ausfall@).
 - Zugang (.env): GRUPPE_BOT_TOKEN, GRUPPE_CHAT_ID (-1004382420400, „Forschungsprojekt: Lamellen-Scan“),
   GRUPPE_NUTZER_IDS (Jan 486792619). Henri und Felix: Spricht jemand Rüdiger in dieser Gruppe an, der nicht

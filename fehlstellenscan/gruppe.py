@@ -9,6 +9,9 @@ Dienst fehlstellenscan-gruppe.service, läuft dauerhaft (Long-Polling der Bot-AP
   nur Jan (GRUPPE_JAN_ID), alternativ in der Zentrale. Nach der Freigabe sendet Python genau diesen Entwurf
   einmal und sagt der Gruppe das Ergebnis.
   „Ändern“ in der Zentrale kommt als Auftrag (quelle telegram-aendern) und wird hier überarbeitet.
+- Vorbereitete Entwürfe (Jan 03.12.2026): data/gruppe/mailvorlagen/<name>.txt (Kopf An:/Kopie:/Betreff:, Leerzeile,
+  Text). Die offenen stehen in jedem Prompt; „schick mir den Entwurf“ -> Claude meldet {"mail_vorlage": name},
+  Python legt den Wortlaut ohne Claude in die Freigabe und zeigt ihn. Nach dem Senden nach mailvorlagen/gesendet/.
 - Konstruktion (Jan 01.12.2026): Claude meldet {"konstruktion_auftrag": ...}. Ein zweiter Lauf macht daraus nur
   JSON (neue Werte oder ein Bauform-Wunsch). Python prüft Schlüssel, Grenzen und Kamerasicht
   (konstruktion.aenderungen), dann im Hintergrund (eigener Faden, Speicher-Scope) Kollisionen und Durchlauf
@@ -52,6 +55,7 @@ DATEIEN = DATEN / "dateien"            # Fotos und Dateien aus der Gruppe
 STAND = DATEN / "stand.json"
 VERLAUF = DATEN / "verlauf.jsonl"
 UNBEKANNT = DATEN / "unbekannt.jsonl"
+VORLAGEN = DATEN / "mailvorlagen"      # vorbereitete Mail-Entwürfe <name>.txt, nach dem Senden in gesendet/
 GESENDET_ORDNER = "Gesendete Elemente"
 KONSTRUKTION = HIER / "data" / "konstruktion"  # aenderungen.json, wuensche.jsonl, versionen/<Index>/
 KONSTRUKTION_DOCS = HIER / "docs" / "konstruktion"  # Satz des Code-Stands (Index ae.CODE_INDEX)
@@ -261,7 +265,7 @@ def frage_bearbeiten(a: gl.Anfrage) -> None:
     verlauf = verlauf_lesen()
     with _schloss:
         sitzung = stand_lesen()["sitzungen"].get(str(a.antwort_auf)) if a.antwort_auf else None
-    teil = gl.prompt_frage(a, [] if sitzung else verlauf, pfade, datetime.now())
+    teil = gl.prompt_frage(a, [] if sitzung else verlauf, pfade, datetime.now(), gl.vorlagen_text(vorlagen_lesen()))
     rolle = gl.ROLLE.format(ordner=gl.ordner_text({str(p): w for p, w in LESE_ORDNER.items() if p.is_dir()}))
     prompt = teil if sitzung else rolle + "\n\n" + teil
     with Tippen(a.chat_id):
@@ -270,6 +274,8 @@ def frage_bearbeiten(a: gl.Anfrage) -> None:
             raise claude_lauf.LaufFehler(f"Lauf nicht ok: {e.text[:300]}")
         if wunsch := gl.mailauftrag_aus(e.text):
             eingereicht, ergebnis = mail_beginnen(a, wunsch, verlauf)
+        elif vname := gl.vorlagenauftrag_aus(e.text):
+            eingereicht, ergebnis = vorlage_beginnen(a, vname)
         elif kwunsch := gl.konstruktionsauftrag_aus(e.text):
             eingereicht, ergebnis = False, konstruktion_beginnen(a.name, a.chat_id, a.nachricht_id, kwunsch,
                                                                  verlauf + [{"name": a.name, "frage": a.text}])
@@ -362,10 +368,53 @@ def mail_beginnen(a: gl.Anfrage, wunsch: str, verlauf: list[dict]) -> tuple[bool
     return entwurf_einreichen(e.text, kontext, herkunft)
 
 
+def vorlagen_lesen() -> dict[str, dict]:
+    """Offene vorbereitete Entwürfe {name: Entwurf}. Kaputte stehen im Log und fehlen in der Liste."""
+    vorlagen = {}
+    for pfad in sorted(VORLAGEN.glob("*.txt")):
+        if not gl.VORLAGE_NAME.fullmatch(pfad.stem):
+            logger.warning("Vorlage %s: Name nur aus Buchstaben, Ziffern, - und _", pfad.name)
+            continue
+        try:
+            vorlagen[pfad.stem] = gl.vorlage_lesen(pfad.read_text())
+        except (gl.LogikFehler, OSError, UnicodeDecodeError) as f:
+            logger.warning("Vorlage %s: %s", pfad.name, f)
+    return vorlagen
+
+
+def vorlage_beginnen(a: gl.Anfrage, name: str) -> tuple[bool, dict | str]:
+    """Vorbereiteten Entwurf wörtlich in die Freigabe, ohne Claude. Änderungswünsche laufen danach wie sonst."""
+    entwurf = vorlagen_lesen().get(name)
+    if entwurf is None:
+        return False, f"Den vorbereiteten Entwurf „{name}“ finde ich nicht."
+    kontext = {"suche": {"personen": [], "stichworte": [], "tage_zurueck": 0, "kalender_tage": 0},
+               "mails": [], "stil": [], "termine": []}
+    herkunft = {"chat_id": a.chat_id, "nachricht_id": a.nachricht_id, "name": a.name, "vorlage": name,
+                "text": f"Vorbereiteter Entwurf „{name}“, Wortlaut unverändert lassen, außer jemand wünscht "
+                        f"ausdrücklich eine Änderung."}
+    logger.info("Vorlage %s für %s", name, a.name)
+    try:
+        return entwurf_einreichen(json.dumps({"entwurf": entwurf}, ensure_ascii=False), kontext, herkunft)
+    except mail.MailFehler as f:
+        logger.warning("Vorlage %s: %s", name, f)
+        return False, f"Der vorbereitete Entwurf „{name}“ ist fehlerhaft ({f}), Jan muss ihn korrigieren."
+
+
+def vorlage_ablegen(name: str) -> None:
+    """Nach dem Senden: Vorlage nach gesendet/, damit sie nicht mehr angeboten wird."""
+    pfad = VORLAGEN / f"{name}.txt"
+    if not pfad.exists():
+        return
+    ziel = VORLAGEN / "gesendet"
+    ziel.mkdir(exist_ok=True)
+    pfad.rename(ziel / f"{datetime.now():%Y%m%d-%H%M%S}-{pfad.name}")
+    logger.info("Vorlage %s gesendet und abgelegt", name)
+
+
 def ueberarbeiten(kommentar: str, alt: dict) -> tuple[bool, dict | str, dict]:
     """Neuer Entwurf aus dem alten und dem Änderungswunsch: (eingereicht, Entwurf oder Rückfrage, herkunft)."""
     gespeichert = json.loads((DATEN / "mails" / f"{alt['id']}.json").read_text())
-    herkunft = {k: gespeichert[k] for k in ("chat_id", "nachricht_id", "name", "text")}
+    herkunft = {k: gespeichert[k] for k in ("chat_id", "nachricht_id", "name", "text", "vorlage") if k in gespeichert}
     prompt = mailauftrag.prompt_aendern(kommentar, alt["daten"], herkunft["text"], gespeichert["kontext"],
                                         date.today(), POSTFACH)
     e = laufen(prompt, werkzeuge=[], suchen=False)
@@ -460,6 +509,8 @@ def freigaben_pruefen(q: "queue.Queue", eingereiht: set) -> None:
             ergebnis, ok = f"Senden fehlgeschlagen: {f}", False
         freigabe.ausfuehrung_abschliessen(e["id"], ergebnis, ok)
         logger.info("Mail %s: %s", e["id"], ergebnis)
+        if ok and (vname := s["mails"][e["id"]].get("vorlage")):
+            vorlage_ablegen(vname)
     for e in freigabe.erledigte(AGENT):
         herkunft = s["mails"].get(e["id"])
         if not herkunft or e["id"] in s["gemeldet"] or not (text := gl.ergebnis_text(e)):
