@@ -2,6 +2,8 @@
 // Modus „fest“: gesetzte Werte, Priorität Tempo (nur so hält iOS sie ein, 12 MP).
 // Modus „fein“: größte Auflösung (48 MP, wo vorhanden), iOS darf von den Werten abweichen. Die echten Werte jedes
 // Fotos gehen mit zum Mac.
+// Modus „roh“ (Jan 03.12.2026): wie „fest“, dazu aus derselben Aufnahme Bayer-RAW als DNG (12-MP-Klasse). Ob das
+// iPhone fremden Apps Bayer-RAW gibt, steht in „roh“ des Zustands; ProRAW (nur Pro-Modelle) wird nicht benutzt.
 import AVFoundation
 import Combine
 import CoreImage
@@ -15,6 +17,7 @@ struct KameraFehler: LocalizedError {
 
 struct Foto {
     let daten: Data
+    let roh: Data?
     let werte: String
 }
 
@@ -33,6 +36,7 @@ final class Kamera: NSObject, ObservableObject {
     private var letztesBild: CVPixelBuffer?
     private var letzterFehler = ""
     private var modus = "fest"
+    private var rohFormat: OSType?
     private var letzterFokus = ""
     private var laeuft = false
     private var empfaenger: FotoEmpfaenger?
@@ -81,6 +85,9 @@ final class Kamera: NSObject, ObservableObject {
         // Nach dem Verbinden, weil die Session vorher noch das Format wählt
         if let groesste = g.activeFormat.supportedMaxPhotoDimensions.max(by: { $0.width < $1.width }) {
             ausgabe.maxPhotoDimensions = groesste
+        }
+        rohFormat = ausgabe.availableRawPhotoPixelFormatTypes.first {
+            AVCapturePhotoOutput.isBayerRAWPixelFormat($0) && !AVCapturePhotoOutput.isAppleProRAWPixelFormat($0)
         }
         // Winkel 0 = Sensorlage quer, unabhängig davon, wie das Handy auf der Box liegt
         for c in [ausgabe.connection(with: .video), video.connection(with: .video)] {
@@ -222,7 +229,7 @@ final class Kamera: NSObject, ObservableObject {
     }
 
     func setzeModus(_ neu: String) {
-        modus = neu == "fein" ? "fein" : "fest"
+        modus = ["fein", "roh"].contains(neu) ? neu : "fest"
         speicher.set(modus, forKey: "modus")
         zeige()
     }
@@ -234,7 +241,16 @@ final class Kamera: NSObject, ObservableObject {
         try await fokussiere(fokus)
         let fein = modus == "fein"
         let hevc = ausgabe.availablePhotoCodecTypes.contains(.hevc)
-        let e = hevc ? AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc]) : AVCapturePhotoSettings()
+        let format: [String: Any] = hevc ? [AVVideoCodecKey: AVVideoCodecType.hevc] : [AVVideoCodecKey: AVVideoCodecType.jpeg]
+        let e: AVCapturePhotoSettings
+        if modus == "roh" {
+            guard let r = rohFormat else {
+                throw KameraFehler(text: "Dieses iPhone gibt der App kein RAW. Am Mac 12 oder 48 wählen.")
+            }
+            e = AVCapturePhotoSettings(rawPixelFormatType: r, processedFormat: format)
+        } else {
+            e = AVCapturePhotoSettings(format: format)
+        }
         e.flashMode = .off
         if fein {
             e.maxPhotoDimensions = ausgabe.maxPhotoDimensions
@@ -258,8 +274,9 @@ final class Kamera: NSObject, ObservableObject {
 
     func zustand() -> String {
         guard let g = geraet else { return "{}" }
-        return String(format: "{\"iso\":%.0f,\"dauer\":%.6f,\"modus\":\"%@\"}", locale: Locale(identifier: "en_US_POSIX"),
-                      Double(g.iso), CMTimeGetSeconds(g.exposureDuration), modus)
+        return String(format: "{\"iso\":%.0f,\"dauer\":%.6f,\"modus\":\"%@\",\"roh\":%@}",
+                      locale: Locale(identifier: "en_US_POSIX"),
+                      Double(g.iso), CMTimeGetSeconds(g.exposureDuration), modus, rohFormat == nil ? "false" : "true")
     }
 
     private func zeige() {
@@ -289,9 +306,14 @@ extension Kamera: AVCaptureVideoDataOutputSampleBufferDelegate {
     }
 }
 
-/// Nimmt genau ein Foto entgegen. Meldet sich auch, wenn kein Foto kam.
+/// Nimmt genau ein Foto entgegen, im Modus „roh“ dazu das DNG derselben Aufnahme. Meldet sich erst, wenn die
+/// Aufnahme ganz fertig ist (iOS liefert RAW und HEIC einzeln), und auch, wenn kein Foto kam.
 final class FotoEmpfaenger: NSObject, AVCapturePhotoCaptureDelegate {
     private var fertig: ((Result<Foto, Error>) -> Void)?
+    private var daten: Data?
+    private var roh: Data?
+    private var werte = "{}"
+    private var fehler: Error?
 
     init(_ fertig: @escaping (Result<Foto, Error>) -> Void) { self.fertig = fertig }
 
@@ -302,19 +324,29 @@ final class FotoEmpfaenger: NSObject, AVCapturePhotoCaptureDelegate {
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        if let error { return melde(.failure(error)) }
-        guard let daten = photo.fileDataRepresentation() else {
-            return melde(.failure(KameraFehler(text: "Foto ist leer.")))
+        if let error {
+            fehler = error
+            return
         }
+        guard let d = photo.fileDataRepresentation() else {
+            fehler = KameraFehler(text: photo.isRawPhoto ? "RAW-Foto ist leer." : "Foto ist leer.")
+            return
+        }
+        if photo.isRawPhoto {
+            roh = d
+            return
+        }
+        daten = d
         let exif = photo.metadata[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
         let iso = (exif[kCGImagePropertyExifISOSpeedRatings as String] as? [NSNumber])?.first?.doubleValue ?? 0
         let dauer = (exif[kCGImagePropertyExifExposureTime as String] as? NSNumber)?.doubleValue ?? 0
-        let werte = String(format: "{\"iso\":%.0f,\"dauer\":%.6f}", locale: Locale(identifier: "en_US_POSIX"), iso, dauer)
-        melde(.success(Foto(daten: daten, werte: werte)))
+        werte = String(format: "{\"iso\":%.0f,\"dauer\":%.6f}", locale: Locale(identifier: "en_US_POSIX"), iso, dauer)
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput,
                      didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
-        melde(.failure(error ?? KameraFehler(text: "Kein Foto bekommen.")))
+        if let e = error ?? fehler { return melde(.failure(e)) }
+        guard let daten else { return melde(.failure(KameraFehler(text: "Kein Foto bekommen."))) }
+        melde(.success(Foto(daten: daten, roh: roh, werte: werte)))
     }
 }

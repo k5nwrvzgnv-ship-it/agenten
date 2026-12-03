@@ -111,6 +111,8 @@ final class Verbindung: ObservableObject {
                 let foto = try await kamera.foto(fokus: b.fokus ?? "")
                 kopf["X-Foto"] = foto.werte
                 _ = try await sende(basis.appendingPathComponent("foto"), foto.daten, kopf)
+                // DNG erst danach: das HEIC ist dann schon in der Kette, der Mac legt das DNG daneben
+                if let roh = foto.roh { _ = try await sende(basis.appendingPathComponent("roh"), roh, kopf) }
             case "einmessen":
                 try await kamera.einmessen()
             case "ev":

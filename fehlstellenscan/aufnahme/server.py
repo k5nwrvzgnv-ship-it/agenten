@@ -7,6 +7,8 @@ endet die Antwort unvollständig, der Kurzbefehl bricht ab und macht kein Foto.
 
 iPhone-App (aufnahme/app): gleiche Wege mit Kopfzeile X-App. „warten“ antwortet dann mit einem Befehl als JSON
 (foto, einmessen, ev, modus), dazu schickt die App laufend POST live (kleines JPEG, X-Zustand) und POST fehler.
+Im Modus „roh“ (Jan 03.12.2026) schickt sie nach dem Foto POST roh (Bayer-RAW als DNG, gleiche X-Auftrag); das DNG
+liegt neben dem Foto (logik.roh_name), im Foto-Eintrag unter „roh“, und bleibt auf dem Mac (Abgleich ohne *.dng).
 
 Servermodus (--server, Jan 26.11.2026): läuft auf dem Server hinter Caddy (neurolign.meldro.de), nur 127.0.0.1.
 Dieselben Seiten wie auf dem Mac (Jan 26.11.2026: „einfach ein Klon“), nur ohne iPhone: Auslösen meldet „nicht
@@ -147,6 +149,7 @@ class Werk:
         self.live_zeit = -1e9
         self.raster: dict | None = None           # Raster der Mac-Seite, geht mit jeder Live-Antwort an die App
         self.zustand: dict = {}                   # was die App zuletzt über die Kamera gemeldet hat
+        self.abgelegt: dict = {}                  # letztes App-Foto: Auftrag -> (Balken, Seite, Nr, Datei), fürs DNG
         self.name = befehl("scutil", "--get", "LocalHostName").strip() if sys.platform == "darwin" else ""
         datei = ordner / "einstellungen.json"
         self.einst = {"kamera_rolle_mm": 600.0, "abstand_gemessen": False, "faktor": l.FAKTOR_START,
@@ -639,7 +642,7 @@ class Werk:
 
     def verschieben(self, foto: dict, von: Path, nach: Path) -> None:
         nach.mkdir(exist_ok=True)
-        for n in {foto["datei"], foto["vorschau"]}:
+        for n in {foto["datei"], foto["vorschau"], foto.get("roh") or foto["datei"]}:
             if (von / n).exists():
                 shutil.move(von / n, nach / n)
 
@@ -817,7 +820,7 @@ class Werk:
 
     def kamera(self, daten: dict) -> dict:
         art, wert = daten.get("art"), daten.get("wert")
-        if art not in ("einmessen", "ev", "modus") or (art == "modus" and wert not in ("fest", "fein")) or (
+        if art not in ("einmessen", "ev", "modus") or (art == "modus" and wert not in ("fest", "fein", "roh")) or (
                 art == "ev" and (isinstance(wert, bool) or not isinstance(wert, (int, float)) or not -2 <= wert <= 2)):
             raise ValueError("Unbekannter Befehl.")
         with self.schloss:
@@ -894,12 +897,38 @@ class Werk:
                 self.hinweis = f"Ein Foto kam ohne Auslöser an: unzugeordnet/{name}"
                 return
             try:
-                auftrag["balken_neu"] = self.foto_ablegen(auftrag["balken"], auftrag["seite"], auftrag["nr"], daten, werte)
+                ort = auftrag["balken"], auftrag["seite"], auftrag["nr"]
+                auftrag["balken_neu"] = self.foto_ablegen(*ort, daten, werte)
+                if kennung:
+                    self.abgelegt = {kennung: (*ort, self.abschnitt(*ort)[1]["fotos"][str(ort[2])]["datei"])}
             except (ValueError, OSError) as e:
                 auftrag["fehler"] = str(e)
             finally:
                 auftrag["fertig"] = True
                 self.schloss.notify_all()
+
+
+    def roh_vom_handy(self, daten: bytes, kennung: str | None) -> None:
+        """DNG zum eben abgelegten Foto desselben Auftrags. Passt es zu keinem (Foto inzwischen ersetzt, Mac neu
+        gestartet), landet es in unzugeordnet/ wie ein Foto ohne Auslöser."""
+        if not l.ist_dng(daten):
+            raise ValueError("Vom iPhone kam kein DNG.")
+        with self.schloss:
+            ort = self.abgelegt.pop(kennung, None) if kennung else None
+            if ort:
+                b, s, _ = self.abschnitt(*ort[:3])
+                foto = s["fotos"].get(str(ort[2]))
+                if foto and foto["datei"] == ort[3]:
+                    name = l.roh_name(foto["datei"])
+                    (self.ordner / ort[0] / name).write_bytes(daten)
+                    foto["roh"], foto["roh_mb"] = name, round(len(daten) / 1e6, 1)
+                    self.ablegen(b)
+                    return
+            weg = self.ordner / "unzugeordnet"
+            weg.mkdir(exist_ok=True)
+            name = datetime.now().strftime("%Y%m%d-%H%M%S-%f") + ".dng"
+            (weg / name).write_bytes(daten)
+            self.hinweis = f"Ein RAW kam ohne passendes Foto an: unzugeordnet/{name}"
 
 
 def abgleich_runter(werk: Werk) -> None:
@@ -1492,6 +1521,8 @@ class Anfrage(BaseHTTPRequestHandler):
                 was, kennung = self.handy_weg(weg), self.headers.get("X-Auftrag")
                 if was == "foto":
                     werk.foto_vom_handy(self.koerper(), kennung, self.headers.get("X-Foto", ""))
+                elif was == "roh":
+                    werk.roh_vom_handy(self.koerper(), kennung)
                 elif was == "live":
                     werk.live_vom_handy(self.koerper(), self.headers.get("X-Zustand", ""))
                     return self.antwort(200, {"ok": True, "raster": werk.raster})

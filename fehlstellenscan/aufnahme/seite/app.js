@@ -146,7 +146,7 @@ setInterval(()=>{if(S.app&&!formular&&!document.hidden)live()},500);
 /* Anteil ausgebrannter Pixel unter den nicht dunklen (das Holz) */
 function ausgebrannt(q){const c=document.createElement('canvas');c.width=300;c.height=225;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(q,0,0,300,225);const d=x.getImageData(0,0,300,225).data;let n=0,w=0;for(let i=0;i<d.length;i+=4){const m=Math.max(d[i],d[i+1],d[i+2]);if(m<110)continue;n++;if(m>=253)w++}return n?w/n:0}
 function pruefe(){$('#brand')?.remove();const c=$('#bild canvas');if(!c||mess||schneide)return;const a=ausgebrannt(c);if(a>.01)$('#bildinfo').insertAdjacentHTML('afterbegin',`<span id="brand" class="warn">${Math.round(a*100)} % überbelichtet</span>`)}
-function appMalen(){const a=S.app;$('#kam').hidden=!a;if(!a)return;$('#kam output').textContent=a.dauer?belicht(a):'–';$$('#kam [data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===a.modus))}
+function appMalen(){const a=S.app;$('#kam').hidden=!a;if(!a)return;$('#kam output').textContent=a.dauer?belicht(a):'–';$$('#kam [data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===a.modus));$('#kam [data-m=roh]').hidden=!a.roh&&a.modus!=='roh'}
 $('#kam').onclick=async e=>{const b=e.target.closest('button');if(!b)return;b.blur();try{await ruf('/api/kamera',b.dataset.m?{art:'modus',wert:b.dataset.m}:b.dataset.ev?{art:'ev',wert:+b.dataset.ev}:{art:'einmessen'});$('#afehler').textContent=''}catch(x){$('#afehler').textContent=x.message}};
 /* Serie (Jan 27.11.2026): löst Foto für Foto aus, bis Serie, Leertaste oder ein Fehler sie stoppt */
 let serieLauf=false;

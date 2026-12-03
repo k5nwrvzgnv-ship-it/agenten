@@ -16,7 +16,7 @@ set -euo pipefail
 SERVER=agents-user
 FERN=agenten/fehlstellenscan/data/neurolign/aufnahmen
 HIER=~/fehlstellenscan/aufnahmen
-FILTER=(--exclude 'zuschnitt/' --include 'B*/' --include 'B*/**' --include 'klassen.json'
+FILTER=(--exclude 'zuschnitt/' --exclude '*.dng' --include 'B*/' --include 'B*/**' --include 'klassen.json'
         --include 'kodytek/' --include 'kodytek/labels/***' --include 'kodytek/einmessung.json' --exclude '*')
 
 # Was es auf dem Server gibt: je Zeile ID, Anlegedatum und "labels", wenn dort schon gelabelt wird
@@ -59,7 +59,7 @@ case "${1:-}" in
           echo "$id: auf dem Server wird schon gelabelt. Ausgelassen."; continue
         fi
       fi
-      rsync -av --exclude 'zuschnitt/' "$HIER/$id/" "$SERVER:$FERN/$id/"
+      rsync -av --exclude 'zuschnitt/' --exclude '*.dng' "$HIER/$id/" "$SERVER:$FERN/$id/"
     done
     auswahl="$HIER/kodytek/auswahl.json"
     if [ -e "$auswahl" ]; then

@@ -12,6 +12,7 @@ from aufnahme import logik as l
 from aufnahme import server as s
 
 JPG = b"\xff\xd8\xff" + b"x" * 200
+DNG = b"II*\x00" + b"r" * 300
 BALKEN = {"laenge_mm": 2000.0, "breite_mm": 120.0, "hoehe_mm": 200.0}
 
 
@@ -136,6 +137,9 @@ class TestLogik(unittest.TestCase):
     def test_endung(self):
         self.assertEqual(l.endung_von(JPG), ".jpg")
         self.assertEqual(l.endung_von(b"\0\0\0\x18ftypheic0000"), ".heic")
+        self.assertTrue(l.ist_dng(DNG) and l.ist_dng(b"MM\x00*xyz"))
+        self.assertFalse(l.ist_dng(JPG) or l.ist_dng(b"II"))
+        self.assertEqual(l.roh_name("B004_S1_00_0150_20261204-101010-123.heic"), "B004_S1_00_0150_20261204-101010-123.dng")
         with self.assertRaises(ValueError):
             l.endung_von(b"<html>")
 
@@ -499,6 +503,33 @@ class TestServer(unittest.TestCase):
         f.join(5)
         self.assertEqual(antwort[0][1]["balken"]["seiten"]["1"]["fotos"]["0"]["kamera"], {"iso": 55})
         self.assertEqual(len(list((Path(self.ordner.name) / "unzugeordnet").iterdir())), 1)
+
+    def test_app_roh_neben_foto(self):
+        self.handyruf("live", JPG, X_Zustand='{"modus": "roh", "roh": true}')
+        self.assertEqual(self.ruf("/api/kamera", {"art": "modus", "wert": "roh"})[0], 200)
+        self.assertEqual(json.loads(self.handyruf("warten", X_App="1")[1]), {"art": "modus", "wert": "roh"})
+        b, antwort = self.balken(), []
+        f = threading.Thread(target=lambda: antwort.append(
+            self.ruf("/api/ausloesen", {"balken": b, "seite": "1", "nr": 0})))
+        f.start()
+        befehl = json.loads(self.handyruf("warten", X_App="1")[1])
+        self.handyruf("foto", JPG, X_Auftrag=befehl["id"])
+        f.join(5)
+        self.assertEqual(self.handyruf("roh", JPG, X_Auftrag=befehl["id"])[0], 400)    # kein DNG
+        self.assertEqual(self.handyruf("roh", DNG, X_Auftrag=befehl["id"])[0], 200)
+        ordner = Path(self.ordner.name) / b
+        foto = self.server.werk.lesen(b)["seiten"]["1"]["fotos"]["0"]
+        self.assertEqual(foto["roh"], foto["datei"].rsplit(".", 1)[0] + ".dng")
+        self.assertEqual((ordner / foto["roh"]).read_bytes(), DNG)
+        # Zweites DNG zum selben Auftrag passt zu nichts mehr
+        self.handyruf("roh", DNG, X_Auftrag=befehl["id"])
+        self.assertEqual(len(list((Path(self.ordner.name) / "unzugeordnet").glob("*.dng"))), 1)
+        # Verwerfen nimmt das DNG mit, Zurück bringt es wieder
+        ziel = {"balken": b, "seite": "1", "nr": 0}
+        self.ruf("/api/loeschen", ziel)
+        self.assertEqual(list(ordner.glob("*.dng")), [])
+        self.ruf("/api/zurueck", ziel)
+        self.assertEqual(len(list(ordner.glob("*.dng"))), 1)
 
     def test_app_fehler_bricht_ab(self):
         self.handyruf("live", JPG)

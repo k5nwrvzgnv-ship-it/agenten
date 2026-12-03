@@ -300,6 +300,16 @@ def foto_name(balken: str, seite: str, nr: int, mitte: float, zeit: str, endung:
     return f"{balken}_S{seite}_{nr + 1:02d}_{round(mitte):05d}mm_{zeit}{endung}"
 
 
+def ist_dng(daten: bytes) -> bool:
+    """DNG ist ein TIFF (Kopf II*0 oder MM0*). Mehr prüft der Mac nicht, entwickelt wird später."""
+    return daten[:4] in (b"II*\x00", b"MM\x00*")
+
+
+def roh_name(datei: str) -> str:
+    """Das DNG liegt neben dem Foto mit gleichem Namen: ..._S1_....heic -> ..._S1_....dng"""
+    return datei.rsplit(".", 1)[0] + ".dng"
+
+
 def endung_von(daten: bytes) -> str:
     """Dateiart aus den ersten Bytes, ValueError bei allem, was kein Foto ist."""
     if daten[:3] == b"\xff\xd8\xff":
