@@ -52,8 +52,12 @@ verschickt.
 - **Vergleichbarkeit:** CUDA rechnet anders als mps. Referenz und Experiment einer Frage laufen auf derselben
   Hardware. Wechselt das Training ins Labor, wird E1 dort neu gerechnet und gilt als Referenz; Mac-Zahlen bleiben
   nur als Vorgeschichte.
-- **Später, nicht jetzt:** Unser Server reicht Läufe selbst ein und holt Ergebnisse ab (Knopf in Neurolign). Braucht
-  VPN auf dem Contabo-Server, eigenen Schlüssel dort und Müllers Okay. Erst entscheiden, wenn das Manuelle läuft.
+- **Fernsteuerung (Jan 03.12.2026: mit Müller klären, Voraussetzung für sinnvolle Nutzung):** Die Läufe sind klein
+  (Mac ca. 30 min, im Labor vermutlich Minuten), von Hand je Lauf VPN, Login, Kopieren und Abholen lohnt kaum. Ziel:
+  Unser Server startet Läufe selbst per SSH und holt die Ergebnisse ab (später Knopf in Neurolign). Braucht Müllers
+  Okay, Zugang für einen Server außerhalb der HNEE (laut Onboarding gibt es ein eigenes AISL-VPN für Externe über
+  support@hnee.de), einen eigenen Schlüssel nur dafür und feste Grenzen (eine GPU, nur der eigene Ordner). Auf dem
+  Contabo-Server braucht ein VPN vermutlich root, also Plan und Jans Okay vor dem Einrichten. Mail-Entwurf Abschnitt 6.
 
 ## 4. Erste Läufe (Reihenfolge)
 Vorher im Code nötig (Liste aus docs/plan-trainingsagent.md Abschnitt 10, nicht gebaut): Seeds in kreuz.py,
@@ -82,26 +86,37 @@ bestätigte Altholz-Fotos (E4, E5) und die Labelrichtlinie (E3).
 5. Zugang auch für Henri von Mulert und Felix Frankowiak (je eigenes Konto)?
 6. Termin für Onboarding und Schulung, und ob sie vor Ort oder online geht.
 
-## 6. Mail-Entwurf (Absender Jan oder Henri, wie abgesprochen)
-Betreff: Zugang KI-Nachhaltigkeitslabor – Projekt Fehlstellenerkennung an Holz (Prof. Böhme)
+## 6. Mail-Entwurf an Prof. Müller (Jan 03.12.2026, Absender Jan, nicht gesendet)
+An: jens.mueller@hnee.de, Kopie: Henri von Mulert (hatte Böhme am 27.11. angekündigt, dass wir uns melden)
+Betreff: Nutzung KI-Nachhaltigkeitslabor – Projekt Fehlstellenerkennung an Holz
 
     Sehr geehrter Herr Professor Müller,
 
-    Prof. Böhme hat uns an Sie verwiesen: Für unser Studienprojekt zur Fehlstellenerkennung an Holz
-    (Bildsegmentierung mit YOLO, Daten: Fotos von Holzbalken) würden wir gern das KI-Nachhaltigkeitslabor nutzen.
-    Bisher trainieren wir auf einem Laptop; geplant sind viele kurze Trainingsläufe (je etwa eine halbe Stunde auf
-    dem Laptop) zum Vergleichen von Einstellungen.
+    Prof. Böhme hat Ihnen sicher schon von unserem Projekt erzählt: Henri von Mulert, Felix Frankowiak und ich
+    arbeiten an einer Fehlstellenerkennung an Holz (Bildsegmentierung mit YOLO, Daten sind Fotos von Holzbalken).
+    Wir würden dafür gern das KI-Nachhaltigkeitslabor nutzen und haben vorab eine Frage zur Arbeitsweise.
 
-    Im Anhang mein öffentlicher SSH-Schlüssel. Dazu ein paar Fragen:
+    Unsere Trainingsläufe sind eher klein: Auf meinem Laptop dauert einer etwa eine halbe Stunde, bei Ihnen
+    vermutlich nur Minuten. Wir brauchen aber viele davon, weil wir Einstellungen mit mehreren Wiederholungen
+    vergleichen müssen. Jeden Lauf von Hand zu starten (VPN, Anmelden, Daten kopieren, Ergebnis abholen) würde
+    mehr Zeit kosten als das Rechnen selbst.
+
+    Wäre es nach Absprache möglich, die Läufe automatisch zu starten? Konkret würde ein Skript auf meinem eigenen
+    Linux-Server (gemietet, außerhalb der HNEE) sich per SSH mit einem eigenen Schlüssel nur für diesen Zweck
+    anmelden, einen Lauf im eigenen Ordner starten und die Ergebnisse danach wieder abholen. Grenzen würden wir
+    mit Ihnen festlegen, zum Beispiel höchstens eine GPU gleichzeitig und feste Zeiten. Falls das nicht gewünscht
+    ist, würden wir gern wissen, welcher Weg aus Ihrer Sicht für viele kurze Läufe am besten passt, etwa eine
+    Warteschlange oder gesammelte Läufe.
+
+    Dazu noch ein paar praktische Fragen:
     1. Welchen Rechner sollen wir nutzen, und wie viele GPUs dürfen wir gleichzeitig belegen?
-    2. Gibt es eine Warteschlange, oder starten wir Läufe direkt?
-    3. Wie viel Rechenzeit und Speicherplatz stehen uns zur Verfügung?
-    4. Gibt es Auflagen für die Daten (Holzfotos, keine Personen)?
-    5. Können Henri von Mulert und Felix Frankowiak ebenfalls einen Zugang bekommen?
-    6. Wann wäre ein Termin für das Onboarding möglich?
+    2. Wie viel Rechenzeit und Speicherplatz stehen uns zur Verfügung?
+    3. Gibt es Auflagen für die Daten (Holzfotos, keine Personen)?
+    4. Können Henri von Mulert und Felix Frankowiak ebenfalls einen Zugang bekommen?
+    5. Wann wäre ein Termin für das Onboarding möglich?
 
     Vielen Dank und viele Grüße
     Jan Kleinke
 
-Offen vor dem Senden: Hat Henri sich schon gemeldet (Antwort an Böhme 27.11.: „Wir werden uns zeitnah bei Herrn
-Müller melden“)? Dann nur den Schlüssel und die offenen Fragen nachreichen.
+Den öffentlichen SSH-Schlüssel vom Mac (Abschnitt 2) erst nach Müllers Antwort schicken oder, wenn schon erzeugt,
+gleich anhängen; den Schlüssel für den Server erst, wenn die Fernsteuerung abgesprochen ist.
