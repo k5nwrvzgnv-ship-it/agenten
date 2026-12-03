@@ -324,6 +324,9 @@ die können später als Dateien Eingabe werden).
   Änderungen nur den Kontext des ersten Entwurfs kannten, beim per Skript gezeigten Müller-Entwurf leer):
   gruppe.nachsuchen sucht vor jeder Änderung neu im Postfach, was der Wunsch nennt (ein Claude-Lauf mehr), und
   hängt bis zu 10 Mails an (gl.kontext_ergaenzen, alte Schlüssel bleiben). Echt geprobt: findet Thomas.Boehme@hnee.de.
+- Rückfrage bei Änderung (03.12.2026, „Über den Entwurf ist schon entschieden“): Der alte Entwurf ist dann schon
+  „aendern“, es gab keinen offenen mehr. Jetzt legt gruppe.wiedervorlegen ihn unverändert neu vor, die Rückfrage
+  kommt darüber. Müller-Entwurf mit Böhme in Kopie neu gezeigt: 20261203-124745-fehlstellenscan-58a84f.
 - Dienst fehlstellenscan-gruppe.service (Vorlage systemd/, dauerhaft, MemoryMax 1G, OnFailure=ausfall@).
 - Zugang (.env): GRUPPE_BOT_TOKEN, GRUPPE_CHAT_ID (-1004382420400, „Forschungsprojekt: Lamellen-Scan“),
   GRUPPE_NUTZER_IDS (Jan 486792619). Henri und Felix: Spricht jemand Rüdiger in dieser Gruppe an, der nicht
@@ -840,6 +843,15 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   Mac-Programm: 1/12 der langen Seite ohne Maß. Die App zeigt das ganze Bild, nicht den Zuschnitt. Am 26.11.2026 in
   Xcode gebaut und auf Jans iPhone gespielt, läuft laut Jan. Team-Kennung (DEVELOPMENT_TEAM, Jans Personal Team) steht
   im Projekt, damit scp sie nicht mehr überschreibt; kostenlose Signierung, App läuft 7 Tage, dann in Xcode neu Run.
+- Modus roh (Jan 03.12.2026 „Ja, so bauen“, für die Aufnahme am 04.12.): Knopf RAW neben 12/48 am Mac, nur sichtbar,
+  wenn die App meldet, dass das iPhone Bayer-RAW gibt (Zustand „roh“; ProRAW nie). Ein Auslösen = 12-MP-HEIC (wie fest)
+  plus DNG aus derselben Aufnahme; HEIC läuft wie bisher in die Kette, DNG danach per POST /h/<code>/roh, liegt neben
+  dem Foto (gleicher Name, .dng, Eintrag roh/roh_mb), Verwerfen nimmt es mit; ohne passendes Foto nach unzugeordnet/.
+  Abgleich lässt *.dng weg (bleiben auf dem Mac, geschätzt um 24 MB je Foto). Mac-Seite getestet (test_app_roh_neben_
+  foto), Swift nur auf dem Server geschrieben, in Xcode noch nicht übersetzt, am iPhone nicht geprüft. Offen: DNG
+  entwickeln (fest versionierter Decoder, z. B. rawpy = neues Paket, Jans Okay) und Vergleichstraining HEIC gegen RAW.
+  Neu ausspielen (auch gegen die 7 Tage): am Mac `scp -r agents-user:agenten/fehlstellenscan/aufnahme/app/Aufnahme
+  ~/fehlstellenscan/aufnahme/app/` und rsync aufnahme/ (ohne app/) wie unter Neurolign, iPhone per Kabel, Xcode Run.
 - App-Icon und Name (Jan 26.11.2026 „app logo neuro lign“): Logo der Web-App (N mit vier Punkten, weiß auf schwarz) als
   Assets.xcassets/AppIcon (1024 px, mit Pillow aus den SVG-Maßen gezeichnet), Name auf dem Home-Bildschirm „Neurolign“.
 - Testdurchlauf B002 (Kästchen 29,5 x 13,5 x 20 cm, Jan 25.11.2026, von Claude per Chrome bedient): Aufnahme, Labeln,
