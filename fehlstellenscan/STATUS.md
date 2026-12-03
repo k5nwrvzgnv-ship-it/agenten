@@ -973,6 +973,26 @@ Gegenprobe ohne ultralytics: was das Modell je Objekt richtig und falsch macht, 
   trifft vorn zuerst, sonst hinten. Per Playwright an B005 geprüft (1440/390 px), keine eigenen Tests (nur Oberfläche).
   Geprüft mit Playwright an B002-Kopie (8 Fehlstellen auf S2/S4 sitzen auf den Ästen; Würfel, Pfeile; 1440/390 px,
   axe ohne Befund), nicht am Mac.
+- Echte Form (Jan 03.12.2026: „abweichende Maße beim Aufnehmen berücksichtigen, auch für die 3D-Ansicht“; gewählt:
+  Querschnitt ändert sich längs, schräge Enden; Quelle Hand und Fotos). aufnahme/form.py (nur Bordmittel,
+  tests/test_form.py) rechnet 9 Querschnitte längs und Anfang/Ende der vier Kanten 12, 23, 34, 41, kette.koerper
+  hängt sie bei jeder Anfrage als "form" an. koerper.py misst je Seite "profil" (Flächenbreite je Foto an seiner Lage)
+  und "stirn" (Endkante: x unten minus x oben in mm, links/rechts in Bildrichtung, None am Bildrand).
+  Regeln: Querschnitt aus Fotos nur mit mindestens zwei Handstellen (Faktor Hand/Foto linear dazwischen), sonst Hand
+  linear, sonst Nennmaß. Grund: B004 und B005 zeigen in den Fotos 4 bis 9 % Gang, Breite und Höhe fast im selben
+  Verhältnis, also eher Balken schief zur Linse als Verjüngung (nicht am Holz geprüft). Enden aus den Fotos, wenn
+  mindestens drei Seiten die Endkante zeigen (Ring geschlossen, Rest gleich verteilt); Handlängen der Kanten setzen die
+  Länge, den Unterschied trägt das Ende ohne Fotobefund, sonst beide halb. Seiten mit Grund zählen mit, außer
+  „schief“ und „Maß weicht ab“. Befund Kopien: B004 rechts bis 18 mm schräg, B005 links 16 mm.
+  Eingabe: Aufnahme, Symbol neben L × B × H (Balken mit Messstellen, gemessene hell) öffnet B und H an Anfang (erstes
+  Foto), Mitte, Ende und L je Kante in cm; Enter/Wegklicken speichert (/api/form, logik.form_pruefen, balken.json
+  "form"), Esc bricht ab, leer = nicht gemessen. Achtung: Speichern ändert balken.json, der Körper rechnet dann neu.
+  3D: ohne Abweichung wie bisher, sonst Vierecke je Seite (ohne Verjüngung eines, sonst 8 Abschnitte) per matrix3d
+  (kleinste Quadrate) und clip-path, Kasten nur so groß wie das Viereck (ganze Seitenbilder als Kästen verdeckten
+  sich in Chromes Tiefensortierung), innen 1,5 px Überlappung (sonst Haarlinien), Stirnseiten als ein Viereck.
+  Chrome trifft beschnittene 3D-Flächen nicht: antippen nimmt clip-path für elementsFromPoint kurz weg.
+  Geprüft mit Playwright an Kopien von B002, B004, B005 im Scratchpad (Schrägansicht, Enden, Klick auf Ast, Durchsicht,
+  Eingabe 1440/390 px, axe ohne Befund), nicht am Mac, nicht an einem nachgemessenen Balken.
 - Galerie (Jan 26.11.2026, „gleichzeitig Gruppen fürs Training zuordnen, per Drag and Drop“): /galerie (nur Mac-Modus,
   in der Navigation nach Aufnahme), Kette.galerie, /api/galerie. Drei Spalten Training / Prüfung / Nur Test (teile.json,
   wie die Trainingsseite), neueste Balken zuerst. Ziehen oder Pfeil links/rechts auf der Karte setzt den Teil

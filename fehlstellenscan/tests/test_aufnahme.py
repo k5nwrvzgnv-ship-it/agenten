@@ -309,6 +309,18 @@ class TestServer(unittest.TestCase):
         self.assertEqual((antwort["kontrollen"], antwort["pruefung"]), ([], None))
         self.assertEqual(self.ruf("/api/kontrolle", {"balken": b, "weg": True})[0], 400)
 
+    def test_form_speichern_und_leeren(self):
+        b = self.balken()
+        form = {"balken": b, "querschnitte": {"anfang": {"breite_mm": 98, "hoehe_mm": ""}, "mitte": {}},
+                "kanten_mm": {"12": 1590, "23": None}}
+        status, antwort = self.ruf("/api/form", form)
+        self.assertEqual(status, 200, antwort)
+        self.assertEqual(antwort["form"], {"querschnitte": {"anfang": {"breite_mm": 98.0}}, "kanten_mm": {"12": 1590.0}})
+        status, antwort = self.ruf("/api/form", {**form, "kanten_mm": {"12": 5}})
+        self.assertEqual((status, antwort["fehler"]), (400, "Kante 1|2: bitte 5 bis 2000 cm eingeben."))
+        antwort = self.ruf("/api/form", {"balken": b})[1]
+        self.assertNotIn("form", antwort)
+
     def test_massstab_gilt_fuer_gemachte_fotos(self):
         b = self.balken()
         self.ruf(f"/api/datei?balken={b}&seite=1&nr=0", JPG)

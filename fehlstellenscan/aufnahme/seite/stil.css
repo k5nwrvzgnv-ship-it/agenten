@@ -73,6 +73,13 @@ dialog{margin:auto;width:min(560px,calc(100vw - 32px));max-height:88vh;overflow:
 .rueck{position:fixed;right:16px;bottom:16px;z-index:6;display:flex;align-items:center;gap:8px;padding:0 12px 0 10px;min-height:40px;background:var(--m);border:1px solid var(--r);font-variant-numeric:tabular-nums;box-shadow:0 8px 24px #000c}
 /* Maße rechts: Zahlen sind ein Knopf, beim Ändern drei Felder an derselben Stelle */
 #masse,#feld{background:none;min-height:28px;padding:0 4px;margin-right:-4px;font-variant-numeric:tabular-nums;border-bottom:1px dashed #77777d;border-radius:0}#masse:hover,#feld:hover{background:var(--m);border-bottom-color:var(--w)}
+#werte dd:has(#formk){display:flex;align-items:center;justify-content:flex-end;gap:4px}#formk{width:32px;min-height:28px;background:none;color:var(--l)}#formk:hover{background:var(--m);color:var(--w)}
+#formk .ic{width:24px;height:24px;stroke-width:1.4}#formk .an{stroke:var(--w);stroke-width:2.4}
+#werte .medit.formm{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));gap:6px;align-items:center}
+#werte .formm .fkopf{display:flex;justify-content:center;color:var(--l)}#werte .formm .fkopf .ic{width:32px;height:16px}
+#werte .formm .fzeile{color:var(--l);padding-right:4px}#werte .formm input{min-width:0;width:100%}
+#werte .formm .fkanten{grid-column:2/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#werte .formm label{display:grid;gap:2px;justify-items:center;color:var(--l);font-variant-numeric:tabular-nums}
 #werte .medit{display:flex;align-items:center;gap:6px;color:var(--l);grid-column:1/-1}#werte .medit input{flex:1;min-height:36px;padding:0 8px;text-align:right}#werte dt:has(+.medit){display:none}
 
 /* Raster und Zollstock (app.js) */

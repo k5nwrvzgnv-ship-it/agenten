@@ -85,3 +85,13 @@
 #kdurch{display:flex;align-items:center;gap:6px;color:var(--l)}#kdurch[hidden]{display:none}
 #kdurch .ic{flex:none}#kdurch input{width:110px;accent-color:var(--w)}
 @media(max-width:800px){#kdurch input{width:90px}}
+/* Echte Form (03.12.2026): Dreiecke per matrix3d, Lage im Stil, Umriss gibt es nicht (clip-path schneidet ihn ab) */
+.kf.tri{left:0;top:0;transform-origin:0 0;outline:none}
+.kf.tri.bild{background:none}.kt{position:absolute;display:block}.kf.tri.bild .kt{background:#2a2016}
+.kt>i{position:absolute;top:0;height:100%;background:center/100% 100% no-repeat}.kt>.kfs{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.kf.tri.ende .kt{background:repeating-linear-gradient(45deg,var(--m) 0 6px,#26262a 6px 12px)}.kf.tri.ende{background:none}
+#kbuehne[aria-busy=true] .kt>i{display:none}#kk.durch .kt>i{opacity:calc(1 - var(--durch))}#kk.durch .kf.ab .kt>.kfs{opacity:.6}
+#kk.durch .kf.tri.bild .kt{background-color:rgb(42 32 22/calc(1 - var(--durch)))}
+.kf.tri.hell{filter:brightness(1.4)}
+.kf.tri.weg{background:repeating-linear-gradient(45deg,var(--rot) 0 3px,#26262a 3px 12px)}
+#kk.durch .kf.tri.ende .kt{background:none}#kk.durch .kf.tri{outline:none}

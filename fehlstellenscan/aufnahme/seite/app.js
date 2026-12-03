@@ -40,7 +40,7 @@ function mal(){
  $('#seiten').hidden=b.einzeln;$('#seiten').innerHTML=b.einzeln?'':['1','2','3','4'].map(k=>{const x=b.seiten[k];return `<button data-s="${k}" aria-pressed="${k===seite}" title="${sname(b,k)}" aria-label="${sname(b,k)}">${balken3d(b,k)}<small>${x.plan?fertig(x)?ic('ja'):fotos(x)+'/'+x.plan.mitten_mm.length:'–'}</small></button>`}).join('');
  lageMalen(b,p);
  const hat=fotos(s)>0;$('#vorschub').hidden=!p||b.einzeln||p.mitten_mm.length<2;const vi=$('#vorschub input');if(p&&document.activeElement!==vi)vi.value=cm(p.schritt_mm);vi.disabled=hat;
- const me=$('#werte .medit');if(b.einzeln)$('#werte').innerHTML='';else if(!me||me.dataset.id!==bid)$('#werte').innerHTML=`<dt>L × B × H</dt><dd><button id="masse" title="Maße ändern">${cm(b.laenge_mm)} × ${cm(b.breite_mm)} × ${cm(b.hoehe_mm)} cm</button></dd>`+(p?`<dt>Bildfeld</dt><dd>${!hat&&p.voll_mm?`<button id="feld" title="Bildfeld ändern">${cm(p.laengs_mm,0)} × ${cm(p.quer_mm,0)} cm</button>`:`${cm(p.laengs_mm,0)} × ${cm(p.quer_mm,0)} cm`}</dd>${b.pruefung?`<dt>Maßprüfung</dt><dd title="${b.pruefung.anzahl} Messungen, ${prozent(b.pruefung.min)} bis ${prozent(b.pruefung.max)}">${prozent(b.pruefung.mittel)} · ${b.pruefung.anzahl}×</dd>`:''}`:'');
+ const me=$('#werte .medit');if(b.einzeln)$('#werte').innerHTML='';else if(!me||me.dataset.id!==bid)$('#werte').innerHTML=`<dt>L × B × H</dt><dd><button id="masse" title="Maße ändern">${cm(b.laenge_mm)} × ${cm(b.breite_mm)} × ${cm(b.hoehe_mm)} cm</button>${formKnopf(b)}</dd>`+(p?`<dt>Bildfeld</dt><dd>${!hat&&p.voll_mm?`<button id="feld" title="Bildfeld ändern">${cm(p.laengs_mm,0)} × ${cm(p.quer_mm,0)} cm</button>`:`${cm(p.laengs_mm,0)} × ${cm(p.quer_mm,0)} cm`}</dd>${b.pruefung?`<dt>Maßprüfung</dt><dd title="${b.pruefung.anzahl} Messungen, ${prozent(b.pruefung.min)} bis ${prozent(b.pruefung.max)}">${prozent(b.pruefung.mittel)} · ${b.pruefung.anzahl}×</dd>`:''}`:'');
  const w=[];if(s.fehler)w.push(s.fehler);if(p&&!b.einzeln){if(p.luecke)w.push('Vorschub größer als das Bildfeld, es bleibt eine Lücke.');if(p.zu_breit)w.push('Fläche breiter als das Bildfeld.');if(!p.abstand_gemessen&&!S.einstellungen.abstand_gemessen)w.push('Abstand Linse bis Rolle noch nicht gemessen (···).')}$('#warnung').textContent=w.join(' ');
  const nr=jetzt,m=p&&nr>=0?p.mitten_mm[nr]:0;let st='',kn='',kl='';
  if(!p){st='Diese Seite geht so nicht.'}
@@ -181,12 +181,36 @@ function masseAuf(k){if(laeuft||!B())return;const b=B(),dd=$('#masse').parentEle
  dd.innerHTML=MF.map(f=>`<input name="${f}" value="${cm(b[f+'_mm'])}" inputmode="decimal" autocomplete="off" aria-label="${{laenge:'Länge',breite:'Breite',hoehe:'Höhe'}[f]} in cm">`).join('<span>×</span>')+'<span>cm</span>';
  const e=dd.querySelector(`[name=${k||'laenge'}]`);e.focus();e.select()}
 function masseZu(){const dd=$('#werte .medit');if(dd){dd.className='';dd.innerHTML='';}mal()}
-async function masseSpeichern(){const dd=$('#werte .medit');if(!dd||dd.dataset.l)return;if(dd.classList.contains('feld'))return feldSpeichern(dd);const b=S.balken.find(x=>x.id===dd.dataset.id);if(!b)return;const d={id:b.id,holzart:b.holzart||'',name:b.name||''};
+async function masseSpeichern(){const dd=$('#werte .medit');if(!dd||dd.dataset.l)return;if(dd.classList.contains('feld'))return feldSpeichern(dd);if(dd.classList.contains('formm'))return formSpeichern(dd);const b=S.balken.find(x=>x.id===dd.dataset.id);if(!b)return;const d={id:b.id,holzart:b.holzart||'',name:b.name||''};
  for(const f of MF)d[f+'_mm']=lies(dd.querySelector(`[name=${f}]`).value);if(MF.every(f=>d[f+'_mm']===b[f+'_mm'])){masseZu();return}
  dd.dataset.l='1';try{ersetze(await ruf('/api/balken',d));$('#afehler').textContent='';dd.className='';seiteAuf()}catch(x){$('#afehler').textContent=x.message;delete dd.dataset.l;const f=MF.find(f=>x.message.startsWith({laenge:'Länge',breite:'Breite',hoehe:'Höhe'}[f]))||'laenge',e=dd.querySelector(`[name=${f}]`);e.focus();e.select()}}
-$('#werte').onclick=e=>{if(e.target.closest('#feld'))return feldAuf(e);const k=e.target.closest('#masse');if(!k)return;const r=k.getBoundingClientRect(),x=(e.clientX-r.left)/r.width;masseAuf(e.detail?MF[Math.min(2,Math.floor(x*3))]:'laenge')};
+$('#werte').onclick=e=>{if(e.target.closest('#feld'))return feldAuf(e);if(e.target.closest('#formk'))return formAuf();const k=e.target.closest('#masse');if(!k)return;const r=k.getBoundingClientRect(),x=(e.clientX-r.left)/r.width;masseAuf(e.detail?MF[Math.min(2,Math.floor(x*3))]:'laenge')};
 $('#werte').onkeydown=e=>{if(!e.target.closest('.medit'))return;if(e.key==='Enter'){e.preventDefault();masseSpeichern()}if(e.key==='Escape'){e.preventDefault();masseZu();$('#masse')?.focus()}};
 $('#werte').addEventListener('focusout',e=>{const dd=$('#werte .medit');if(dd&&!dd.contains(e.relatedTarget))setTimeout(()=>{if(!dd.contains(document.activeElement))masseSpeichern()},0)});
+/* Echte Form von Hand (Jan 03.12.2026, form.py): B und H am Anfang (erstes Foto), in der Mitte und am Ende, dazu die
+   Länge jeder Kante. Leer = nicht gemessen. Die 3D-Ansicht nimmt die Fotos für die Form dazwischen. */
+const FS_STELLEN=['anfang','mitte','ende'],FS_KANTEN=['12','23','34','41'],FS_QF=[['breite_mm','B'],['hoehe_mm','H']];
+const FS_NAME={anfang:'Anfang, wo das erste Foto ist',mitte:'Mitte',ende:'Ende'};
+// Knopf als Zeichnung: Balken von der Seite, Messstellen und Kantenenden hell, wenn von Hand gemessen
+function formKnopf(b){const f=b.form||{},q=f.querschnitte||{},an=s=>q[s]&&Object.keys(q[s]).length,kn=f.kanten_mm&&Object.keys(f.kanten_mm).length,t=formText(b);
+ const strich=(x,s)=>`<path d="M${x} 6v12" class="${an(s)?'an':''}"/>`;
+ return `<button id="formk" class="sy" title="${t==='–'?'Querschnitt und Kanten von Hand messen':'Von Hand gemessen: '+t}" aria-label="Von Hand gemessen${t==='–'?', noch nichts':': '+t}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h20v6H2z"/>${strich(3.5,'anfang')+strich(12,'mitte')+strich(20.5,'ende')}${kn?'<path class="an" d="M1 20h22M1 18v4M23 18v4"/>':''}</svg></button>`}
+function formText(b){const f=b.form||{},q=f.querschnitte||{},spanne=w=>{const v=w.filter(x=>x!=null);if(!v.length)return'';const a=Math.min(...v),z=Math.max(...v);return a===z?cm(a):`${cm(a)}–${cm(z)}`};
+ const teile=FS_QF.map(([n,k])=>{const s=spanne(FS_STELLEN.map(x=>q[x]?.[n]));return s&&`${k} ${s}`}).filter(Boolean),kn=spanne(FS_KANTEN.map(k=>f.kanten_mm?.[k]));
+ if(kn)teile.push(`L ${kn}`);return teile.length?teile.join(' · ')+' cm':'–'}
+const stelleIc=i=>`<svg class="ic" viewBox="0 0 24 12" aria-hidden="true"><path d="M1 3h22v6H1z" fill="none"/><path d="M${[1.5,12,22.5][i]} 0v12" style="stroke-width:3"/></svg>`;
+function formAuf(){if(laeuft||!B())return;const b=B(),f=b.form||{},q=f.querschnitte||{},dd=$('#formk').parentElement,wert=v=>v==null?'':cm(v);dd.className='medit formm';dd.dataset.id=b.id;
+ dd.innerHTML=`<span></span>${FS_STELLEN.map((s,i)=>`<span class="fkopf" title="${FS_NAME[s]}">${stelleIc(i)}</span>`).join('')}`+
+  FS_QF.map(([n,k])=>`<span class="fzeile">${k}</span>`+FS_STELLEN.map(s=>`<input name="${s}_${n}" value="${wert(q[s]?.[n])}" inputmode="decimal" autocomplete="off" aria-label="${k==='B'?'Breite':'Höhe'} ${FS_NAME[s]}, in cm">`).join('')).join('')+
+  `<span class="fzeile" title="Länge je Kante">L</span><div class="fkanten">${FS_KANTEN.map(k=>`<label title="Kante zwischen Seite ${k[0]} und ${k[1]}"><small>${k[0]}|${k[1]}</small><input name="k${k}" value="${wert(f.kanten_mm?.[k])}" inputmode="decimal" autocomplete="off" aria-label="Länge an der Kante zwischen Seite ${k[0]} und ${k[1]}, in cm"></label>`).join('')}</div>`;
+ const e=dd.querySelector('input');e.focus();e.select()}
+async function formSpeichern(dd){const b=S.balken.find(x=>x.id===dd.dataset.id);if(!b){masseZu();return}
+ const d={balken:b.id,querschnitte:{},kanten_mm:{}},roh=n=>dd.querySelector(`[name="${n}"]`).value.trim(),zahl=n=>roh(n)?lies(roh(n))??roh(n):null;
+ for(const s of FS_STELLEN){d.querschnitte[s]={};for(const [n] of FS_QF)d.querschnitte[s][n]=zahl(`${s}_${n}`)}
+ for(const k of FS_KANTEN)d.kanten_mm[k]=zahl('k'+k);
+ const alt=b.form||{},gleich=FS_STELLEN.every(s=>FS_QF.every(([n])=>(d.querschnitte[s][n]??null)===(alt.querschnitte?.[s]?.[n]??null)))&&FS_KANTEN.every(k=>(d.kanten_mm[k]??null)===(alt.kanten_mm?.[k]??null));
+ if(gleich){masseZu();return}
+ dd.dataset.l='1';try{ersetze(await ruf('/api/form',d));$('#afehler').textContent='';dd.className='';dd.innerHTML='';mal()}catch(x){$('#afehler').textContent=x.message;delete dd.dataset.l;dd.querySelector('input').focus()}}
 /* Bildfeld von Hand: Klick macht zwei Felder (längs × quer in cm), der Ausschnitt behält seine Mitte */
 function feldAuf(e){if(laeuft||!B())return;const p=SE().plan,k=$('#feld'),dd=k.parentElement,r=k.getBoundingClientRect(),q=e.detail&&(e.clientX-r.left)/r.width>.5;dd.className='medit feld';dd.dataset.id=bid;
  dd.innerHTML=`<input name="l" value="${cm(p.laengs_mm,0)}" inputmode="decimal" autocomplete="off" aria-label="Bildfeld längs in cm"><span>×</span><input name="q" value="${cm(p.quer_mm,0)}" inputmode="decimal" autocomplete="off" aria-label="Bildfeld quer in cm"><span>cm</span>`;

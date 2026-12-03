@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from aufnahme import koerper as ko
 
@@ -207,6 +207,49 @@ class TestSeite(unittest.TestCase):
         f = {"bild": foto(holz, -500), "mitte_mm": 150, "px_je_mm": PX}
         with self.assertRaises(ValueError):
             ko.seite_bauen([f], 600, 100)
+
+
+class TestForm(unittest.TestCase):
+    """Echte Form (Jan 03.12.2026): Schräge der Enden und Breite je Foto."""
+
+    def schraeg(self, oben_links, unten_links, oben_rechts, unten_rechts):
+        holz = maserung(1500, 600)                      # 300 x 120 mm, Enden als Trapez ausgeschnitten
+        maske = Image.new("L", holz.size, 0)
+        ImageDraw.Draw(maske).polygon([(oben_links, 0), (oben_rechts, 0), (unten_rechts, 599), (unten_links, 599)], fill=255)
+        bild = Image.new("RGB", (2000, 1000), GRUND)
+        bild.paste(holz, (250, 200), maske)
+        return bild
+
+    def test_schraege_enden(self):
+        # links unten 8 mm weiter rechts als oben, rechts unten 6 mm weiter links
+        bild = self.schraeg(0, 40, 1500, 1470)
+        _, b = ko.seite_bauen([{"bild": bild, "mitte_mm": 150, "px_je_mm": PX}], 300, 120)
+        self.assertAlmostEqual(b["stirn"]["links"], 8, delta=1.5)
+        self.assertAlmostEqual(b["stirn"]["rechts"], -6, delta=1.5)
+
+    def test_gerade_enden(self):
+        _, b = ko.seite_bauen([{"bild": self.schraeg(0, 0, 1500, 1500), "mitte_mm": 150, "px_je_mm": PX}], 300, 120)
+        self.assertAlmostEqual(b["stirn"]["links"], 0, delta=1)
+        self.assertAlmostEqual(b["stirn"]["rechts"], 0, delta=1)
+
+    def test_gespiegelt_bleibt_in_bildrichtung(self):
+        bild = self.schraeg(0, 40, 1500, 1470).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        _, b = ko.seite_bauen([{"bild": bild, "mitte_mm": 150, "px_je_mm": PX}], 300, 120)
+        self.assertEqual(b["richtung"], 1)              # ein Foto: Richtung aus dem Balkenende, hier links
+        self.assertAlmostEqual(b["stirn"]["links"], 6, delta=1.5)
+        self.assertAlmostEqual(b["stirn"]["rechts"], -8, delta=1.5)
+
+    def test_ende_am_bildrand_unbekannt(self):
+        _, b = ko.seite_bauen([{"bild": foto(maserung(3000, 500), 250), "mitte_mm": 150, "px_je_mm": PX}], 600, 100)
+        self.assertIsNone(b["stirn"]["rechts"])
+
+    def test_profil_je_foto(self):
+        _, (_, b) = TestSeite.zwei_fotos(TestSeite(), False)
+        self.assertEqual(len(b["profil"]), 2)
+        (x0, w0), (x1, w1) = b["profil"]
+        self.assertLess(x0, x1)
+        self.assertAlmostEqual(w0, 100, delta=1)
+        self.assertAlmostEqual(w1, 100, delta=1)
 
 
 class TestAbbildung(unittest.TestCase):

@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 if __package__:
+    from . import form as fo
     from . import fugen as fu
     from . import klassen as kl
     from . import koerperlabel as kla
@@ -24,6 +25,7 @@ if __package__:
     from . import saetze as sa
     from . import vorlabeln as vl
 else:
+    import form as fo
     import fugen as fu
     import klassen as kl
     import koerperlabel as kla
@@ -830,6 +832,9 @@ class Kette:
                     raise ValueError(f"Körper ging nicht: {text[-1] if text else e}") from e
             daten = json.loads(ziel.read_text(encoding="utf-8"))
             daten["stand"] = ziel.stat().st_mtime_ns
+        # Echte Form (form.py) aus Handmaßen und Fotowerten, bei jeder Anfrage aus dem aktuellen balken.json
+        if all(b.get(f) for f in ("laenge_mm", "breite_mm", "hoehe_mm")):
+            daten["form"] = fo.form(b, daten)
         # Fehlstellen bei jeder Anfrage frisch aus den Labels (ändern sich ohne neuen Körper)
         daten["fehlstellen"] = kla.fehlstellen(daten, {f["name"]: (lb or {}).get("objekte") if (lb := self.label(f)) else None
                                                        for f in fotos(b)})

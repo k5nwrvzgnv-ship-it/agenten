@@ -285,6 +285,23 @@ def masse_pruefen(daten: dict) -> dict:
             "holzart": str(daten.get("holzart", "")).strip()[:60]}
 
 
+def form_pruefen(daten: dict) -> dict:
+    """Handmaße der echten Form (form.py, Jan 03.12.2026): Querschnitt B und H am Anfang, in der Mitte und am Ende
+    der Aufnahme, Länge jeder der vier Kanten. Leere Felder fallen weg."""
+    aus: dict = {"querschnitte": {}, "kanten_mm": {}}
+    for stelle in ("anfang", "mitte", "ende"):
+        q = (daten.get("querschnitte") or {}).get(stelle) or {}
+        werte = {f: zahl(q, f, 10, 500, name) for f, name in (("breite_mm", "Breite"), ("hoehe_mm", "Höhe"))
+                 if q.get(f) not in (None, "")}
+        if werte:
+            aus["querschnitte"][stelle] = werte
+    for kante in ("12", "23", "34", "41"):
+        k = daten.get("kanten_mm") or {}
+        if k.get(kante) not in (None, ""):
+            aus["kanten_mm"][kante] = zahl(k, kante, 50, 20000, f"Kante {kante[0]}|{kante[1]}")
+    return {n: v for n, v in aus.items() if v}
+
+
 def neue_id(letzte_nr: int, vorhandene: list[str]) -> tuple[str, int]:
     """Nächste Balken-ID B001, B002, ... Eine einmal vergebene Nummer kommt nie wieder."""
     nummern = [int(v[1:]) for v in vorhandene if v[:1] == "B" and v[1:].isdigit()]

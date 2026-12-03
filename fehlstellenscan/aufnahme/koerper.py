@@ -129,9 +129,36 @@ def kanten(maske: np.ndarray) -> dict:
     oben = spalten.argmax(axis=0).astype(np.float64)
     unten = (maske.shape[0] - 1 - spalten[::-1].argmax(axis=0)).astype(np.float64)
     neigung = (ausgleichsgerade(innen, oben) + ausgleichsgerade(innen, unten)) / 2
-    return {"links": float(links), "rechts": float(rechts + 1), "oben": float(np.median(oben)),
-            "unten": float(np.median(unten) + 1), "winkel": math.degrees(math.atan(neigung)),
-            "rand_links": links <= RAND * maske.shape[1], "rand_rechts": rechts + 1 >= (1 - RAND) * maske.shape[1]}
+    k = {"links": float(links), "rechts": float(rechts + 1), "oben": float(np.median(oben)),
+         "unten": float(np.median(unten) + 1), "winkel": math.degrees(math.atan(neigung)),
+         "rand_links": links <= RAND * maske.shape[1], "rand_rechts": rechts + 1 >= (1 - RAND) * maske.shape[1]}
+    return k | endkanten(maske, k)
+
+
+def endkanten(maske: np.ndarray, k: dict) -> dict:
+    """Neigung der Endkanten (Stirnseiten) im Bild, für schräge Enden (Jan 03.12.2026): je Zeile der Fläche die erste
+    bzw. letzte Holzspalte nahe links/rechts, Ausgleichsgerade x(Zeile). Ergebnis dx/dy (Spalten je Zeile, positiv
+    = unten weiter rechts), None am Bildrand oder bei zu wenig Zeilen. Zeilen nahe Ober- und Unterkante zählen nicht
+    (Fase, Baumkante, Schatten)."""
+    hoehe = k["unten"] - k["oben"]
+    zeilen = np.arange(math.ceil(k["oben"] + 0.15 * hoehe), math.floor(k["unten"] - 0.15 * hoehe) + 1)
+    zeilen = zeilen[(zeilen >= 0) & (zeilen < maske.shape[0])]
+    fenster = max(3, round(0.25 * (k["rechts"] - k["links"])))
+    aus: dict = {"neigung_links": None, "neigung_rechts": None}
+    if len(zeilen) < 5:
+        return aus
+    for seite in ("links", "rechts"):
+        if k["rand_" + seite]:
+            continue
+        mitte = round(k[seite]) - (seite == "rechts")
+        von, bis = max(0, mitte - fenster), min(maske.shape[1], mitte + fenster + 1)
+        teil = maske[zeilen, von:bis]
+        hat = teil.any(axis=1)
+        if hat.sum() < 5:
+            continue
+        x = teil.argmax(axis=1) if seite == "links" else teil.shape[1] - 1 - teil[:, ::-1].argmax(axis=1)
+        aus["neigung_" + seite] = ausgleichsgerade(zeilen[hat].astype(np.float64), x[hat].astype(np.float64))
+    return aus
 
 
 def flaeche_finden(bild: Image.Image, fest: float | None = None) -> tuple[Image.Image, dict]:
@@ -151,7 +178,8 @@ def flaeche_finden(bild: Image.Image, fest: float | None = None) -> tuple[Image.
     k = kanten(holzmaske(np.asarray(gerade.resize(klein_groesse, Image.Resampling.BILINEAR)), gueltig))
     sx, sy = bild.width / klein_groesse[0], bild.height / klein_groesse[1]
     k.update(links=k["links"] * sx, rechts=k["rechts"] * sx, oben=k["oben"] * sy, unten=k["unten"] * sy,
-             winkel=drehen + (0.0 if ausreisser else k["winkel"]), ausreisser=ausreisser, gedreht=drehen)
+             winkel=drehen + (0.0 if ausreisser else k["winkel"]), ausreisser=ausreisser, gedreht=drehen,
+             **{n: None if k[n] is None else k[n] * sx / sy for n in ("neigung_links", "neigung_rechts")})
     return gerade, k
 
 
@@ -342,7 +370,8 @@ def verkleinert(bild: Image.Image, k: dict, px: float) -> tuple[Image.Image, dic
         return bild, k, px
     klein = bild.resize((max(1, round(bild.width * f)), max(1, round(bild.height * f))), Image.Resampling.BOX)
     fx, fy = klein.width / bild.width, klein.height / bild.height
-    k = {**k, "links": k["links"] * fx, "rechts": k["rechts"] * fx, "oben": k["oben"] * fy, "unten": k["unten"] * fy}
+    k = {**k, "links": k["links"] * fx, "rechts": k["rechts"] * fx, "oben": k["oben"] * fy, "unten": k["unten"] * fy,
+         **{n: None if k.get(n) is None else k[n] * fx / fy for n in ("neigung_links", "neigung_rechts")}}
     return klein, k, px * fx
 
 
@@ -449,6 +478,16 @@ def seite_bauen(fotos: list[dict], laenge_mm: float, flaeche_mm: float, serie: b
             kacheln(len(fertig) - 1, Image.fromarray(kachel))
         del kachel, klein
     luecke = leer_sp / max(1, alle_sp)
+    # Echte Form (form.py): Breite der Fläche je Foto an seiner Lage und die Schräge der Enden, beides in der
+    # Richtung der Seitenbilder (x ab links). stirn = x(Bildunterkante) - x(Bildoberkante) der Endkante in mm.
+    profil = [[round(laenge_mm - (a + b) / 2 if r < 0 else (a + b) / 2, 1), round(w, 1)]
+              for (a, b), w in zip(lagen, quer, strict=True)]
+
+    def stirn(s: dict, seite: str) -> float | None:
+        n = s["kanten"].get("neigung_" + seite)
+        return None if n is None else round(n * (s["kanten"]["unten"] - s["kanten"]["oben"]) / s["px_je_mm"], 1)
+    stirn_lr = {"links": stirn(erstes if r > 0 else letztes, "links"),
+                "rechts": stirn(letztes if r > 0 else erstes, "rechts")}
     # Lage jedes Fotos (mm ab Balkenanfang, nur der Holzteil) für die Auswahl fürs Labeln (auswahl.py)
     unsicher = au.unsichere_fotos(len(stuecke), lage["unsicher_schritte"]) if lage else set()
     je_foto = [{"a_mm": None, "b_mm": None} for _ in fotos]
@@ -460,7 +499,7 @@ def seite_bauen(fotos: list[dict], laenge_mm: float, flaeche_mm: float, serie: b
                "ausreisser": sum(bool(s["kanten"].get("ausreisser")) for s in stuecke), **({"serie": lage} if lage else {}),
                "laenge_mm": round(gemessen_laenge, 1) if gemessen_laenge else None,
                "flaeche_mm": round(float(np.median(quer)), 1), "luecke_anteil": round(luecke, 4),
-               "px_je_mm": round(aus, 3), "lagen": je_foto}
+               "px_je_mm": round(aus, 3), "lagen": je_foto, "profil": profil, "stirn": stirn_lr}
     if kacheln is not None:
         # in Bildrichtung von links nach rechts: bei r < 0 liegt die letzte gerechnete Kachel links
         breiten = [round(b - a, 1) for a, b in fertig]

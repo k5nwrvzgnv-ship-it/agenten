@@ -3,7 +3,7 @@
 // Seite 1 vorn, die Höhe (Seiten 1 und 3) steht senkrecht.
 const $=s=>document.querySelector(s),buehne=$('#kbuehne'),kk=$('#kk');
 const START={rx:-22,ry:-32,rz:0,zoom:1,px:0,py:0};let modus='globus'; // globus = Ziehen dreht, hand = Ziehen verschiebt
-let A={...START},M=null,id=null,bilder={},weg={},gebaut=1,warte=null,pxmm=1,FS={},KLASSE={},fsAn=false,WAHL=null,durch=0,durchZuletzt=.7;
+let A={...START},M=null,F=null,id=null,bilder={},weg={},gebaut=1,warte=null,pxmm=1,FS={},KLASSE={},fsAn=false,WAHL=null,durch=0,durchZuletzt=.7;
 // Fehlstellen (Jan 30.11.2026): Labels der Fotos auf den Seiten (kette.koerper -> koerperlabel.py), Farbe wie in Labeln:
 // eigene Farbe der Klasse, sonst Farbe ihrer Gruppe aus Jans Satz "neon" (labeln-optik.js, dort Farbkraft 1).
 const NEON=['#00e0ea','#ff3fa4','#a48dff','#ff9a3d','#5c9dff','#6bea7f'],GRUPPENFARBE=n=>n<6?NEON[[0,3,1,4,5,2][n]]:`hsl(${(n*137)%360} 85% ${n%2?72:60}%)`;
@@ -26,15 +26,66 @@ async function json(weg){let a;try{a=await fetch(weg)}catch(e){throw Error('Das 
 function masse(b){const f=n=>b.seiten?.[n]?.plan?.flaeche_mm;
  return {L:b.laenge_mm,W1:f('1')||f('3')||b.hoehe_mm,W2:f('2')||f('4')||b.breite_mm}}
 
+// Echte Form (Jan 03.12.2026, form.py): Querschnitt ändert sich längs, Enden schräg. Jede Seite wird aus Vierecken
+// gelegt (ein Abschnitt je Viereck, ohne Verjüngung eines für die ganze Seite). Jedes Viereck zeigt das Seitenbild,
+// per matrix3d affin auf seine vier Ecken gebracht (kleinste Quadrate, bei Verjüngung bleibt unter 1 mm Rest) und
+// per clip-path beschnitten. Benachbarte Vierecke überlappen innen um UEBER px: Zwei beschnittene Flächen auf Stoß
+// zeigen sonst eine Haarlinie (Kantenglättung, an B002 gesehen). Das Seitenbild reicht längs von Endkantenmitte zu
+// Endkantenmitte (koerper.py).
+const OBEN={1:'12',2:'23',3:'34',4:'41'},UNTEN={1:'41',2:'12',3:'23',4:'34'},TEILE=8,UEBER=1.5;
+function querschnitt(x){const s=F.stellen;if(x<=s[0].x)return s[0];
+ for(let j=1;j<s.length;j++)if(x<=s[j].x){const a=s[j-1],b=s[j],t=(x-a.x)/((b.x-a.x)||1);return{w1:a.w1+t*(b.w1-a.w1),w2:a.w2+t*(b.w2-a.w2)}}
+ return s.at(-1)}
+// Punkt auf Kante kn bei x (mm) im CSS-Raum von #kk, wie raum() der Achsen: Querschnitt um die Mitte des Nennquerschnitts
+function kantenPunkt(kn,x,k){const q=querschnitt(x),{L,W1,W2}=M,vorn=kn==='12'||kn==='41',oben=kn==='12'||kn==='23';
+ const y=(W2+(vorn?-q.w2:q.w2))/2,z=(W1+(oben?q.w1:-q.w1))/2;return[(x-L/2)*k,(W1/2-z)*k,(W2/2-y)*k]}
+const sub=(a,b)=>a.map((v,i)=>v-b[i]),kreuz=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],skal=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+// Viereck: Bildpunkte t (px im Seitenbild, Ecken der Reihe nach) -> Raumpunkte P; clip = sichtbarer Umriss in px.
+// Der Kasten ist nur so groß wie der Umriss (Bild darin verschoben): ganze Seitenbilder als Kästen bringen Chromes
+// Tiefensortierung durcheinander (Seite 1 verdeckte Seite 2 in der Schrägansicht).
+function viereck(t,P,clip,innen,klasse,attr,dim,aussen){
+ const n4=t.length,tc=[0,1].map(j=>t.reduce((s,q)=>s+q[j],0)/n4),pc=[0,1,2].map(j=>P.reduce((s,q)=>s+q[j],0)/n4);
+ let a00=0,a01=0,a11=0;const B=[[0,0],[0,0],[0,0]];
+ t.forEach((q,i)=>{const u=q[0]-tc[0],v=q[1]-tc[1],d=sub(P[i],pc);a00+=u*u;a01+=u*v;a11+=v*v;for(let j=0;j<3;j++){B[j][0]+=d[j]*u;B[j][1]+=d[j]*v}});
+ const det=a00*a11-a01*a01;if(Math.abs(det)<1e-9)return'';
+ const i00=a11/det,i01=-a01/det,i11=a00/det,a=B.map(r=>r[0]*i00+r[1]*i01),b=B.map(r=>r[0]*i01+r[1]*i11);
+ let n=kreuz(a,b);const nl=Math.hypot(...n)||1;n=n.map(v=>v/nl);
+ if(aussen&&skal(n,aussen)<0)return null;     // Vorderseite zeigt nach innen: Aufrufer spiegelt das Bild
+ const bx=Math.floor(Math.min(...clip.map(q=>q[0]))-1),by=Math.floor(Math.min(...clip.map(q=>q[1]))-1);
+ const bw=Math.ceil(Math.max(...clip.map(q=>q[0]))-bx)+1,bh=Math.ceil(Math.max(...clip.map(q=>q[1]))-by)+1;
+ const T=[0,1,2].map(j=>pc[j]-a[j]*(tc[0]-bx)-b[j]*(tc[1]-by));
+ const m=[...a,0,...b,0,...n,0,...T,1].map(v=>+v.toFixed(5)).join(',');
+ const umriss=clip.map(([x,y])=>`${(x-bx).toFixed(2)}px ${(y-by).toFixed(2)}px`).join(',');
+ return`<div class="kf tri${klasse}"${attr} style="width:${bw}px;height:${bh}px;transform:matrix3d(${m});clip-path:polygon(${umriss})"><b class="kt" style="left:${-bx}px;top:${-by}px;${dim}">${innen}</b></div>`}
+function formFlaechen(k){const {L,W1,W2}=M,fl=[],st=F.stellen;
+ // ohne Verjüngung (alle Querschnitte gleich) ist jede Seite eben und affin: ein Viereck reicht
+ const teile=st.every(s=>Math.abs(s.w1-st[0].w1)<=.5&&Math.abs(s.w2-st[0].w2)<=.5)?1:TEILE;
+ for(let i=1;i<=4;i++){const w=L*k,h=(i%2?W1:W2)*k,[ao,eo]=F.kanten[OBEN[i]],[au,eu]=F.kanten[UNTEN[i]],cl=(ao+au)/2,cr=(eo+eu)/2;
+  const tx=x=>(x-cl)/((cr-cl)||1)*w,innen=(bilder[i]||[]).map(q=>`<i style="left:${q.a*w}px;width:${q.b*w+.6}px;background-image:url('${q.u}')"></i>`).join('')+fsSvg(i);
+  const kl=`${bilder[i]?' bild':''}${weg[i]?' weg':''}`,dim=`width:${w}px;height:${h}px;`;
+  for(let j=0;j<teile;j++){const xo=[ao+(eo-ao)*j/teile,ao+(eo-ao)*(j+1)/teile],xu=[au+(eu-au)*j/teile,au+(eu-au)*(j+1)/teile];
+   const l=j?UEBER:0,r=j<teile-1?UEBER:0;
+   const t=[[tx(xo[0]),0],[tx(xo[1]),0],[tx(xu[1]),h],[tx(xu[0]),h]];
+   const P=[kantenPunkt(OBEN[i],xo[0],k),kantenPunkt(OBEN[i],xo[1],k),kantenPunkt(UNTEN[i],xu[1],k),kantenPunkt(UNTEN[i],xu[0],k)];
+   const clip=[[t[0][0]-l,0],[t[1][0]+r,0],[t[2][0]+r,h],[t[3][0]-l,h]];
+   fl.push(viereck(t,P,clip,innen,kl,` data-s="${i}"`,dim))}}
+ // Stirnseiten: vier Kantenenden, schraffiert wie bisher. Bildpunkte aus y/z, bei Bedarf gespiegelt, damit die
+ // Vorderseite nach außen zeigt (backface-visibility).
+ for(const [s,ix] of[[-1,0],[1,1]]){const P=['12','23','34','41'].map(kn=>kantenPunkt(kn,F.kanten[kn][ix],k)),gw=W2*1.3*k,gh=W1*1.3*k,dim=`width:${gw}px;height:${gh}px;`;
+  const bildpkt=sp=>P.map(p=>{const x=p[2]+W2*.65*k,y=p[1]+W1*.65*k;return[sp?gw-x:x,y]});
+  let d=viereck(bildpkt(false),P,bildpkt(false),'',' ende','',dim,[s,0,0]);
+  if(d===null)d=viereck(bildpkt(true),P,bildpkt(true),'',' ende','',dim,[s,0,0]);fl.push(d||'')}
+ return fl}
+
 function bauen(){
  if(!M)return;const {L,W1,W2}=M,r=buehne.getBoundingClientRect();
  // Zoom steckt in den Maßen (gebaut), nicht nur in scale(): sonst zeichnet der Browser die Flächen klein und
  // bläst sie auf (Jan 27.11.2026: verschwommen). scale() deckt nur die Zeit bis zum Neuzeichnen ab.
  gebaut=A.zoom;const k=pxmm=gebaut*Math.min(.68*r.width/L,.62*r.height/Math.hypot(W1,W2));
- const fl=[];
- for(let i=1;i<=4;i++){const w=L*k,h=(i%2?W1:W2)*k,d=(i%2?W2:W1)/2*k;
+ const fl=F&&!F.quader?formFlaechen(k):[];
+ if(!fl.length)for(let i=1;i<=4;i++){const w=L*k,h=(i%2?W1:W2)*k,d=(i%2?W2:W1)/2*k;
   fl.push(`<div class="kf${bilder[i]?' bild':''}${weg[i]?' weg':''}" data-s="${i}" style="width:${w}px;height:${h}px;left:${-w/2}px;top:${-h/2}px;transform:rotateX(${90*(i-1)}deg) translateZ(${d}px)">${(bilder[i]||[]).map(q=>`<i style="left:${q.a*w}px;width:${q.b*w+.6}px;background-image:url('${q.u}')"></i>`).join('')}${fsSvg(i)}</div>`)}
- for(const s of[1,-1]){const w=W2*k,h=W1*k;
+ if(!F||F.quader)for(const s of[1,-1]){const w=W2*k,h=W1*k;
   fl.push(`<div class="kf ende" style="width:${w}px;height:${h}px;left:${-w/2}px;top:${-h/2}px;transform:rotateY(${90*s}deg) translateZ(${L*k/2}px)"></div>`)}
  // ohne Übergang, sonst läuft scale() zurück auf 1, während die Maße schon springen
  durchSetzen();const frei=!kk.classList.contains('ziehen');kk.classList.add('ziehen');kk.innerHTML=fl.join('');zeigen();
@@ -136,7 +187,7 @@ function knoepfe(K){const box=$('#kseiten');box.innerHTML='';
    b.title=`Seite ${i}: längs ${a.laenge==null?'nicht ganz im Bild':zahl(a.laenge)}, quer ${zahl(a.flaeche)} gegen die eingetragenen Maße`}
   else{b.innerHTML=`<b>${i}</b><span class="ab">–</span>`;b.title=`Seite ${i}: keine Fotos`}
   b.setAttribute('aria-label',`Seite ${i} nach vorn`);b.onclick=()=>seiteNachVorn(i);
-  const hell=an=>kk.querySelector(`.kf[data-s="${i}"]`)?.classList.toggle('hell',an);
+  const hell=an=>kk.querySelectorAll(`.kf[data-s="${i}"]`).forEach(el=>el.classList.toggle('hell',an));
   b.onpointerenter=b.onfocus=()=>hell(true);b.onpointerleave=b.onblur=()=>hell(false);box.append(b)}
  zeigen()}
 
@@ -149,6 +200,7 @@ async function laden(){
   knoepfe(null);bauen();
   const [K,kl]=await Promise.all([json('/api/koerper?id='+encodeURIComponent(id)),json('/api/klassen').catch(()=>null)]);
   if(kl)for(const k of kl.klassen){const n=kl.gruppen.indexOf(k.gruppe);KLASSE[k.id]={name:k.name,farbe:k.farbe||GRUPPENFARBE(n<0?0:n)}}
+  F=K.form&&K.form.stellen?.length?K.form:null;
   FS=Object.fromEntries(Object.entries(K.fehlstellen||{}).map(([n,f])=>[n,Array.isArray(f)?{streifen:[[0,M.L]],objekte:f.map(o=>({...o,s:0}))}:f])); // Liste = älteres Programm am Mac
   const zahl=Object.values(FS).reduce((a,f)=>a+f.objekte.length,0);$('#kfehl').hidden=!zahl;$('#kdurch').hidden=!zahl||!fsAn;
   $('#kfehl').title=`Fehlstellen: ${zahl} (F)`;$('#kfehl').setAttribute('aria-label',`Fehlstellen, ${zahl}`);
@@ -166,9 +218,13 @@ let zug=null,druck=null;
 const zNorm=([x,y,z])=>{const g=Math.PI/180,rx=A.rx*g,ry=A.ry*g;return y*Math.sin(rx)+(-x*Math.sin(ry)+z*Math.cos(ry))*Math.cos(rx)};
 const seiteZu=i=>{const t=(i-1)*Math.PI/2;return zNorm([0,-Math.sin(t),Math.cos(t)])>.02};
 const mm=v=>Math.round(v).toLocaleString('de-DE'),proz=v=>Math.round(100*v)+' %';
+// Chrome trifft 3D-Flächen mit clip-path nicht (echte Form): für die Trefferprüfung kurz ohne Beschnitt, gezeichnet
+// wird dazwischen nicht. Die Überstände tragen dieselben Fehlstellen an derselben Stelle.
+function treffer(x,y){const tri=[...kk.querySelectorAll('.kf.tri')],alt=tri.map(e=>e.style.clipPath);tri.forEach(e=>{e.style.clipPath='none'});
+ try{return document.elementsFromPoint(x,y)}finally{tri.forEach((e,n)=>{e.style.clipPath=alt[n]})}}
 function antippen(x,y){
  // durchsichtig: vorn getroffene zuerst, sonst die auf der Rückseite
- const alle=(fsAn?document.elementsFromPoint(x,y):[]).filter(e=>e.dataset?.o),vorn=e=>seiteZu(+e.dataset.o.split(':')[0]);
+ const alle=(fsAn?treffer(x,y):[]).filter(e=>e.dataset?.o),vorn=e=>seiteZu(+e.dataset.o.split(':')[0]);
  const el=alle.find(vorn)||(durch?alle[0]:null);
  if(!el)return infoZu();const [i,j]=el.dataset.o.split(':').map(Number);WAHL=[i,j];bauen();infoAuf(i,FS[i].objekte[j],x,y)}
 function infoAuf(i,o,x,y){const k=KLASSE[o.k]||{name:'Klasse '+o.k,farbe:'#fff'},box=$('#kinfo'),xs=o.p.map(q=>q[0]),ys=o.p.map(q=>q[1]);

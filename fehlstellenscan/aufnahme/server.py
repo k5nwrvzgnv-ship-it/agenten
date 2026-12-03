@@ -560,6 +560,20 @@ class Werk:
         self.hinweis = ""
         return self.stand()
 
+    def form_speichern(self, daten: dict) -> dict:
+        """Handmaße der echten Form (logik.form_pruefen) an einem Balken mit Maßen; ohne Werte fällt "form" weg."""
+        form = l.form_pruefen(daten)
+        with self.schloss:
+            b = self.lesen(daten.get("balken"))
+            if b.get("einzeln"):
+                raise ValueError("Einzelaufnahmen haben keine Maße.")
+            if form:
+                b["form"] = form
+            else:
+                b.pop("form", None)
+            self.ablegen(b)
+            return self.mit_plan(b)
+
     def kontrolle(self, daten: dict) -> dict:
         """Prüfmessung an einem Foto speichern (Strecke im Foto gegen Zollstock), mit weg=True die letzte zurücknehmen.
         Der Maßstab bleibt dabei, wie er ist."""
@@ -1561,7 +1575,7 @@ def mac_wege(werk: Werk) -> dict:
     """POST-Wege der Aufnahme und Galerie, gleich auf dem Mac und auf dem Server (Jan 26.11.2026: die Domain ist ein
     Klon der Mac-Oberfläche). Auslösen und Kamera antworten auf dem Server mit „iPhone nicht verbunden“."""
     return {"/api/balken": werk.balken_speichern, "/api/vorschub": werk.vorschub, "/api/ausloesen": werk.ausloesen,
-            "/api/einstellungen": werk.einstellen, "/api/massstab": werk.massstab, "/api/kontrolle": werk.kontrolle,
+            "/api/einstellungen": werk.einstellen, "/api/massstab": werk.massstab, "/api/kontrolle": werk.kontrolle, "/api/form": werk.form_speichern,
             "/api/kamera": werk.kamera, "/api/zuschnitt": werk.zuschneiden, "/api/rand": werk.rand, "/api/serie": werk.serie,
             "/api/serie-neu": werk.serie_neu, "/api/serie-zurueck": werk.serie_zurueck, "/api/loeschen": werk.loeschen,
             "/api/zurueck": werk.zurueckholen, "/api/balken-weg": werk.balken_weg, "/api/lamelle": werk.lamelle_setzen,
