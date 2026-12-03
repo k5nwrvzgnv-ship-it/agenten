@@ -187,6 +187,10 @@ die können später als Dateien Eingabe werden).
   als Punkt (ungespeichert = Akzentfarbe, Satz als Tooltip), damit der Kopf auf dem iPad nicht umbricht. Logik dp,
   strichForm, naheStelle in tests/js/labeln_stift.mjs (9 Fälle), Ablauf per Playwright an B004-Kopie mit
   nachgestellten Pen-/Touch-Ereignissen (1180 x 820), axe ohne Befunde; nicht am echten iPad, nicht in Safari.
+  Stift gleich mit und ohne Zeichnen-Knopf (Tipp, dann doch ein Strich: der Strich zählt).
+  Breiten-Regler für Risse logarithmisch (0 bis 1000 von minW bis 20 mm, wPos/wAus); beim Ziehen nur Bild, Wert und
+  Kacheln neu, nach dem Loslassen Liste und Fuß, das Bearbeiten-Feld wird nicht neu gebaut (Jan meldete Springen auf
+  dem iPad; in Chrome nicht nachstellbar, Ursache vermutet: Neuaufbau unter dem Finger).
   Offen: Liste auf der rechten Seite (data-seite=rechts) behält das linke Einklapp-Symbol.
 - Absicherung Labeln (Jan 02.12.2026, „Felix will labeln, ich bin offline“; live, Dienst 09:57 neu gestartet):
   Ungespeicherte Änderungen sichert labeln.js alle 4 s und beim Verlassen im Browser (localStorage nl-entwurf:<Foto>,
