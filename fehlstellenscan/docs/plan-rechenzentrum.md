@@ -98,15 +98,17 @@ Betreff: Nutzung KI-Nachhaltigkeitslabor – Projekt Fehlstellenerkennung an Hol
 
     Unsere Trainingsläufe sind eher klein: Auf meinem Laptop dauert einer etwa eine halbe Stunde, bei Ihnen
     vermutlich nur Minuten. Wir brauchen aber viele davon, weil wir Einstellungen mit mehreren Wiederholungen
-    vergleichen müssen. Jeden Lauf von Hand zu starten (VPN, Anmelden, Daten kopieren, Ergebnis abholen) würde
-    mehr Zeit kosten als das Rechnen selbst.
+    vergleichen müssen, und sie kommen nicht auf einmal, sondern verteilt über die Woche: Wir labeln neue Fotos,
+    ändern eine Einstellung, starten ein paar Läufe und sehen uns die Ergebnisse an, bevor wir über den nächsten
+    Schritt entscheiden. Müssten wir dafür jedes Mal nach Eberswalde fahren und vor Ort warten, bis die Läufe
+    durch sind, würde die Fahrt deutlich länger dauern als das Rechnen selbst, und die Nutzung würde sich für uns
+    kaum lohnen.
 
-    Wäre es nach Absprache möglich, die Läufe automatisch zu starten? Konkret würde ein Skript auf meinem eigenen
-    Linux-Server (gemietet, außerhalb der HNEE) sich per SSH mit einem eigenen Schlüssel nur für diesen Zweck
-    anmelden, einen Lauf im eigenen Ordner starten und die Ergebnisse danach wieder abholen. Grenzen würden wir
-    mit Ihnen festlegen, zum Beispiel höchstens eine GPU gleichzeitig und feste Zeiten. Falls das nicht gewünscht
-    ist, würden wir gern wissen, welcher Weg aus Ihrer Sicht für viele kurze Läufe am besten passt, etwa eine
-    Warteschlange oder gesammelte Läufe.
+    Darum zunächst eine grundsätzliche Frage: Wäre es nach Absprache erlaubt, Läufe von zuhause aus zu starten,
+    auch ohne dass jemand die ganze Zeit angemeldet danebensitzt, und die Ergebnisse später abzuholen? Auf die
+    genaue technische Umsetzung können wir gern später eingehen. Und gibt es bei Ihnen dafür vielleicht schon
+    etwas, zum Beispiel eine Warteschlange oder einen anderen Weg, Aufträge aus der Ferne einzureichen? Dann
+    würden wir uns natürlich danach richten.
 
     Dazu noch ein paar praktische Fragen:
     1. Welchen Rechner sollen wir nutzen, und wie viele GPUs dürfen wir gleichzeitig belegen?
@@ -118,5 +120,5 @@ Betreff: Nutzung KI-Nachhaltigkeitslabor – Projekt Fehlstellenerkennung an Hol
     Vielen Dank und viele Grüße
     Jan Kleinke
 
-Den öffentlichen SSH-Schlüssel vom Mac (Abschnitt 2) erst nach Müllers Antwort schicken oder, wenn schon erzeugt,
-gleich anhängen; den Schlüssel für den Server erst, wenn die Fernsteuerung abgesprochen ist.
+Fassung 03.12.2026 auf Jans Wunsch: nur die Grundsatzfrage (Starten von zuhause erlaubt? Was gibt es schon?), keine
+Technik. SSH-Schlüssel und Server-Zugang erst nach Müllers Antwort.
