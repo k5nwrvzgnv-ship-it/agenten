@@ -27,6 +27,7 @@ Zugangsdaten in fehlstellenscan/.env: GRUPPE_BOT_TOKEN, GRUPPE_CHAT_ID, GRUPPE_N
 HNEE_KENNWORT, IMAP_HOST, IMAP_PORT, MAIL_ABSENDER, MAIL_NAME.
 """
 
+import imaplib
 import json
 import queue
 import shutil
@@ -415,10 +416,32 @@ def ueberarbeiten(kommentar: str, alt: dict) -> tuple[bool, dict | str, dict]:
     """Neuer Entwurf aus dem alten und dem Änderungswunsch: (eingereicht, Entwurf oder Rückfrage, herkunft)."""
     gespeichert = json.loads((DATEN / "mails" / f"{alt['id']}.json").read_text())
     herkunft = {k: gespeichert[k] for k in ("chat_id", "nachricht_id", "name", "text", "vorlage") if k in gespeichert}
-    prompt = mailauftrag.prompt_aendern(kommentar, alt["daten"], herkunft["text"], gespeichert["kontext"],
-                                        date.today(), POSTFACH)
+    kontext = nachsuchen(kommentar, alt["daten"], gespeichert["kontext"])
+    prompt = mailauftrag.prompt_aendern(kommentar, alt["daten"], herkunft["text"], kontext, date.today(), POSTFACH)
     e = laufen(prompt, werkzeuge=[], suchen=False)
-    return *entwurf_einreichen(e.text, gespeichert["kontext"], herkunft, vorgaenger=alt), herkunft
+    return *entwurf_einreichen(e.text, kontext, herkunft, vorgaenger=alt), herkunft
+
+
+def nachsuchen(kommentar: str, daten: dict, kontext: dict) -> dict:
+    """Vor jeder Änderung neu im Postfach suchen, was der Wunsch neu nennt (z. B. eine Person für die Kopie).
+    Findet die Suche nichts oder geht sie schief, bleibt der alte Kontext (steht im Log)."""
+    heute = date.today()
+    try:
+        e = laufen(mailauftrag.prompt_suche(gl.nachsuche_text(kommentar, daten), heute, POSTFACH),
+                   art="routine", werkzeuge=[], suchen=False)
+        suche = mailauftrag.suche_lesen(e.text, POSTFACH)
+    except mailauftrag.AuftragFehler as f:
+        logger.info("Nachsuche: nichts zu suchen (%s)", f)
+        return kontext
+    try:
+        neu = mailauftrag.kontext_sammeln(suche, postfach_suchen, None, heute, POSTFACH)
+    except (OSError, imaplib.IMAP4.error) as f:
+        logger.warning("Nachsuche im Postfach fehlgeschlagen: %s", f)
+        return kontext
+    ergaenzt = gl.kontext_ergaenzen(kontext, neu)
+    logger.info("Nachsuche %s: %d Mails dazu", suche["personen"] + suche["stichworte"],
+                len(ergaenzt["mails"]) - len(kontext.get("mails", [])))
+    return ergaenzt
 
 
 def aenderung_bearbeiten(auftrag: dict, alt: dict) -> None:

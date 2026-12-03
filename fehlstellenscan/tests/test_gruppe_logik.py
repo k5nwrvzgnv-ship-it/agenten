@@ -233,6 +233,22 @@ class TestText(unittest.TestCase):
                      'Text {"mail_auftrag": "x"}'):
             self.assertIsNone(gl.mailauftrag_aus(kein), kein)
 
+    def test_kontext_ergaenzen(self):
+        alt = {"suche": {}, "mails": [{"message_id": "<a>", "schluessel": "m1"}], "stil": [], "termine": []}
+        neu = {"mails": [{"message_id": "<a>", "schluessel": "m1"}, {"message_id": "<b>", "schluessel": "m1"},
+                         {"ordner": "INBOX", "uid": 7, "schluessel": "m2"}], "stil": [{"message_id": "<s>"}]}
+        k = gl.kontext_ergaenzen(alt, neu)
+        self.assertEqual([(m.get("message_id"), m["schluessel"]) for m in k["mails"]],
+                         [("<a>", "m1"), ("<b>", "m2"), (None, "m3")])
+        self.assertEqual(k["stil"], [{"message_id": "<s>"}])
+        self.assertEqual(alt["mails"], [{"message_id": "<a>", "schluessel": "m1"}])  # Original unverändert
+        viele = {"mails": [{"message_id": f"<{i}>"} for i in range(30)]}
+        self.assertEqual(len(gl.kontext_ergaenzen(alt, viele)["mails"]), 1 + gl.MAX_NACHSUCHE)
+        text = gl.nachsuche_text("in den cc noch prof böhme", {"an": ["m@hnee.de"], "cc": ["h@hnee.de"],
+                                                               "betreff": "Labor"})
+        self.assertIn("m@hnee.de, h@hnee.de", text)
+        self.assertIn("prof böhme", text)
+
     def test_vorlage_erkennen(self):
         self.assertEqual(gl.vorlagenauftrag_aus('{"mail_vorlage": "mueller-ki-labor"}'), "mueller-ki-labor")
         for kein in ('{"mail_vorlage": "../stand"}', '{"mail_vorlage": "a b"}', '{"mail_vorlage": ""}',

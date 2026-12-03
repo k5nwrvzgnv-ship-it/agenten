@@ -320,6 +320,10 @@ die können später als Dateien Eingabe werden).
   Antworten darauf ändern wie sonst (dann formuliert Claude). Tests in test_gruppe_logik.py.
   Der Müller-Entwurf (docs/plan-rechenzentrum.md) wurde am 03.12. einmalig per Skript gezeigt (Freigabe
   20261203-110320-fehlstellenscan-56f5e2), nicht als Vorlage.
+- Nachsuche bei Änderungen (03.12.2026, Fall „in den cc noch prof böhme“: Rüdiger fand keine Adresse, weil
+  Änderungen nur den Kontext des ersten Entwurfs kannten, beim per Skript gezeigten Müller-Entwurf leer):
+  gruppe.nachsuchen sucht vor jeder Änderung neu im Postfach, was der Wunsch nennt (ein Claude-Lauf mehr), und
+  hängt bis zu 10 Mails an (gl.kontext_ergaenzen, alte Schlüssel bleiben). Echt geprobt: findet Thomas.Boehme@hnee.de.
 - Dienst fehlstellenscan-gruppe.service (Vorlage systemd/, dauerhaft, MemoryMax 1G, OnFailure=ausfall@).
 - Zugang (.env): GRUPPE_BOT_TOKEN, GRUPPE_CHAT_ID (-1004382420400, „Forschungsprojekt: Lamellen-Scan“),
   GRUPPE_NUTZER_IDS (Jan 486792619). Henri und Felix: Spricht jemand Rüdiger in dieser Gruppe an, der nicht

@@ -475,6 +475,34 @@ def mail_text(wunsch: str, name: str, verlauf: list[dict]) -> str:
             f"Gesprächsverlauf der Gruppe:\n{verlauf_text(verlauf)}")
 
 
+MAX_NACHSUCHE = 10  # so viele Mails kommen je Änderung höchstens dazu
+
+
+def nachsuche_text(kommentar: str, daten: dict) -> str:
+    """Auftrag für die Suche bei einer Änderung (Jan 03.12.2026: „in den cc noch prof böhme“ fand keine Adresse,
+    weil Änderungen nur den Kontext des ersten Entwurfs kannten)."""
+    an = ", ".join([*daten.get("an", []), *daten.get("cc", [])])
+    return (f"Änderungswunsch an einer Mail (an {an}, Betreff „{daten.get('betreff', '')}“):\n{kommentar}\n\n"
+            "Gesucht werden nur Personen oder Stichworte, die der Änderungswunsch neu ins Spiel bringt, etwa eine "
+            "Person für Kopie oder Empfänger, deren Adresse gebraucht wird.")
+
+
+def kontext_ergaenzen(kontext: dict, neu: dict) -> dict:
+    """Neu gefundene Mails an den Kontext hängen. Alte Schlüssel (m1, m2 ...) bleiben, neue zählen weiter."""
+    def kennung(m: dict) -> str:
+        return m.get("message_id") or f"{m.get('ordner')}/{m.get('uid')}"
+    mails = list(kontext.get("mails", []))
+    bekannt = {kennung(m) for m in mails}
+    dazu = 0
+    for m in neu.get("mails", []):
+        if kennung(m) in bekannt or dazu >= MAX_NACHSUCHE:
+            continue
+        bekannt.add(kennung(m))
+        dazu += 1
+        mails.append({**m, "schluessel": f"m{len(mails) + 1}"})
+    return {**kontext, "mails": mails, "stil": kontext.get("stil") or neu.get("stil", [])}
+
+
 def entwurf_titel(daten: dict, name: str) -> str:
     return f"Mail aus der Projektgruppe ({name}): {daten['betreff']}"[:200]
 
