@@ -92,11 +92,11 @@ Betreff: Nutzung KI-Nachhaltigkeitslabor – Projekt Fehlstellenerkennung an Hol
 
     Sehr geehrter Herr Professor Müller,
 
-    Prof. Böhme hat Ihnen sicher schon von unserem Projekt erzählt: Henri von Mulert, Felix Frankowiak und ich
-    arbeiten an einer Fehlstellenerkennung an Holz (Bildsegmentierung mit YOLO, Daten sind Fotos von Holzbalken).
-    Wir würden dafür gern das KI-Nachhaltigkeitslabor nutzen und haben vorab eine Frage zur Arbeitsweise.
+    Prof. Böhme hat Ihnen sicher schon von unserem Projekt erzählt: Wir arbeiten zu dritt an einer
+    Fehlstellenerkennung an Holz (Bildsegmentierung mit YOLO, Daten sind Fotos von Holzbalken) und würden dafür
+    gern das KI-Nachhaltigkeitslabor nutzen. Vorab haben wir eine Frage zur Arbeitsweise.
 
-    Unsere Trainingsläufe sind eher klein: Auf meinem Laptop dauert einer etwa eine halbe Stunde, bei Ihnen
+    Unsere Trainingsläufe sind eher klein: Auf einem Laptop dauert einer etwa eine halbe Stunde, bei Ihnen
     vermutlich nur Minuten. Wir brauchen aber viele davon, weil wir Einstellungen mit mehreren Wiederholungen
     vergleichen müssen, und sie kommen nicht auf einmal, sondern verteilt über die Woche: Wir labeln neue Fotos,
     ändern eine Einstellung, starten ein paar Läufe und sehen uns die Ergebnisse an, bevor wir über den nächsten
@@ -110,15 +110,12 @@ Betreff: Nutzung KI-Nachhaltigkeitslabor – Projekt Fehlstellenerkennung an Hol
     etwas, zum Beispiel eine Warteschlange oder einen anderen Weg, Aufträge aus der Ferne einzureichen? Dann
     würden wir uns natürlich danach richten.
 
-    Dazu noch ein paar praktische Fragen:
-    1. Welchen Rechner sollen wir nutzen, und wie viele GPUs dürfen wir gleichzeitig belegen?
-    2. Wie viel Rechenzeit und Speicherplatz stehen uns zur Verfügung?
-    3. Gibt es Auflagen für die Daten (Holzfotos, keine Personen)?
-    4. Können Henri von Mulert und Felix Frankowiak ebenfalls einen Zugang bekommen?
-    5. Wann wäre ein Termin für das Onboarding möglich?
+    Außerdem würden wir gern wissen, wie viel Rechenzeit und Speicherplatz uns zur Verfügung stehen und wann ein
+    Termin für das Onboarding möglich wäre.
 
     Vielen Dank und viele Grüße
-    Jan Kleinke
+    Jan Kleinke, Henri von Mulert und Felix Frankowiak
 
 Fassung 03.12.2026 auf Jans Wunsch: nur die Grundsatzfrage (Starten von zuhause erlaubt? Was gibt es schon?), keine
-Technik. SSH-Schlüssel und Server-Zugang erst nach Müllers Antwort.
+Technik; Fragen zu Rechner, Daten und Zugängen gestrichen, Gruß von allen dreien. Titel geprüft: Prof. Dr.,
+Professur für Environmental Big Data Analytics (hnee.de/p/jens-mueller). SSH-Schlüssel und Server-Zugang erst nach Müllers Antwort.
