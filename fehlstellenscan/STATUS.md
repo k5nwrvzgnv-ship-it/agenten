@@ -25,7 +25,7 @@ die können später als Dateien Eingabe werden).
   0b03d87, Index A im Archiv data/konstruktion/archiv-index-A-vor-henri.tar.gz. Henris Wunsch Index B in
   wuensche.jsonl ist „erledigt“ (15° geprüft, bleibt 20°; Ansichten und Handy-Modell; 1 m über Index C).
   Offen: Reibwert per Kippversuch messen (Altholz auf PTFE und PE-UHMW), Angebot für die Leisten, Laser mit 70°
-  Fächer, Bezugshöhe 750, Handy-Modell auf echtem iPhone öffnen. Rüdiger am 02.12. 09:43 neu gestartet (Jan „Ja, neu
+  Fächer, Bezugshöhe 750, Handy-Modell auf echtem iPhone öffnen. Rüdiger am 03.12. 12:32 neu gestartet (Vorlagen, Nachsuche; Jan „Ja, neu starten“), davor 02.12. 09:43 (Jan „Ja, neu
   starten“), kennt Index C und station.fenster_x.
   Maßänderungen setzt Rüdiger selbst um (data/konstruktion/aenderungen.json, Versionen ab Index D); Bauform-Wünsche
   aus data/konstruktion/wuensche.jsonl hier im Code einbauen, erledigte tragen „erledigt“. Rüdiger schickt bei
