@@ -70,14 +70,14 @@ if __name__ == "__main__":
 @unittest.skipUnless(shutil.which("node"), "node fehlt")
 class Stift(unittest.TestCase):
     """Stift-Strich in labeln.js (Jan 02.12.2026, iPad mit Pencil): geschlossen heißt Umriss, offen heißt Riss-Linie,
-    ausgedünnt mit dp, Überstand über den Anfang abgeschnitten, Tupfer zählt nicht."""
+    ausgedünnt mit dp, Überstand über den Anfang abgeschnitten, Tupfer zählt nicht; Mittelpunkt ins nächste Stück."""
 
     def test_striche(self):
         lauf = subprocess.run(["node", str(ORDNER / "js" / "labeln_stift.mjs"), str(SEITE)],
                               capture_output=True, text=True, timeout=60)
         self.assertEqual(lauf.returncode, 0, lauf.stderr[-2000:])
         erg = json.loads(lauf.stdout.strip().splitlines()[-1])
-        self.assertEqual(len(erg), 8, erg)
+        self.assertEqual(len(erg), 9, erg)
         for name, ok in erg.items():
             with self.subTest(name):
                 self.assertTrue(ok, name)

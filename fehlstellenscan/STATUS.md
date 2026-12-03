@@ -176,12 +176,18 @@ die können später als Dateien Eingabe werden).
   Neustart): Stift zieht einen Befund in einem Zug, ohne vorher Zeichnen zu wählen. Ende nah am Anfang (unter 30
   Bildschirmpunkten oder einem Fünftel der Länge) = Umriss mit der zuletzt gewählten Klasse, Überstand über den Anfang
   abgeschnitten; sonst Riss-Linie (wie Enter beim Polygon). Ausgedünnt per Douglas-Peucker (1 bzw. 1,5 Bildschirmpunkte),
-  kürzer als 8 Punkte zählt nicht. Stift tippen wählt wie Klick, Stift auf Griffen zieht Punkte wie bisher, im
-  Zeichenmodus mit Ellipse/Rechteck zieht der Stift die Form auf. Sobald ein Stift da war, setzen Finger keine Punkte
-  und wählen nichts mehr, sie schieben und zoomen nur (Handballen). Maus und Finger ohne Stift unverändert.
-  Rückgängig, Bestätigen, Speichern, Löschen, Klasse gab es schon als Knöpfe. Reine Logik dp/strichForm in
-  tests/js/labeln_stift.mjs (8 Fälle), Ablauf per Playwright an B005-Kopie mit nachgestellten Pen-/Touch-Ereignissen
-  (1180 x 820), nicht am echten iPad und nicht in Safari.
+  kürzer als 8 Punkte zählt nicht. Trennung Stift/Finger (Jan 03.12.2026, iPad-Feedback): Stift wählt nicht mehr.
+  Stift tippt zweimal = Riss von Start bis Ende (zuletzt gewählte Linienklasse); Stift auf Griffen des gewählten
+  Objekts zieht Punkte; Stift bis 48 Bildschirmpunkte neben einem gewählten Riss (zwischen Anfang und Ende) setzt
+  einen Mittelpunkt im nächsten Stück und zieht ihn (naheStelle); sonst zeichnet er. Finger (sobald ein Stift da war):
+  tippen wählt, auch auf dem Nummernschild (Schilder liegen oben, gut bei Überlappung), das gewählte Objekt an Fläche,
+  Linie oder Schild ziehen verschiebt es ganz, sonst schieben, zwei Finger zoomen; beim Zeichnen wählt der Finger
+  nichts. Maus ohne Stift unverändert, Schild anklicken wählt auch dort. Ab 1024 px: Objekte, Bearbeiten und
+  Bilderleiste per Symbol in der Werkzeugleiste ein-/ausklappen (localStorage nl-zu); Speicherstand im Kopf nur noch
+  als Punkt (ungespeichert = Akzentfarbe, Satz als Tooltip), damit der Kopf auf dem iPad nicht umbricht. Logik dp,
+  strichForm, naheStelle in tests/js/labeln_stift.mjs (9 Fälle), Ablauf per Playwright an B004-Kopie mit
+  nachgestellten Pen-/Touch-Ereignissen (1180 x 820), axe ohne Befunde; nicht am echten iPad, nicht in Safari.
+  Offen: Liste auf der rechten Seite (data-seite=rechts) behält das linke Einklapp-Symbol.
 - Absicherung Labeln (Jan 02.12.2026, „Felix will labeln, ich bin offline“; live, Dienst 09:57 neu gestartet):
   Ungespeicherte Änderungen sichert labeln.js alle 4 s und beim Verlassen im Browser (localStorage nl-entwurf:<Foto>,
   mit Server-Stand). Nach Absturz oder Neuladen kommen sie zurück (Hinweis, Foto öffnet zuerst, als geändert markiert),

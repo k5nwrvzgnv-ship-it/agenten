@@ -15,8 +15,8 @@ function funktion(name) {
   throw new Error(name + ' nicht geschlossen');
 }
 const ctx = vm.createContext({});
-vm.runInContext(['dp', 'strichForm'].map(funktion).join('\n'), ctx);
-const {dp, strichForm} = ctx;
+vm.runInContext(['dp', 'strichForm', 'naheStelle'].map(funktion).join('\n'), ctx);
+const {dp, strichForm, naheStelle} = ctx;
 const px = 0.5;                                          // mm je Bildschirmpunkt
 const bogen = (cx, cy, r, von, bis, n) => [...Array(n + 1)].map((_, i) => {
   const w = von + (bis - von) * i / n; return [cx + r * Math.cos(w), cy + r * Math.sin(w)] });
@@ -41,4 +41,9 @@ erg.zickzack_ecken_bleiben = zick.art == 'linie' && zick.p.length == 4 &&
 erg.halbkreis_linie = strichForm(bogen(100, 100, 40, 0, Math.PI, 100), px).art == 'linie';
 erg.tupfer_nichts = strichForm([[5, 5], [6, 5], [7, 6]], px).art == null && strichForm([[5, 5]], px).art == null;
 erg.dp_endpunkte = JSON.stringify(dp([[0, 0], [1, 0.01], [2, 0]], 0.1)) == '[[0,0],[2,0]]';
+// Mittelpunkt am Riss (Jan 03.12.2026): neuer Punkt kommt ins nächste gerade Stück, hinter dem Ende keiner
+const riss = [[0, 0], [100, 0], [100, 100]];
+const n1 = naheStelle(riss, [50, 3]), n2 = naheStelle(riss, [97, 60]), n3 = naheStelle(riss, [104, 130]);
+erg.mittelpunkt_stueck = n1.j == 1 && Math.abs(n1.d - 3) < 1e-9 && n2.j == 2 && Math.abs(n2.d - 3) < 1e-9 &&
+  n3.j == -1 && naheStelle(riss, [103, -2]).j > 0 && naheStelle([[1, 1]], [0, 0]).j == -1;
 console.log(JSON.stringify(erg));
