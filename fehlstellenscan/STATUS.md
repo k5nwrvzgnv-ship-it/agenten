@@ -247,7 +247,13 @@ die können später als Dateien Eingabe werden).
   Phase 1: läuft seit 23.11.2026 auf Jans Mac (Abschnitt Werkbank). Offen: Freigabe X-AnyLabeling (Phase 2);
   Normfrage, was zum Ast zählt (Recherche 01.12.2026 da, Normtext fehlt noch).
 - Werkbank als Web-App (Jan 24.11.2026, Entwurf, nicht entschieden): docs/bauplan-werkbank-web.md, klickbarer Entwurf
-  unterlagen/werkbank-entwurf/. Jan hat ein KI-Rechenzentrum zugesagt bekommen (GPU und Datenregeln offen).
+  unterlagen/werkbank-entwurf/. Jan hat ein KI-Rechenzentrum zugesagt bekommen: HNEE KI-Nachhaltigkeitslabor (KINL/AISL), Böhme-Mail 26.11.2026,
+  Ansprechpartner Prof. Jens Müller (Onboarding, Zugang, Schulung „wie Aufträge einsteuern“; Henri wollte sich
+  melden, Stand unbekannt). Laut Onboarding-PDF V3 (18.11.2026): carrot = DGX H100 (8x H100, 640 GB), olive = 2x RTX
+  A6000, potato = Speicher; Zugang nur über HNEE-VPN (WireGuard) plus SSH-Schlüssel (öffentlichen Schlüssel an Müller),
+  dann von zuhause möglich; venv/uv, Conda, Docker, JupyterLab; geteilter Rechner ohne genannte Warteschlange, kein
+  Backup, Prozesse können beendet werden; Pflicht-Danksagung an das KINL in Veröffentlichungen. Offen: /usage_notes.md
+  auf dem Server (Regeln, ob Scheduler), Kontingent, Datenregeln.
   Sechs Looks auf der neuen Bedienung mit Bedienfeld: unterlagen/werkbank-looks/ (befund.md). Seit 25.11.2026 gegen UI/UX-Regeln überarbeitet.
   Jan hat Nachtschicht mit Figtree gewählt (24.11.2026, „passt erstmal“), weiter am 25.11.
   Test 25.11.2026: unterlagen/werkbank-skill-pur/ zeigt, was UI/UX Pro Max ohne Jans Einstellungen baut (befund.md, vergleich.jpg).
