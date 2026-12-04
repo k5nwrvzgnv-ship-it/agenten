@@ -321,6 +321,12 @@ class TestServer(unittest.TestCase):
         antwort = self.ruf("/api/form", {"balken": b})[1]
         self.assertNotIn("form", antwort)
 
+    def test_mac_wege_auch_im_servermodus(self):
+        # Ein neuer Weg am Mac muss in zugang.POST_WEGE stehen, sonst meldet Neurolign "Gibt es hier nicht."
+        from aufnahme import zugang as z
+        mac = set(s.mac_wege(s.Werk(Path(tempfile.mkdtemp()))))
+        self.assertEqual(mac - set(z.POST_WEGE), {"/api/serie"})
+
     def test_massstab_gilt_fuer_gemachte_fotos(self):
         b = self.balken()
         self.ruf(f"/api/datei?balken={b}&seite=1&nr=0", JPG)

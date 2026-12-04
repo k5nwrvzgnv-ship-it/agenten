@@ -28,6 +28,7 @@ POST_WEGE = {
     "/api/rand": VERWALTEN,
     "/api/massstab": LABELN,
     "/api/kontrolle": LABELN,
+    "/api/form": VERWALTEN,
     "/api/loeschen": VERWALTEN,
     "/api/serie-neu": VERWALTEN,
     "/api/serie-zurueck": VERWALTEN,
