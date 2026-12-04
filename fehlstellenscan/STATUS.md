@@ -90,6 +90,21 @@ die können später als Dateien Eingabe werden).
   viel wie neues KVH. Kein Produkt für Einzelbalken, aber viel Forschung (Cornell, DRASTIC mit offenem Datensatz, TU BS).
   Empfehlung: Altholz für die TU-Bewerbung als Forschung und Sortierhilfe; BSH nur als Nachrüst-Assistent, wenn die zwei
   Werke das bestätigen. TU-Ausschreibung online nicht gefunden, Name und Bedingungen offen. Nicht entschieden.
+- Recherche günstige Sensorik für den Scanner (04.12.2026, Jan „richtig Gas geben“, nicht gegengeprüft, nichts
+  entschieden oder bestellt): docs/reports/Günstige Sensorik für den Scanner.md (Notizen in docs/research_notes/ gleichen
+  Namens). Befunde: (1) Größter Zugewinn ist ein waagerechter Wiegeplatz neben der Bahn (2 Plattform-Wägezellen + HX711,
+  Klopfton per Hubmagnet + Mikrofon, Feuchte-Handgerät): Rohdichte und E_dyn, rund 350-550 EUR geschätzt. In der
+  gekippten Station wiegen ist falsch (Reibung am Anschlag bis ~7 % der Last). (2) Ohne Neukauf: Laserbilder auch beim
+  Schieben -> dichte Querschnitte (Volumen, Baumkante, Krümmung); Bildregistrierung als zweiter Weggeber. (3) Metall:
+  Verwerfung im Scanaufbau-Bericht hält nur für einen Rahmen; Pulsinduktions-Spulen je Fläche erreichen laut Hersteller
+  die Mitte, Spulen in die Bahn, nicht in die Alu-Station. (4) Tracheideneffekt billig (Klasse-1-Punktlaser ~40 EUR),
+  belegt an Neuholz, an Altholz ungeprüft -> Versuch. (5) Versuche: Wärmebild TC001/P2 Pro + Halogen, UV 365, AS7265x,
+  Polfilter, FDC2214; Knacken: Si-Push-Broom-Hyperspektral, Mikrowelle mit NanoVNA, gebrauchter Gocator; extern: NIR
+  >1100 nm, XRF, Röntgen (StrlSchG, nur Referenzmessung). Rangliste 20 Positionen, Erweiterungsplan E1-E3. Abgeglichen mit
+  Exposé FP1/FP2 (03.12.) und Transkript 03.12.: Rang 1-4 (Laser im Lauf, Bildregistrierung, Gocator-Referenz, ArUco/IMU)
+  gehören zu Ausbaustufe 2 des Exposés, Pulsinduktion nach E1 (Metall ist FP-2-Klasse, Entnageln). Querschnitt laut
+  Exposé bis 260 x 180. Offen: viele Preise geschätzt, kein Sensor an Altholz im Durchschub validiert, nicht
+  entschieden, ob die Erweiterungen ins Exposé gehören.
 - Entwurf Aufnahme-Apparatur für den Termin bei Felix am 27.11.2026 (22.11.2026, nicht entschieden):
   docs/entwurf-aufnahme-apparatur.md und unterlagen/apparatur-skizze.svg. Jans Vorgaben: Licht und Abstand fest,
   wenig Aufwand, smart mit Metadaten. Vorschlag: fertige LED-Fotobox mit Schlitzen als Reiter auf dem Balken,
@@ -179,13 +194,15 @@ die können später als Dateien Eingabe werden).
   kürzer als 8 Punkte zählt nicht. Trennung Stift/Finger (Jan 03.12.2026, iPad-Feedback): Stift wählt nicht mehr.
   Stift tippt zweimal = Riss von Start bis Ende (zuletzt gewählte Linienklasse); Stift auf Griffen des gewählten
   Objekts zieht Punkte; Stift bis 48 Bildschirmpunkte neben einem gewählten Riss (zwischen Anfang und Ende) setzt
-  einen Mittelpunkt im nächsten Stück und zieht ihn (naheStelle); sonst zeichnet er. Finger (sobald ein Stift da war):
+  einen Mittelpunkt im nächsten Stück und zieht ihn (naheStelle); ebenso neben dem Umriss einer gewählten Fläche
+  (Jan 04.12.2026, naheStelle mit ring, Fläche wird dabei gebacken wie beim Punkt-Einfügen per Klick); Stift tippt auf einen
+  Punkt (ohne Ziehen) = Punkt weg (punktWeg, Riss behält 2, Fläche 3 Punkte, Fuge nicht); ziehen verschiebt. Sonst zeichnet er. Finger (sobald ein Stift da war):
   tippen wählt, auch auf dem Nummernschild (Schilder liegen oben, gut bei Überlappung), das gewählte Objekt an Fläche,
   Linie oder Schild ziehen verschiebt es ganz, sonst schieben, zwei Finger zoomen; beim Zeichnen wählt der Finger
   nichts. Maus ohne Stift unverändert, Schild anklicken wählt auch dort. Ab 1024 px: Objekte, Bearbeiten und
   Bilderleiste per Symbol in der Werkzeugleiste ein-/ausklappen (localStorage nl-zu); Speicherstand im Kopf nur noch
   als Punkt (ungespeichert = Akzentfarbe, Satz als Tooltip), damit der Kopf auf dem iPad nicht umbricht. Logik dp,
-  strichForm, naheStelle in tests/js/labeln_stift.mjs (9 Fälle), Ablauf per Playwright an B004-Kopie mit
+  strichForm, naheStelle in tests/js/labeln_stift.mjs (10 Fälle), Ablauf per Playwright an B004-Kopie mit
   nachgestellten Pen-/Touch-Ereignissen (1180 x 820), axe ohne Befunde; nicht am echten iPad, nicht in Safari.
   Stift gleich mit und ohne Zeichnen-Knopf (Tipp, dann doch ein Strich: der Strich zählt).
   Breiten-Regler für Risse logarithmisch (0 bis 1000 von minW bis 20 mm, wPos/wAus); beim Ziehen nur Bild, Wert und
@@ -272,6 +289,9 @@ die können später als Dateien Eingabe werden).
   Backup, Prozesse können beendet werden; Pflicht-Danksagung an das KINL in Veröffentlichungen. Offen: /usage_notes.md
   auf dem Server (Regeln, ob Scheduler), Kontingent, Datenregeln. Plan, Einrichtung, erste Läufe (L0 bis L3), Fragen
   und Mail-Entwurf an Müller: docs/plan-rechenzentrum.md (03.12.2026, nicht entschieden, nichts gesendet).
+  Stand 04.12.2026: Onboarding V4 erhalten (olive 2 GPUs, carrot 8, potato 355 TB frei, kein Job-System vor 2027).
+  Jans Nautos-VPN erreicht olive (Port 22 ok), Schlüssel ~/.ssh/kinl am Mac erzeugt, Mail an Müller mit .pub als
+  Entwurf bei Jan (Konto noch nicht bestätigt). Anleitung für Felix und Henri (Rüdiger liest sie): docs/kinl-zugang.md.
   Sechs Looks auf der neuen Bedienung mit Bedienfeld: unterlagen/werkbank-looks/ (befund.md). Seit 25.11.2026 gegen UI/UX-Regeln überarbeitet.
   Jan hat Nachtschicht mit Figtree gewählt (24.11.2026, „passt erstmal“), weiter am 25.11.
   Test 25.11.2026: unterlagen/werkbank-skill-pur/ zeigt, was UI/UX Pro Max ohne Jans Einstellungen baut (befund.md, vergleich.jpg).
