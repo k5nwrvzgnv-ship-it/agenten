@@ -81,3 +81,19 @@ class Stift(unittest.TestCase):
         for name, ok in erg.items():
             with self.subTest(name):
                 self.assertTrue(ok, name)
+
+
+@unittest.skipUnless(shutil.which("node"), "node fehlt")
+class Durchmesser(unittest.TestCase):
+    """Kleinster Durchmesser wie mit der Schieblehre über die konvexe Hülle (Jan 04.12.2026, Messlinie ragte über den
+    Umriss): richtige Breite, beide Linienenden auf der Hülle, nie breiter als die alte Rechnung in 2-Grad-Schritten."""
+
+    def test_formen(self):
+        lauf = subprocess.run(["node", str(ORDNER / "js" / "labeln_mass.mjs"), str(SEITE)],
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(lauf.returncode, 0, lauf.stderr[-2000:])
+        erg = json.loads(lauf.stdout.strip().splitlines()[-1])
+        self.assertEqual(len(erg), 8, erg)
+        for name, ok in erg.items():
+            with self.subTest(name):
+                self.assertTrue(ok, name)

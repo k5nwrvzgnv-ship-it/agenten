@@ -191,6 +191,13 @@ die können später als Dateien Eingabe werden).
   Breiten-Regler für Risse logarithmisch (0 bis 1000 von minW bis 20 mm, wPos/wAus); beim Ziehen nur Bild, Wert und
   Kacheln neu, nach dem Loslassen Liste und Fuß, das Bearbeiten-Feld wird nicht neu gebaut (Jan meldete Springen auf
   dem iPad; in Chrome nicht nachstellbar, Ursache vermutet: Neuaufbau unter dem Finger).
+  Jans Feedback 04.12.2026 (nur labeln.js, live ohne Neustart): (1) Zeichnen-Knopf zeigt die gemerkte Form
+  (localStorage nl-form); war Rechteck gemerkt, taten Klicks nichts. Jetzt: Klicken statt Aufziehen wechselt auf Polygon
+  mit diesem Punkt (zfFertig), Aufziehen bleibt Rechteck/Ellipse. (2) Regler Größe/Glätten bzw. Breite stehen über den
+  Klassen; Plus/Minus baut das Bearbeiten-Feld nicht neu (schritt, reglerZeig), gegen Springen auf dem iPad (nicht am
+  iPad geprüft). (3) Kleinster Durchmesser exakt über die konvexe Hülle (huelle, massRoh; Wert bis rund 1 % kleiner als die
+  alte 2-Grad-Rechnung), Linie von der Ecke senkrecht auf die Gegenkante statt durch die Mitte der Form; bei
+  eingebuchteten Formen kann ein Ende über der Einbuchtung liegen. Test tests/js/labeln_mass.mjs (8 Fälle).
   Offen: Liste auf der rechten Seite (data-seite=rechts) behält das linke Einklapp-Symbol.
 - Absicherung Labeln (Jan 02.12.2026, „Felix will labeln, ich bin offline“; live, Dienst 09:57 neu gestartet):
   Ungespeicherte Änderungen sichert labeln.js alle 4 s und beim Verlassen im Browser (localStorage nl-entwurf:<Foto>,
