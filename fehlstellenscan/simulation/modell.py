@@ -41,6 +41,7 @@ FARBEN = {
     "balken": (0.70, 0.55, 0.36),
     "baumkante": (0.45, 0.33, 0.20),
     "schwarz": (0.04, 0.04, 0.045),
+    "diffusor": (0.97, 0.97, 0.96),  # Opal-Abdeckung der LED-Leisten (Blender erkennt sie an dieser Farbe)
 }
 
 
@@ -54,6 +55,12 @@ class Anordnung:
     schlitten_x: float = 1200.0  # wo der Schlitten im Bild steht
     leiste: float = 40.0  # schwarze Auflageleisten: Abstand Balkenunterseite zur Platte
     platte_dicke: float = 18.0  # Siebdruckplatte, matt schwarz gestrichen
+    aussteifung: bool = True  # Säule 4040, große Gantry-Platte, Diagonalstreben 2020 (Jan 05.12.2026)
+    licht: bool = True  # zwei LED-Leisten seitlich der Kamera (Jan 05.12.2026)
+    led_laenge: float = 300.0  # LED-Leiste längs (x), Alu-Profil mit Opal-Abdeckung
+    led_y: float = 230.0  # Abstand der Leisten von der Balkenachse
+    led_hoehe: float = 170.0  # Höhe der Leisten über der höchsten Oberseite
+    led_neigung: float = 50.0  # Leiste zur Mitte gekippt (0 = nach unten)
 
 
 @dataclass(frozen=True)
@@ -105,12 +112,13 @@ class Netz:
         return np.vstack(self.punkte), np.vstack(self.dreiecke), np.vstack(self.farben)
 
 
-def profil(laenge, achse, liegend=True):
-    """V-Slot 2040 aus bd_warehouse, von 0 bis laenge entlang achse. liegend: 40 waagerecht (bei "z": 40 in y)."""
+def profil(laenge, achse, liegend=True, art="20x40"):
+    """V-Slot aus bd_warehouse (art 2040, 4040, 2020), von 0 bis laenge entlang achse. liegend: bei 2040 40
+    waagerecht (bei "z": 40 in y)."""
     from bd_warehouse.open_builds import VSlotLinearRail
     from build123d import Pos, Rot
 
-    teil = VSlotLinearRail("20x40", laenge)  # x ±10, y ±20, z 0..laenge
+    teil = VSlotLinearRail(art, laenge)  # x ±10, y ±20, z 0..laenge
     if achse == "x":  # z -> x; liegend: 40 in y, 20 in z
         teil = Rot(0, 90, 0) * teil
     elif achse == "y":  # z -> y; liegend: 40 in x, 20 in z
@@ -120,13 +128,35 @@ def profil(laenge, achse, liegend=True):
     return Pos(*[-unten if k == achse else 0.0 for k in "xyz"]) * teil
 
 
+def strebe(von, bis, art="20x20"):
+    """V-Slot-Profil (2020) als gerade Strebe von Punkt von nach Punkt bis (mm)."""
+    from bd_warehouse.open_builds import VSlotLinearRail
+    from build123d import Plane
+
+    d = np.subtract(bis, von)
+    laenge = float(np.linalg.norm(d))
+    quer = (0, 0, 1) if abs(d[2]) < 0.9 * laenge else (1, 0, 0)
+    ebene = Plane(origin=tuple(map(float, von)), x_dir=tuple(np.cross(quer, d)), z_dir=tuple(map(float, d)))
+    return ebene.location * VSlotLinearRail(art, laenge)
+
+
+def led_lagen(a: Anordnung):
+    """LED-Leisten im Schlittensystem (Schlitten bei x = 0): [(mitte (x, y, z), Kippung um x in Grad)].
+    Die Leuchtfläche zeigt nach unten und ist um led_neigung zur Balkenachse gekippt."""
+    if not a.licht:
+        return []
+    z = a.hoehe_oben + a.led_hoehe
+    return [((0.0, s * a.led_y, z), -s * a.led_neigung) for s in (-1, 1)]  # Kippung zur Mitte
+
+
 def mechanik(netz: Netz, a: Anordnung, laengen: dict | None = None, hintergrund: Hintergrund | None = None,
              balken_hoehe: float = 180.0, schlitten: Netz | None = None):
     """Schiene, Unterbau, Schlitten, Säule, Ausleger, Kamera, Laser, Motor, Riemen, Auflage mit schwarzer Platte.
 
     laengen: dict, in das die Längen der Profilstücke aus dem vierten 1-m-Profil geschrieben werden.
     schlitten: eigenes Netz für alles, was mit dem Schlitten fährt (Blender-Szene), sonst alles in netz."""
-    from bd_warehouse.open_builds import CBeamGantryPlate, LBracket, StepperMotor, XtremeSolidVWheel
+    from bd_warehouse.open_builds import (CBeamGantryPlate, CBeamGantryPlateXLarge, LBracket, StepperMotor,
+                                          XtremeSolidVWheel)
     from build123d import Box, Cylinder, Pos, Rot
 
     laengen = {} if laengen is None else laengen
@@ -142,7 +172,7 @@ def mechanik(netz: Netz, a: Anordnung, laengen: dict | None = None, hintergrund:
     # Schlitten: Gantry-Platte oben, vier Rollen in den seitlichen Nuten des 40er Profils
     xs = a.schlitten_x
     platte_z = zs + 20 + 8
-    ns.form(Pos(xs, ys, platte_z) * CBeamGantryPlate(), "alu_dunkel")
+    ns.form(Pos(xs, ys, platte_z) * (CBeamGantryPlateXLarge() if a.aussteifung else CBeamGantryPlate()), "alu_dunkel")
     for dx in (-28, 28):
         for dy in (-1, 1):
             ns.form(Pos(xs + dx, ys + dy * (20 + 11.95 - 2.5), zs + 10) * XtremeSolidVWheel(), "kunststoff")
@@ -152,7 +182,7 @@ def mechanik(netz: Netz, a: Anordnung, laengen: dict | None = None, hintergrund:
     kamera_z = a.hoehe_oben + 300.0
     arm_z = kamera_z + 34 + 2 + 4 + 20 + 10  # Objektiv, Platine, Montageplatte, Längsstück, halber Ausleger
     saeule_l = arm_z + 10 - (platte_z + 6)
-    ns.form(Pos(xs, ys, platte_z + 6) * profil(saeule_l, "z"), "alu")
+    ns.form(Pos(xs, ys, platte_z + 6) * profil(saeule_l, "z", art="40x40" if a.aussteifung else "20x40"), "alu")
     arm_l = -ys + 30
     ns.form(Pos(xs, ys + 20, arm_z) * profil(arm_l, "y"), "alu")
     # OpenBuilds-Winkel: Säule auf der Platte, Ausleger an der Säule
@@ -176,6 +206,25 @@ def mechanik(netz: Netz, a: Anordnung, laengen: dict | None = None, hintergrund:
     ns.form(Pos(quelle_x + 45 * sx, 0, (platte_unten + laser_z + 45 * cz) / 2) *
               Box(14, 20, max(platte_unten - laser_z - 45 * cz, 1.0)), "alu_dunkel")
     laengen["saeule"], laengen["ausleger"], laengen["laengs"] = saeule_l, arm_l, laengs_bis - laengs_von
+    if a.aussteifung:
+        # Dreieck Säule/Ausleger (2020, 45°, unter dem Ausleger) und zwei Streben von der Platte in Fahrtrichtung
+        fuss = platte_z + 6
+        ns.form(strebe((xs, ys + 20, arm_z - 10 - 160), (xs, ys + 20 + 160, arm_z - 10)), "alu")
+        for sx_ in (-1, 1):
+            ns.form(strebe((xs + sx_ * 55, ys, fuss + 10), (xs + sx_ * 20, ys, fuss + 140)), "alu")
+        laengen["streben_2020"] = 160 * math.sqrt(2) + 2 * math.hypot(35, 130)
+    # LED-Leisten: Querträger 2020 hinter der Kamera (vom Laser weg), Hänger, Leiste mit Opal-Abdeckung
+    leds = led_lagen(a)
+    if leds:
+        quer_x = xs - 45
+        quer_z = platte_unten - 10
+        ns.form(strebe((quer_x, -a.led_y - 10, quer_z), (quer_x, a.led_y + 10, quer_z)), "alu")
+        for (lx, ly, lz), kipp in leds:
+            ns.form(strebe((quer_x, ly, quer_z - 10), (quer_x, ly, lz + 15)), "alu")
+            ns.form(Pos(xs + lx, ly, lz) * Rot(kipp, 0, 0) * Box(a.led_laenge, 22, 12), "alu_dunkel")
+            ns.form(Pos(xs + lx, ly, lz) * Rot(kipp, 0, 0) * Pos(0, 0, -6.5) * Box(a.led_laenge - 4, 18, 1.0),
+                    "diffusor")
+        laengen["led_traeger_2020"] = 2 * a.led_y + 20 + 2 * (quer_z - leds[0][0][2] - 25)
     # Motor am Schienenanfang (Welle nach oben), Umlenkung am Ende, Riemen obenauf
     x0, x1 = a.schiene_start - 30, a.schiene_start + 3030
     netz.form(Pos(x0, ys, zs + 20) * StepperMotor("Nema17", 40), "motor")
@@ -408,10 +457,14 @@ def main(ziel=None):
                            ref_b.seite)
     punkte = ls.korrigiere(punkte, ref)
     laengen = {}
-    p, d, f = bauen(b, punkte, a, laengen=laengen)
-    summe = sum(laengen.values())
-    print(f"viertes Profil: Säule {laengen['saeule']:.0f} + Ausleger {laengen['ausleger']:.0f} + Längsstück "
-          f"{laengen['laengs']:.0f} = {summe:.0f} mm (Stückliste: 1000 mm)")
+    a_mod = Anordnung()
+    p, d, f = bauen(b, punkte, a, a_mod, laengen=laengen)
+    summe = laengen["ausleger"] + laengen["laengs"] + (0 if a_mod.aussteifung else laengen["saeule"])
+    print(f"viertes Profil 2040: Ausleger {laengen['ausleger']:.0f} + Längsstück {laengen['laengs']:.0f}"
+          + ("" if a_mod.aussteifung else f" + Säule {laengen['saeule']:.0f}") + f" = {summe:.0f} mm (1000 mm)")
+    if a_mod.aussteifung:
+        print(f"Säule 4040: {laengen['saeule']:.0f} mm; 2020 für Streben und LED-Träger: "
+              f"{laengen.get('streben_2020', 0) + laengen.get('led_traeger_2020', 0):.0f} mm")
     dateien = modell3d.schreiben(p, d, f, ziel / "scanner-linearfuehrung")
     for name, (richtung, aus) in ANSICHTEN.items():
         datei = ziel / f"{name}.png"

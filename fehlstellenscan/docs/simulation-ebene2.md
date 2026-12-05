@@ -83,3 +83,33 @@ Balken 2 m, 240 x 180, Krümmung 8 mm und Verdrehung 2,29° (Normgrenze), 30 mm 
 - Rollen und Profil sind nicht im Einzelnen modelliert, nur als Abweichung der Kopflage. Die Zahlen hängen direkt an den Annahmen oben; wichtig sind die Verhältnisse, nicht die dritte Nachkommastelle.
 - Anfahren und Bremsen fehlen (Scan nur bei konstanter Geschwindigkeit). Feuchte und Temperatur ändern den Holzunterbau zwischen Referenzfahrt und Scan; das ist nicht drin.
 - Verdrehung der Schiene selbst (Rollen auf verwundenem Profil) steckt nur im Spiel.
+
+## Steifigkeit des Arms (Jan 05.12.2026: „sieht wenig ausgesteift aus“)
+
+Gerechnet ist hier nur die **Biegung des Auslegers** (2040, I = 7000 mm⁴, Kamera und Laser am Ende: 68 Hz, Resonanz bei 54 mm/s). Nicht gerechnet:
+
+- **Torsion der Säule** unter dem 330-mm-Hebel des Auslegers. Ein offenes V-Slot-Profil ist auf Torsion deutlich weicher als auf Biegung; die Eigenfrequenz liegt darum vermutlich deutlich unter 68 Hz, die Resonanz also bei kleinerer Geschwindigkeit. Eine Zahl gibt es dafür nicht, weil Torsionswerte der Profile nicht vorliegen (nicht geschätzt, um nichts zu erfinden).
+- **Die Gelenke** (Winkel, Nutensteine): im Modell starr. In echt ist jede Ecke mit nur einem Winkel die weichste Stelle.
+
+Im 3D-Modell und in Blender ist darum eine Aussteifung als **Vorschlag** eingebaut (nicht in der Stückliste):
+Säule 4040 statt 2040, große Gantry-Platte (CBeamGantryPlateXLarge), Dreieckstrebe 2020 unter dem Ausleger und zwei
+Streben von der Platte zur Säule in Fahrtrichtung. Zusätzlich 2020 für den LED-Träger, zusammen 1238 mm (zwei 1-m-Stücke).
+
+Prüfen statt rechnen: am fertigen Aufbau eine **Ausschwingmessung** (Kamera filmt eine Marke, Ausleger antippen,
+Frequenz aus dem Video) oder der Lagesensor des Pi am Kamerakopf. Liegt die Frequenz unter etwa 40 Hz, langsamer
+scannen oder weiter versteifen.
+
+## Licht (Jan 05.12.2026: „wir haben ja gar kein Licht verbaut“)
+
+Ohne Licht keine brauchbaren Oberflächenbilder für das Modell. Vorschlag im Modell: zwei LED-Leisten 300 mm (Alu-Profil
+mit Opal-Abdeckung) links und rechts der Kamera, 230 mm neben der Balkenachse, 170 mm über der Oberseite, 50° zur Mitte
+gekippt. Ablauf: Licht an mit Laser und Kamera, aus vor dem Drehen (blendet beim Anfassen).
+
+**Offene Frage für Jan: LED und Laserlinie gleichzeitig?** Helles weißes Licht überstrahlt die 3-mW-Laserlinie im
+selben Bild; das Profil wird dann unsicher. Möglichkeiten:
+
+1. **Im Wechsel je Bild**: Pi schaltet LED und Laser über GPIO abwechselnd, je 20 Bilder/s für Oberfläche und Profil.
+   Bei 30 mm/s liegen Profile dann 1,5 mm auseinander statt 0,75 mm. Ein Durchgang, etwas mehr Elektronik (MOSFET).
+2. **Zwei Durchgänge**: erst Oberfläche mit LED, dann Profil mit Laser (oder umgekehrt). Einfach, doppelte Zeit je Seite.
+3. **Gleichzeitig mit Rotfilter-Trick**: nur sinnvoll mit schwachem, weißem Licht und Auswertung im Rotkanal; beides
+   leidet. Nicht empfohlen.

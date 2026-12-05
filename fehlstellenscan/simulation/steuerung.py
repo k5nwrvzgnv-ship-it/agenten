@@ -56,6 +56,13 @@ class Laser:
 
 
 @dataclass(frozen=True)
+class Licht:
+    """LED-Leisten neben der Kamera (Jan 05.12.2026: ohne Licht keine Oberflächenbilder)."""
+
+    an: bool
+
+
+@dataclass(frozen=True)
 class Kamera:
     an: bool
     bilder_je_s: float = 40.0
@@ -82,6 +89,7 @@ class Abschnitt:
     kamera: bool = False
     bilder_je_s: float = 0.0
     seite: int = 1  # oben liegende Seite (bei "drehen": die neue)
+    licht: bool = False
 
     def lage(self, t):
         """x zur Zeit t innerhalb des Abschnitts (Trapez- oder Dreiecksprofil)."""
@@ -147,11 +155,13 @@ def ausfuehren(befehle, m: Maschine | None = None) -> Verlauf:
     v_max = m.max_schrittfrequenz / m.schritte_je_mm
     ver = Verlauf()
     t, x, referenziert, laser, kamera, fps, seite = 0.0, m.start_x, False, False, False, 0.0, 1
+    licht = False
 
     def fahrt(art, ziel, v):
         nonlocal t, x
         dauer = _fahrzeit(abs(ziel - x), v, m.beschleunigung)
-        ver.abschnitte.append(Abschnitt(art, t, t + dauer, x, ziel, v, m.beschleunigung, laser, kamera, fps, seite))
+        ver.abschnitte.append(Abschnitt(art, t, t + dauer, x, ziel, v, m.beschleunigung, laser, kamera, fps, seite,
+                                            licht))
         t, x = t + dauer, ziel
 
     for b in befehle:
@@ -173,16 +183,23 @@ def ausfuehren(befehle, m: Maschine | None = None) -> Verlauf:
             fahrt("scan" if kamera else "fahrt", b.ziel, b.v)
         elif isinstance(b, Laser):
             laser = b.an
-            ver.abschnitte.append(Abschnitt("schalten", t, t, x, x, laser=laser, kamera=kamera, seite=seite))
+            ver.abschnitte.append(Abschnitt("schalten", t, t, x, x, laser=laser, kamera=kamera, seite=seite,
+                                            licht=licht))
+        elif isinstance(b, Licht):
+            licht = b.an
+            ver.abschnitte.append(Abschnitt("schalten", t, t, x, x, laser=laser, kamera=kamera, seite=seite,
+                                            licht=licht))
         elif isinstance(b, Kamera):
             kamera, fps = b.an, (b.bilder_je_s if b.an else 0.0)
             ver.abschnitte.append(Abschnitt("schalten", t, t, x, x, laser=laser, kamera=kamera,
-                                            bilder_je_s=fps, seite=seite))
+                                            bilder_je_s=fps, seite=seite, licht=licht))
         elif isinstance(b, Drehen):
             if laser:
                 raise Steuerfehler("Drehen von Hand nur mit Laser aus")
             if kamera:
                 raise Steuerfehler("Drehen nur mit Kamera aus")
+            if licht:
+                raise Steuerfehler("Drehen nur mit Licht aus (blendet)")
             if b.seite != seite % 4 + 1:
                 raise Steuerfehler(f"nach Seite {seite} kommt Seite {seite % 4 + 1}, nicht {b.seite}")
             seite = b.seite
@@ -213,8 +230,8 @@ def ablauf(laenge, hoehen, v_scan=30.0, v_eil=150.0, bilder_je_s=40.0, drehdauer
     befehle = [Referenz()]
     for i in range(4):
         von, bis = scanbereich(laenge, hoch - hoehen[i], rand, laserwinkel, anlauf)
-        befehle += [Fahre(von, v_eil), Laser(True), Kamera(True, bilder_je_s), Fahre(bis, v_scan),
-                    Kamera(False), Laser(False)]
+        befehle += [Fahre(von, v_eil), Licht(True), Laser(True), Kamera(True, bilder_je_s), Fahre(bis, v_scan),
+                    Kamera(False), Laser(False), Licht(False)]
         if i < 3:
             naechst = scanbereich(laenge, hoch - hoehen[i + 1], rand, laserwinkel, anlauf)[0]
             befehle += [Fahre(naechst, v_eil), Drehen(i + 2, drehdauer)]
@@ -238,7 +255,7 @@ def mitte_hoehe(winkel_grad, breite_y, hoehe_z, luft=2.0):
 
 
 def keyframes(ver: Verlauf, breite_y, hoehe_z, dt=0.2):
-    """Liste von dict(t, x, drehung, mitte_z, laser, kamera) für die Animation, plus die Grenzen der Abschnitte.
+    """Liste von dict(t, x, drehung, mitte_z, laser, licht, kamera) für die Animation, plus die Grenzen der Abschnitte.
 
     Drehen: 20 % greifen, 60 % drehen (sanft), 20 % ablegen. Laser und Kamera gelten ab ihrem Zeitpunkt."""
     zeiten = {0.0, ver.dauer}
@@ -255,7 +272,8 @@ def keyframes(ver: Verlauf, breite_y, hoehe_z, dt=0.2):
         else:
             w = drehwinkel(a.seite)
         aus.append({"t": round(t, 4), "x": round(a.lage(t), 3), "drehung": round(w, 3),
-                    "mitte_z": round(mitte_hoehe(w, breite_y, hoehe_z), 3), "laser": a.laser, "kamera": a.kamera})
+                    "mitte_z": round(mitte_hoehe(w, breite_y, hoehe_z), 3), "laser": a.laser, "licht": a.licht,
+                    "kamera": a.kamera})
     return aus
 
 

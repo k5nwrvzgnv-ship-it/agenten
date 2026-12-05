@@ -1674,8 +1674,16 @@ holzbalkenscan, Reihe ISO 800 (Testbalken 261019 Seite A, BSH mit 7 Lamellen, 64
    per Material an der geneigten Laserebene, HQ-Kamera mit echten Maßen, Marker je Abschnitt) und speichert
    scanner_B006.blend. Ergebnis B006: 7,2 min je Balken (Scan 4,6, Drehen 1,0), 11.036 Bilder, alle 0,75 mm.
    Kamera bleibt auf fester Höhe: liegt die schmale Seite (80) oben, ist sie 123 mm weiter weg (423 statt 300),
-   die Laserlinie trifft 71 mm früher (Scanbereich verschoben). blender_szene.py noch nicht in Blender gelaufen
-   (kein Blender auf dem Server). Tests tests/test_simulation_steuerung.py.
+   die Laserlinie trifft 71 mm früher (Scanbereich verschoben). In Blender 5.3 am Mac geprüft. Dazu
+   blender_halle.py (Halle Spandau um den Aufbau), blender_render.py (ohne Oberfläche: `Blender -b scanner_B006.blend
+   --python blender_render.py -- probe|kamera|aussen|alle`, EEVEE, nach render/: Probebilder, kamera.mp4 6-fach,
+   aussen.mp4 12-fach schneller; echtes Tempo 30 mm/s Scan, 150 mm/s Eilgang). Laserfächer nur von außen sichtbar.
+   Licht und Aussteifung (Jan 05.12.2026, Vorschlag, nicht in Henris Stückliste): zwei LED-Leisten 300 mm neben der
+   Kamera (Befehl Licht in steuerung.py, an mit Laser und Kamera, Drehen nur mit Licht aus), Säule 4040, Gantry-Platte
+   XLarge, Streben 2020; Bedarf und offene Frage LED gegen Laserlinie (im Wechsel je Bild oder zwei Durchgänge, Jan
+   entscheidet) in docs/simulation-ebene2.md. Torsion der Säule und Gelenke nicht gerechnet: Ausschwingmessung am
+   Aufbau. Am Mac gesteuert über die Python-Konsole von Blender (im Hintergrund reagiert sie nicht, Vollbild nötig).
+   Tests tests/test_simulation_steuerung.py, tests/test_simulation_modell.py.
 
 ## Gelernte Regeln
 - 19.11.2026: Rüdiger schreibt in der Gruppe im Stil der Gruppe: Du, locker, kurz, ohne Floskeln, fachlich genau (Anlass: Jan „so wie wir im Stil“).

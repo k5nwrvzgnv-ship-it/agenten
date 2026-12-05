@@ -43,8 +43,20 @@ class Modell(unittest.TestCase):
         self.assertTrue(np.isfinite(self.p).all())
 
     def test_profilstuecke_passen_ins_vierte_profil(self):
-        self.assertEqual(set(self.laengen), {"saeule", "ausleger", "laengs"})
-        self.assertLessEqual(sum(self.laengen.values()), 1000)
+        self.assertEqual(set(self.laengen), {"saeule", "ausleger", "laengs", "streben_2020", "led_traeger_2020"})
+        # Säule ist ausgesteift ein eigenes 4040; Ausleger und Längsstück aus einem 1-m-Stück 2040
+        self.assertLessEqual(self.laengen["ausleger"] + self.laengen["laengs"], 1000)
+        self.assertLessEqual(self.laengen["streben_2020"] + self.laengen["led_traeger_2020"], 2000)  # zwei 1-m-Stücke 2020
+
+    def test_led_leisten_zeigen_zur_mitte_und_nach_unten(self):
+        import numpy as np
+
+        for (_, y, _), kipp in mo.led_lagen(mo.Anordnung()):
+            r = np.radians(kipp)
+            normale = np.array([0, np.sin(r), -np.cos(r)])  # Rot(kipp) um x angewandt auf (0, 0, -1)
+            self.assertLess(normale[2], 0)
+            self.assertLess(normale[1] * y, 0)
+        self.assertEqual(mo.led_lagen(mo.Anordnung(licht=False)), [])
 
     def test_balken_oberseite_auf_bezugshoehe(self):
         a = mo.Anordnung()

@@ -32,7 +32,8 @@ class Steuerung(unittest.TestCase):
                   ([st.Referenz(), st.Fahre(5000, 30)], "Endschalter"),
                   ([st.Referenz(), st.Fahre(100, 1000)], "Schrittfrequenz"),
                   ([st.Referenz(), st.Laser(True), st.Drehen(2)], "Laser"),
-                  ([st.Referenz(), st.Drehen(3)], "Seite")]
+                  ([st.Referenz(), st.Drehen(3)], "Seite"),
+                  ([st.Referenz(), st.Licht(True), st.Drehen(2)], "Licht")]
         for befehle, text in faelle:
             with self.subTest(text), self.assertRaisesRegex(st.Steuerfehler, text):
                 st.ausfuehren(befehle)
@@ -77,6 +78,8 @@ class Steuerung(unittest.TestCase):
         self.assertAlmostEqual(kf[-1]["t"], ver.dauer, places=3)
         self.assertEqual(kf[-1]["drehung"], 270)
         self.assertEqual({k["drehung"] for k in kf if k["laser"]}, {0, 90, 180, 270})
+        # Licht genau dann an, wenn der Laser an ist (Scan), beim Drehen aus
+        self.assertTrue(all(k["licht"] == k["laser"] for k in kf))
         self.assertLessEqual(max(b["t"] - a["t"] for a, b in zip(kf, kf[1:], strict=False)), 0.2 + 1e-3)
 
 

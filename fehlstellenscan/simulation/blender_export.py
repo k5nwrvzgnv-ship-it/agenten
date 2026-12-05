@@ -6,6 +6,7 @@ Schreibt in einen Ordner (data/blender/<Balken>/, nicht im Repo, die Seitenbilde
 - bilder/S<i>_<j>.jpg: Kacheln der vier Seitenbilder aus der Galerie (aufnahme/koerper.py)
 - szene.json: Maße, Kamera, Laserebene, Keyframes und Abschnitte des Ablaufs
 - blender_szene.py: baut daraus in Blender die animierte Szene und speichert scanner_<Balken>.blend
+- blender_halle.py: Halle in Spandau als Kulisse; blender_render.py: Videos (Kamera, außen)
 
 Aufruf auf dem Server (in der .venv, mit Speichergrenze):
   python -m simulation.blender_export [<Balkenordner>] [<Ziel>]
@@ -88,6 +89,7 @@ def szene(k: dict, aufbau=None, a: modell.Anordnung | None = None, dt=0.2):
                    "sensor_quer": kam.sensor_x, "pixel": [kam.pixel_x, kam.pixel_y], "name": kam.name},
         "laser": {"z": a.hoehe_oben, "winkel": aufbau.laserwinkel_grad},
         "platte": {"x_von": hg.x_von, "x_bis": hg.x_bis, "breite": hg.breite},
+        "licht": [{"ort": list(o), "kipp": k, "laenge": a.led_laenge} for o, k in modell.led_lagen(a)],
         "keyframes": steuerung.keyframes(ver, w1, w2, dt),
         "abschnitte": [{"art": s.art, "t0": round(s.t0, 3), "t1": round(s.t1, 3), "seite": s.seite}
                        for s in ver.abschnitte if s.t1 > s.t0],
@@ -106,15 +108,17 @@ def schreiben(balken_ordner: Path, ziel: Path):
     (ziel / "bilder").mkdir(exist_ok=True)
     fest, schlitten = modell.Netz(), modell.Netz()
     laengen = {}
-    modell.mechanik(fest, replace(a, schlitten_x=0.0), laengen, hg, max(daten["balken"]["breite_y"],
+    laser_z, _ = modell.mechanik(fest, replace(a, schlitten_x=0.0), laengen, hg, max(daten["balken"]["breite_y"],
                     daten["balken"]["hoehe_z"]), schlitten=schlitten)
+    daten["laser"]["quelle_z"] = laser_z  # Austritt des Lasers (Laserfächer in Blender)
     for name, netz in (("fest", fest), ("schlitten", schlitten)):
         (ziel / f"{name}.glb").write_bytes(modell3d.glb(modell3d.nach_farbe(*netz.fertig())))
     for n in "1234":
         for datei, _, _ in daten["balken"]["seiten"][n]:
             shutil.copyfile(balken_ordner / "koerper" / datei, ziel / "bilder" / datei)
     (ziel / "szene.json").write_text(json.dumps(daten, ensure_ascii=False, indent=1))
-    shutil.copyfile(HIER / "blender_szene.py", ziel / "blender_szene.py")
+    for skript in ("blender_szene.py", "blender_halle.py", "blender_render.py"):
+        shutil.copyfile(HIER / skript, ziel / skript)
     return daten
 
 

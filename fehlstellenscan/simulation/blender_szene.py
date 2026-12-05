@@ -13,6 +13,7 @@ Zeitleiste: Abschnitte des Ablaufs. Zeit: echte Sekunden, 25 Bilder/s.
 
 import json
 import math
+import sys
 from pathlib import Path
 
 import bpy
@@ -65,18 +66,62 @@ def leer(name, ort=(0, 0, 0), eltern=None):
     return o
 
 
-def laserschalter():
-    """Knotengruppe mit einem Wert „an“ (1 = Laser an, 0 = aus), den alle Materialien mit Laserlinie teilen."""
-    g = bpy.data.node_groups.get("Laserschalter")
+def schalter(name="laser"):
+    """Knotengruppe, die die Szenen-Eigenschaft name („laser“, „licht“) liest (1 = an, 0 = aus). Animiert wird die
+    Eigenschaft der Szene (Attribut-Knoten, Art View Layer); ein animierter Wert in der Gruppe wirkte nicht."""
+    gruppe = f"Schalter {name}"
+    g = bpy.data.node_groups.get(gruppe)
     if g is None:
-        g = bpy.data.node_groups.new("Laserschalter", "ShaderNodeTree")
+        g = bpy.data.node_groups.new(gruppe, "ShaderNodeTree")
         g.interface.new_socket(name="An", in_out="OUTPUT", socket_type="NodeSocketFloat")
-        wert = g.nodes.new("ShaderNodeValue")
-        wert.name = "an"
-        wert.outputs[0].default_value = 0.0
+        attr = g.nodes.new("ShaderNodeAttribute")
+        attr.attribute_type = "VIEW_LAYER"
+        attr.attribute_name = name
         aus = g.nodes.new("NodeGroupOutput")
-        g.links.new(wert.outputs[0], aus.inputs[0])
+        g.links.new(attr.outputs["Fac"], aus.inputs[0])
     return g
+
+
+def laserschalter():
+    return schalter("laser")
+
+
+def led_leisten(d, schlitten):
+    """LED-Leisten: Diffusor (Grundfarbe ~0,97 aus schlitten.glb) leuchtet bei Licht an, dazu je Leiste ein
+    Flächenlicht an ihrer Lage, zur Balkenmitte gekippt. Liefert die Lichter (Energie wird animiert)."""
+    for m in bpy.data.materials:
+        if m.node_tree is None or m.name.startswith(("Holz", "Stirn")):
+            continue
+        bsdf = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if bsdf is None or min(bsdf.inputs["Base Color"].default_value[:3]) < 0.95:
+            continue
+        nt = m.node_tree
+        g = nt.nodes.new("ShaderNodeGroup")
+        g.node_tree = schalter("licht")
+        mal = nt.nodes.new("ShaderNodeMath")
+        mal.operation = "MULTIPLY"
+        mal.inputs[1].default_value = 12.0
+        nt.links.new(g.outputs[0], mal.inputs[0])
+        for name_e in ("Emission Color", "Emission"):
+            if name_e in bsdf.inputs:
+                bsdf.inputs[name_e].default_value = (1.0, 0.97, 0.92, 1)
+                break
+        nt.links.new(mal.outputs[0], bsdf.inputs["Emission Strength"])
+    lichter = []
+    for i, led in enumerate(d.get("licht", [])):
+        li = bpy.data.lights.new(f"LED {i + 1}", "AREA")
+        li.shape = "RECTANGLE"
+        li.size, li.size_y = led["laenge"] * MM, 0.018
+        li.color = (1.0, 0.97, 0.92)
+        li.energy = 0.0
+        o = bpy.data.objects.new(f"LED {i + 1}", li)
+        bpy.context.scene.collection.objects.link(o)
+        o.parent = schlitten
+        o.location = [v * MM for v in led["ort"]]
+        o.location.z -= 0.008
+        o.rotation_euler = (math.radians(led["kipp"]), 0, 0)  # wie modell: Rot(kipp) um x, Licht nach unten
+        lichter.append(li)
+    return lichter
 
 
 def laserlinie(mat, ebene):
@@ -183,22 +228,84 @@ def balken(d, ebene):
     return obj
 
 
-def keys(obj, pfad, index, werte, art="LINEAR"):
-    """Keyframes setzen; Interpolation über die Voreinstellung (geht in allen Blender-Versionen gleich)."""
-    pref = bpy.context.preferences.edit
-    alt = pref.keyframe_new_interpolation_type
-    pref.keyframe_new_interpolation_type = art
-    try:
-        for f, w in werte:
-            if index is None:
-                setattr(obj, pfad, w)
-                obj.keyframe_insert(data_path=pfad, frame=f)
-            else:
-                getattr(obj, pfad)[index] = w
-                obj.keyframe_insert(data_path=pfad, index=index, frame=f)
-    finally:
-        pref.keyframe_new_interpolation_type = alt
+def laserfaecher(d, ebene):
+    """Sichtbarer Laserfächer: Dreieck in der Laserebene von der Laseröffnung bis auf die Platte, rot durchscheinend,
+    nur bei Laser an. Lokales System der Ebene: x Normale, z die Ebene hinauf, y quer."""
+    w = math.radians(d["laser"]["winkel"])
+    hoch = (d["laser"]["quelle_z"] - d["laser"]["z"]) / math.cos(w) * MM
+    tief = (d["laser"]["z"] - d["auflage_z"] + 40.0) / math.cos(w) * MM
+    halb = 0.18 * (hoch + tief) / hoch  # 180 mm breit auf der höchsten Oberseite
+    me = bpy.data.meshes.new("Laserfächer")
+    me.from_pydata([(0, 0, hoch), (0, -halb, -tief), (0, halb, -tief)], [], [(0, 1, 2)])
+    mat = bpy.data.materials.new("Laserfächer")
+    knoten(mat)
+    nt = mat.node_tree
+    nt.nodes.clear()  # Bezüge auf Knoten werden beim Entfernen ungültig: alles neu
+    aus = nt.nodes.new("ShaderNodeOutputMaterial")
+    durch = nt.nodes.new("ShaderNodeBsdfTransparent")
+    licht = nt.nodes.new("ShaderNodeEmission")
+    licht.inputs["Color"].default_value = (1.0, 0.05, 0.02, 1.0)
+    licht.inputs["Strength"].default_value = 3.0
+    schalter = nt.nodes.new("ShaderNodeGroup")
+    schalter.node_tree = laserschalter()
+    anteil = nt.nodes.new("ShaderNodeMath")
+    anteil.operation = "MULTIPLY"
+    anteil.inputs[1].default_value = 0.12
+    nt.links.new(schalter.outputs[0], anteil.inputs[0])
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(anteil.outputs[0], mix.inputs[0])
+    nt.links.new(durch.outputs[0], mix.inputs[1])
+    nt.links.new(licht.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], aus.inputs["Surface"])
+    for attr, wert in (("surface_render_method", "BLENDED"), ("blend_method", "BLEND")):
+        if hasattr(mat, attr):
+            try:
+                setattr(mat, attr, wert)
+            except TypeError:
+                pass
+    if hasattr(mat, "use_backface_culling"):
+        mat.use_backface_culling = False
+    me.materials.append(mat)
+    o = bpy.data.objects.new("Laserfächer", me)
+    bpy.context.scene.collection.objects.link(o)
+    o.parent = ebene
+    o.visible_shadow = False
+    return o
 
+
+def _fkurven(id_):
+    """F-Kurven der Aktion von id_ (bis Blender 4.3 action.fcurves, danach über den Kanal-Beutel des Slots)."""
+    ad = id_.animation_data
+    if ad is None or ad.action is None:
+        return []
+    try:
+        from bpy_extras import anim_utils
+
+        beutel = anim_utils.action_get_channelbag_for_slot(ad.action, ad.action_slot)
+        if beutel is not None:
+            return list(beutel.fcurves)
+    except (ImportError, AttributeError):
+        pass
+    return list(getattr(ad.action, "fcurves", []))
+
+
+def keys(obj, pfad, index, werte, art="LINEAR"):
+    """Keyframes setzen und ihre Interpolation ausdrücklich festlegen (die Voreinstellung wirkt in Blender 5 nicht
+    auf Keyframes aus Python; sonst glättet Bezier zwischen den Schlüsseln, der Laser leuchtet halb beim Drehen)."""
+    for f, w in werte:
+        if index is None:
+            if pfad.startswith('["'):
+                obj[pfad[2:-2]] = w
+            else:
+                setattr(obj, pfad, w)
+            obj.keyframe_insert(data_path=pfad, frame=f)
+        else:
+            getattr(obj, pfad)[index] = w
+            obj.keyframe_insert(data_path=pfad, index=index, frame=f)
+    for fc in _fkurven(obj):
+        if fc.data_path == pfad and (index is None or fc.array_index == index):
+            for kp in fc.keyframe_points:
+                kp.interpolation = art
 
 def bauen():
     d = json.loads((ORDNER / "szene.json").read_text())
@@ -251,31 +358,44 @@ def bauen():
     c = ueber.constraints.new("TRACK_TO")
     c.target = ziel
     sc.camera = ueber
-    # Licht: Sonne schräg, Umgebung grau
-    sonne = bpy.data.objects.new("Sonne", bpy.data.lights.new("Sonne", "SUN"))
-    sc.collection.objects.link(sonne)
-    sonne.rotation_euler = (math.radians(40), math.radians(15), math.radians(30))
-    sonne.data.energy = 3.0
+    if "quelle_z" in d["laser"]:
+        laserfaecher(d, ebene)
+    lichter = led_leisten(d, schlitten)
+    # Halle in Spandau als Kulisse (blender_halle.py im selben Ordner), Licht von den Röhren
+    sys.path.insert(0, str(ORDNER))
+    import blender_halle
+
+    blender_halle.halle(ORDNER / "bilder" / d["balken"]["seiten"]["1"][0][0])
     if sc.world is None:
         sc.world = bpy.data.worlds.new("Welt")
     knoten(sc.world)
     hg = next((n for n in sc.world.node_tree.nodes if n.type == "BACKGROUND"), None)
     if hg is not None:
-        hg.inputs["Color"].default_value = (0.35, 0.36, 0.38, 1)
-        hg.inputs["Strength"].default_value = 0.6
+        hg.inputs["Color"].default_value = (0.55, 0.55, 0.52, 1)
+        hg.inputs["Strength"].default_value = 0.15
     # Animation
     kf = d["keyframes"]
     keys(schlitten, "location", 0, [(frame(k["t"]), k["x"] * MM) for k in kf])
     keys(drehung, "rotation_euler", 0, [(frame(k["t"]), math.radians(k["drehung"])) for k in kf])
     keys(drehung, "location", 2, [(frame(k["t"]), k["mitte_z"] * MM) for k in kf])
-    # Laser an/aus: Wert „an“ im Laserschalter, sprunghaft
-    wert = laserschalter().nodes["an"].outputs[0]
+    # Laser an/aus: Szenen-Eigenschaft „laser“, sprunghaft
+    sc["laser"] = 0.0
     wechsel, vorher = [], None
     for k in kf:
         if k["laser"] != vorher:
             wechsel.append((frame(k["t"]), 1.0 if k["laser"] else 0.0))
             vorher = k["laser"]
-    keys(wert, "default_value", None, wechsel, "CONSTANT")
+    keys(sc, '["laser"]', None, wechsel, "CONSTANT")
+    # LED-Licht an/aus: Szenen-Eigenschaft „licht“ (Diffusor) und Energie der Flächenlichter
+    sc["licht"] = 0.0
+    wechsel, vorher = [], None
+    for k in kf:
+        if k.get("licht", False) != vorher:
+            wechsel.append((frame(k["t"]), 1.0 if k.get("licht") else 0.0))
+            vorher = k.get("licht", False)
+    keys(sc, '["licht"]', None, wechsel, "CONSTANT")
+    for li in lichter:
+        keys(li, "energy", None, [(f, 25.0 * w) for f, w in wechsel], "CONSTANT")
     namen = {"referenz": "Referenzfahrt", "fahrt": "Eilgang", "scan": "Scan Seite {}", "drehen": "Drehen auf Seite {}"}
     letzte = None
     for a in d["abschnitte"]:
