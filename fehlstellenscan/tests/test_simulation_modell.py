@@ -11,19 +11,14 @@ from simulation.balken import Balken
 
 
 class Teile(unittest.TestCase):
-    def test_vslot_querschnitt_hat_aussenmass(self):
-        q = np.array(mo.vslot_querschnitt())
-        self.assertAlmostEqual(q[:, 0].max() - q[:, 0].min(), 20)
-        self.assertAlmostEqual(q[:, 1].max() - q[:, 1].min(), 40)
-        self.assertEqual(len(q), 4 + 6 * 4)  # vier Ecken, sechs Nuten (2040) zu je vier Punkten
-
-    def test_prisma_liegt_von_null_bis_laenge(self):
-        q = mo.vslot_querschnitt()
-        for achse, idx in (("x", 0), ("y", 1), ("z", 2)):
-            bb = mo._prisma(q, 123.0, achse).bounding_box()
+    def test_profil_aus_bd_warehouse_liegt_von_null_bis_laenge(self):
+        for achse, idx, quer in (("x", 0, (40, 20)), ("y", 1, (40, 20)), ("z", 2, (20, 40))):
+            bb = mo.profil(123.0, achse).bounding_box()
             lo, hi = (bb.min.X, bb.min.Y, bb.min.Z), (bb.max.X, bb.max.Y, bb.max.Z)
-            self.assertAlmostEqual(lo[idx], 0, places=6)
-            self.assertAlmostEqual(hi[idx], 123.0, places=6)
+            self.assertAlmostEqual(lo[idx], 0, places=5)
+            self.assertAlmostEqual(hi[idx], 123.0, places=5)
+            andere = [hi[i] - lo[i] for i in range(3) if i != idx]
+            self.assertEqual(sorted(round(v) for v in andere), sorted(quer))
 
     def test_fehlerfarbe(self):
         f = mo.fehlerfarbe([-1, 0, 1], 0.3)
@@ -72,6 +67,33 @@ class Modell(unittest.TestCase):
         quelle = self.p[ecken][np.argmax(self.p[ecken][:, 2])]
         winkel = math.degrees(math.atan2(quelle[0] - 300, quelle[2] - mo.Anordnung().hoehe_oben))
         self.assertAlmostEqual(winkel, 30, delta=0.5)
+
+
+class Hintergrund(unittest.TestCase):
+    def test_platte_aus_sichtfeld(self):
+        a = ls.Aufbau()
+        h, (quer, laengs) = mo.hintergrund_mass(a, 2000, 240, leiste=40, zugabe=20)
+        self.assertAlmostEqual(quer, a.kamera.sensor_x * (300 + 240 + 40) / a.kamera.brennweite)
+        self.assertAlmostEqual(h.breite, quer + 40)
+        self.assertAlmostEqual(h.x_bis - h.x_von, 2000 + laengs + 40)
+
+    def test_kamerabild_nur_holz_und_schwarz(self):
+        a = ls.Aufbau()
+        b = Balken(laenge=1000, krummung=4, verdrehung_grad=2, baumkanten=(30.0, 0.0, 15.0, 0.0))
+        h = mo.hintergrund_mass(a, 1000, 240)[0]
+        for lage in (0, 90):
+            self.assertEqual(mo.anteil_fremd(a, mo.replace(b, drehung_lage=lage), h, schritt=250), 0.0)
+        bild = mo.kamerabild(a, b, h, 500.0)
+        self.assertGreater(np.mean(bild == 0), 0.5)  # mitten über dem Balken überwiegt Holz
+        self.assertGreater(np.mean(bild == 1), 0.1)
+
+    def test_zu_kleine_platte_wird_erkannt(self):
+        a = ls.Aufbau()
+        b = Balken(laenge=1000, drehung_lage=90)
+        zu_schmal = mo.Hintergrund(-300, 1300, 400, 40)
+        zu_kurz = mo.Hintergrund(0, 1000, 700, 40)
+        self.assertGreater(mo.anteil_fremd(a, b, zu_schmal, schritt=250), 0.1)
+        self.assertGreater(mo.anteil_fremd(a, b, zu_kurz, schritt=250), 0.1)
 
 
 if __name__ == "__main__":

@@ -1,16 +1,19 @@
 """3D-Modell von Henris Scanner mit Linearführung, mit den Kaufteilen aus der Stückliste und dem simulierten Scan.
 
-Teile und Maße (docs/konstruktion/stueckliste-linearfuehrung.md, Maße von den Shopseiten am 05.12.2026):
-- V-Slot 2040 (A1.1): 20 x 40, Nut vereinfacht. Drei 1-m-Stücke als Schiene, ein Stück für Säule und Ausleger.
-- C-Beam-Gantry-Platte (A1.2): 6 mm dick (Shop). Außenmaß nennt der Shop nicht, angenommen 127 x 88.
-- Dual-V-Rolle (A1.3): Ø 24, 10,2 breit (Shop).
-- Nema 17 (A1.5): 42,3 x 42,3 (Norm), 40 lang (Stückliste). GT2-Scheibe Ø 16 angenommen, Riemen 6 mm.
-- Montageplatte 2040 (A1.12): 76 x 38 x 4 (Shop). Winkel 2040 (A1.13): Maß nicht genannt, angenommen 40 x 40 x 20.
-- HQ Camera (A2.1): Platine 38 x 38. Objektiv 6 mm (A2.2): Ø 30 x 34 (Shop).
-- Linienlaser Picotronic (A2.3): Ø 12 x 45 (Shop).
-- Holz (A4): Unterbau der Schiene 3000 x 100 x 60, Böcke aus Kantholz; Maße angenommen.
+OpenBuilds-Teile aus bd_warehouse (parametrisch nach den OpenBuilds-Zeichnungen, Jan 05.12.2026):
+- V-Slot 2040 (A1.1): VSlotLinearRail("20x40"). Drei 1-m-Stücke als Schiene, ein Stück für Säule, Ausleger, Längsstück.
+- C-Beam-Gantry-Platte (A1.2): CBeamGantryPlate, 77 x 77 x 6.
+- Rollen (A1.3): XtremeSolidVWheel, Ø 24 x 10,2 (gleiches Maß wie die Dual-V-Rolle der Stückliste, Form nicht exakt).
+- Nema 17 (A1.5): StepperMotor("Nema17", 40). Winkel (A1.13): LBracket (OpenBuilds-Winkel statt Winkel 2040).
+Nicht in bd_warehouse, nach Shopmaßen nachgebaut: Montageplatte 2040 (A1.12) 76 x 38 x 4, HQ Camera (A2.1) Platine
+38 x 38, Objektiv (A2.2) Ø 30 x 34, Linienlaser (A2.3) Ø 12 x 45, GT2-Scheibe Ø 16 (angenommen), Riemen 6 mm.
+Holz (A4) und schwarzer Hintergrund: Maße angenommen bzw. aus dem Sichtfeld gerechnet (hintergrund_mass).
 Anordnung angenommen: Schiene neben dem Balken, Säule auf dem Schlitten, Ausleger quer über den Balken, Kamera
 300 mm über der Oberseite, Laser 30° geneigt in Fahrtrichtung daneben (wie simulation/lichtschnitt.py).
+
+Schwarzer Hintergrund (Jan 05.12.2026: die Modelle sind auf Oberflächen vor Schwarz trainiert): Der Balken liegt auf
+zwei schwarzen Leisten auf einer matt schwarzen Platte. Jeder Kamerastrahl, der am Holz vorbeigeht, muss auf der
+Platte landen (kamerabild, anteil_fremd).
 
 Welt: x längs der Schiene, y quer (Balkenachse bei y = 0), z oben, mm. Ausgabe als GLB/USDZ (konstruktion/modell3d.py)
 und als Bild (konstruktion/ansicht3d.py). Der gescannte Bereich der Oberseite ist nach dem Messfehler eingefärbt.
@@ -19,7 +22,7 @@ und als Bild (konstruktion/ansicht3d.py). Der gescannte Bereich der Oberseite is
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -37,6 +40,7 @@ FARBEN = {
     "holz": (0.78, 0.62, 0.42),
     "balken": (0.70, 0.55, 0.36),
     "baumkante": (0.45, 0.33, 0.20),
+    "schwarz": (0.04, 0.04, 0.045),
 }
 
 
@@ -45,8 +49,34 @@ class Anordnung:
     hoehe_oben: float = 750.0  # Oberseite des Balkens (Bezugshöhe)
     schiene_y: float = -300.0  # Schienenachse neben dem Balken
     schiene_z: float = 700.0  # Unterkante der Schiene
-    schiene_start: float = -250.0  # Schienenanfang (Balkenanfang bei x = 0)
+    schiene_start: float = -350.0  # Schienenanfang (Balkenanfang bei x = 0)
+    boecke_schiene: tuple = (50.0, 2900.0)  # Böcke der Schiene ab Schienenanfang, außerhalb der schwarzen Platte
     schlitten_x: float = 1200.0  # wo der Schlitten im Bild steht
+    leiste: float = 40.0  # schwarze Auflageleisten: Abstand Balkenunterseite zur Platte
+    platte_dicke: float = 18.0  # Siebdruckplatte, matt schwarz gestrichen
+
+
+@dataclass(frozen=True)
+class Hintergrund:
+    """Schwarze Platte unter dem Balken, in Balkenkoordinaten (x ab Balkenanfang, y quer zur Mitte)."""
+
+    x_von: float
+    x_bis: float
+    breite: float
+    leiste: float  # Abstand Unterseite des Balkens zur Platte (Auflageleisten)
+
+
+def hintergrund_mass(aufbau, laenge, tiefe_max, leiste=40.0, zugabe=20.0):
+    """Kleinste Platte, die das ganze Sichtfeld füllt, wenn die Kamera über jeder Stelle des Balkens steht.
+
+    tiefe_max: größtes Maß senkrecht zur oben liegenden Seite (beim Drehen wechselt es). Die Kamera bleibt
+    aufbau.abstand über der Oberseite. Liefert Hintergrund und das Sichtfeld (quer, längs) auf der Platte."""
+    from simulation import optik
+
+    abstand = aufbau.abstand + tiefe_max + leiste
+    quer, laengs = optik.sichtfeld(aufbau.kamera, abstand)
+    return (Hintergrund(-laengs / 2 - zugabe, laenge + laengs / 2 + zugabe, quer + 2 * zugabe, leiste),
+            (quer, laengs))
 
 
 class Netz:
@@ -75,96 +105,65 @@ class Netz:
         return np.vstack(self.punkte), np.vstack(self.dreiecke), np.vstack(self.farben)
 
 
-def vslot_querschnitt(breite=20.0, hoehe=40.0):
-    """V-Slot-Querschnitt vereinfacht: Rechteck mit einer V-Nut je 20-mm-Feld (Öffnung 6,2, Flanke 45°)."""
-    pts = []
-    oeff, tief = 3.1, 1.8
+def profil(laenge, achse, liegend=True):
+    """V-Slot 2040 aus bd_warehouse, von 0 bis laenge entlang achse. liegend: 40 waagerecht (bei "z": 40 in y)."""
+    from bd_warehouse.open_builds import VSlotLinearRail
+    from build123d import Pos, Rot
 
-    def kante(p0, p1, normal):
-        nonlocal pts
-        laenge = math.dist(p0, p1)
-        richtung = ((p1[0] - p0[0]) / laenge, (p1[1] - p0[1]) / laenge)
-        felder = int(round(laenge / 20))
-        pts.append(p0)
-        for i in range(felder):
-            m = 10 + 20 * i
-            for d, t in ((-oeff - tief, 0), (-oeff, tief), (oeff, tief), (oeff + tief, 0)):
-                pts.append((p0[0] + richtung[0] * (m + d) - normal[0] * t, p0[1] + richtung[1] * (m + d) - normal[1] * t))
-
-    b, h = breite / 2, hoehe / 2
-    kante((-b, -h), (b, -h), (0, -1))
-    kante((b, -h), (b, h), (1, 0))
-    kante((b, h), (-b, h), (0, 1))
-    kante((-b, h), (-b, -h), (-1, 0))
-    return pts
-
-
-def _prisma(querschnitt, laenge, achse):
-    """Prisma mit Querschnitt (a, b) um den Ursprung, entlang achse ("x", "y", "z"), von 0 bis laenge.
-
-    Querschnitt: für "x" (y, z), für "y" (x, z), für "z" (x, y). Die Extrusionsrichtung hängt am Umlaufsinn des
-    Polygons, darum wird danach auf 0 bis laenge geschoben."""
-    from build123d import Polygon, Pos, Rot, extrude
-
-    if achse == "z":
-        teil = extrude(Polygon(*querschnitt, align=None), amount=laenge)
-    elif achse == "x":  # Rot(0, 90, 0): alte x-Achse wird -z, alte y bleibt y
-        teil = Rot(0, 90, 0) * extrude(Polygon(*[(-z, y) for y, z in querschnitt], align=None), amount=laenge)
-    else:  # Rot(90, 0, 0): alte y-Achse wird z
-        teil = Rot(90, 0, 0) * extrude(Polygon(*querschnitt, align=None), amount=laenge)
+    teil = VSlotLinearRail("20x40", laenge)  # x ±10, y ±20, z 0..laenge
+    if achse == "x":  # z -> x; liegend: 40 in y, 20 in z
+        teil = Rot(0, 90, 0) * teil
+    elif achse == "y":  # z -> y; liegend: 40 in x, 20 in z
+        teil = Rot(90, 0, 0) * Rot(0, 0, 90) * teil
     bb = teil.bounding_box()
     unten = {"x": bb.min.X, "y": bb.min.Y, "z": bb.min.Z}[achse]
     return Pos(*[-unten if k == achse else 0.0 for k in "xyz"]) * teil
 
 
-def mechanik(netz: Netz, a: Anordnung, laengen: dict | None = None):
-    """Schiene, Unterbau, Schlitten, Säule, Ausleger, Kamera, Laser, Motor, Riemen, Böcke.
+def mechanik(netz: Netz, a: Anordnung, laengen: dict | None = None, hintergrund: Hintergrund | None = None,
+             balken_hoehe: float = 180.0):
+    """Schiene, Unterbau, Schlitten, Säule, Ausleger, Kamera, Laser, Motor, Riemen, Auflage mit schwarzer Platte.
 
     laengen: dict, in das die Längen der Profilstücke aus dem vierten 1-m-Profil geschrieben werden."""
+    from bd_warehouse.open_builds import CBeamGantryPlate, LBracket, StepperMotor, XtremeSolidVWheel
     from build123d import Box, Cylinder, Pos, Rot
 
     laengen = {} if laengen is None else laengen
-
     ys, zs = a.schiene_y, a.schiene_z
     # Holzunterbau unter der Schiene und zwei Böcke darunter
     netz.form(Pos(a.schiene_start + 1500, ys, zs - 30) * Box(3000, 100, 60), "holz")
-    for x in (a.schiene_start + 300, a.schiene_start + 2700):
-        netz.form(Pos(x, ys, (zs - 60) / 2) * Box(80, 80, zs - 60), "holz")
-    # Schiene: drei Profile 2040, 40 breit liegend
-    q = [(p[1], p[0]) for p in vslot_querschnitt()]  # 40 in y, 20 in z
+    for x in a.boecke_schiene:
+        netz.form(Pos(a.schiene_start + x, ys, (zs - 60) / 2) * Box(80, 80, zs - 60), "holz")
+    # Schiene: drei Profile 2040, 40 breit liegend, Oberkante zs + 20
     for i in range(3):
-        teil = Pos(a.schiene_start + 1000 * i, ys, zs + 10) * _prisma(q, 999.5, "x")
-        netz.form(teil, "alu")
-    # Schlitten: Platte oben, vier Rollen seitlich am 40er Profil
+        netz.form(Pos(a.schiene_start + 1000 * i, ys, zs + 10) * profil(999.5, "x"), "alu")
+    # Schlitten: Gantry-Platte oben, vier Rollen in den seitlichen Nuten des 40er Profils
     xs = a.schlitten_x
-    platte_z = zs + 20 + 14
-    netz.form(Pos(xs, ys, platte_z + 3) * Box(127, 88, 6), "alu_dunkel")
-    for dx in (-40, 40):
+    platte_z = zs + 20 + 8
+    netz.form(Pos(xs, ys, platte_z) * CBeamGantryPlate(), "alu_dunkel")
+    for dx in (-28, 28):
         for dy in (-1, 1):
-            rolle = Pos(xs + dx, ys + dy * (20 + 10), zs + 10) * Cylinder(12, 10.2)
-            netz.form(rolle, "kunststoff")
-            netz.form(Pos(xs + dx, ys + dy * (20 + 10), (zs + 10 + platte_z) / 2 + 3) *
+            netz.form(Pos(xs + dx, ys + dy * (20 + 11.95 - 2.5), zs + 10) * XtremeSolidVWheel(), "kunststoff")
+            netz.form(Pos(xs + dx, ys + dy * (20 + 11.95 - 2.5), (zs + 10 + platte_z) / 2) *
                       Cylinder(2.5, platte_z - zs - 10), "alu")
-    # Säule (2040 senkrecht), Ausleger (2040 quer über den Balken), darunter ein Stück 2040 längs für Kamera und
-    # Laser (Abstand Laser zu Kamera = Basis der Triangulation)
+    # Säule (senkrecht), Ausleger (quer über den Balken), darunter ein Längsstück für Kamera und Laser
     kamera_z = a.hoehe_oben + 300.0
     arm_z = kamera_z + 34 + 2 + 4 + 20 + 10  # Objektiv, Platine, Montageplatte, Längsstück, halber Ausleger
     saeule_l = arm_z + 10 - (platte_z + 6)
-    netz.form(Pos(xs, ys, platte_z + 6) * _prisma(vslot_querschnitt(), saeule_l, "z"), "alu")
+    netz.form(Pos(xs, ys, platte_z + 6) * profil(saeule_l, "z"), "alu")
     arm_l = -ys + 30
-    netz.form(Pos(xs, ys + 20, arm_z) * _prisma(vslot_querschnitt(40, 20), arm_l, "y"), "alu")
-    # Winkel 2040 zwischen Säule und Schlitten bzw. Ausleger (angenommen 40 x 40 x 20)
-    for x0 in (xs - 30, xs + 30):
-        netz.form(Pos(x0, ys + 30, platte_z + 6 + 20) * Box(20, 20, 40), "alu_dunkel")
-        netz.form(Pos(x0, ys + 30, arm_z - 30) * Box(20, 20, 40), "alu_dunkel")
+    netz.form(Pos(xs, ys + 20, arm_z) * profil(arm_l, "y"), "alu")
+    # OpenBuilds-Winkel: Säule auf der Platte, Ausleger an der Säule
+    for dx, drehung in ((-10, 180), (10, 0)):
+        netz.form(Pos(xs + dx, ys, platte_z + 6) * Rot(0, 0, drehung) * LBracket(), "alu_dunkel")
+    netz.form(Pos(xs - 10, ys + 20, arm_z - 10) * Rot(0, 180, 90) * LBracket(), "alu_dunkel")
     winkel = 30.0
     sx, cz = math.sin(math.radians(winkel)), math.cos(math.radians(winkel))
     platte_unten = arm_z - 10 - 20 - 4
     laser_z = platte_unten - 3 - 45 * cz  # Austritt unten; die Laserebene trifft die Oberseite unter der Kamera
     quelle_x = xs + (laser_z - a.hoehe_oben) * math.tan(math.radians(winkel))
     laengs_von, laengs_bis = xs - 40, quelle_x + 45 * sx + 40
-    flach = [(p[1], p[0]) for p in vslot_querschnitt()]  # 2040 liegend: 40 in y, 20 in z
-    netz.form(Pos(laengs_von, 0, arm_z - 20) * _prisma(flach, laengs_bis - laengs_von, "x"), "alu")
+    netz.form(Pos(laengs_von, 0, arm_z - 20) * profil(laengs_bis - laengs_von, "x"), "alu")
     # Kamera: Montageplatte unter dem Längsstück, Platine, Objektiv nach unten
     netz.form(Pos(xs, 0, platte_unten + 2) * Box(76, 38, 4), "alu")
     netz.form(Pos(xs, 0, kamera_z + 34 + 1) * Box(38, 38, 2), "platine")
@@ -175,16 +174,69 @@ def mechanik(netz: Netz, a: Anordnung, laengen: dict | None = None):
     netz.form(Pos(quelle_x + 45 * sx, 0, (platte_unten + laser_z + 45 * cz) / 2) *
               Box(14, 20, max(platte_unten - laser_z - 45 * cz, 1.0)), "alu_dunkel")
     laengen["saeule"], laengen["ausleger"], laengen["laengs"] = saeule_l, arm_l, laengs_bis - laengs_von
-    # Motor am Schienenanfang, Umlenkung am Ende, Riemen obenauf
+    # Motor am Schienenanfang (Welle nach oben), Umlenkung am Ende, Riemen obenauf
     x0, x1 = a.schiene_start - 30, a.schiene_start + 3030
-    netz.form(Pos(x0, ys, zs + 10) * Box(42.3, 42.3, 40), "motor")
-    netz.form(Pos(x0, ys, zs + 40) * Cylinder(8, 16), "alu")
-    netz.form(Pos(x1, ys, zs + 40) * Cylinder(8, 16), "alu")
-    netz.form(Pos((x0 + x1) / 2, ys, zs + 48.5) * Box(x1 - x0, 6, 1.4), "kunststoff")
-    # Böcke unter dem Balken
-    for x in (200.0, 1800.0):
-        netz.form(Pos(x, 0, (a.hoehe_oben - 180) / 2) * Box(80, 200, a.hoehe_oben - 180), "holz")
+    netz.form(Pos(x0, ys, zs + 20) * StepperMotor("Nema17", 40), "motor")
+    netz.form(Pos(x0, ys, zs + 36) * Cylinder(8, 16), "alu")
+    netz.form(Pos(x1, ys, zs + 36) * Cylinder(8, 16), "alu")
+    netz.form(Pos((x0 + x1) / 2, ys, zs + 44.5) * Box(x1 - x0, 6, 1.4), "kunststoff")
+    # Auflage: matt schwarze Platte, darauf zwei schwarze Leisten, darauf der Balken; Böcke unter der Platte
+    if hintergrund is not None:
+        h = hintergrund
+        platte_oben = a.hoehe_oben - balken_hoehe - h.leiste
+        mitte_x, laenge_p = (h.x_von + h.x_bis) / 2, h.x_bis - h.x_von
+        netz.form(Pos(mitte_x, 0, platte_oben - a.platte_dicke / 2) * Box(laenge_p, h.breite, a.platte_dicke), "schwarz")
+        for x in (h.x_von + 0.15 * laenge_p, h.x_bis - 0.15 * laenge_p):
+            netz.form(Pos(x, 0, platte_oben + h.leiste / 2) * Box(60, 150, h.leiste), "schwarz")
+            hoch = platte_oben - a.platte_dicke
+            netz.form(Pos(x, 0, hoch / 2) * Box(80, h.breite - 100, hoch), "holz")
     return laser_z, quelle_x
+
+
+def kamerabild(aufbau, balken: Balken, hintergrund: Hintergrund, xs, pixel=(203, 152)):
+    """Was die Kamera über xs sieht, je Strahl: 0 Holz, 1 schwarze Platte, 2 anderes (nicht schwarz).
+
+    Lochkamera aufbau.abstand über der Sollage der Oberseite, hochkant (lange Sensorseite quer). Der Balken kommt aus
+    balken.flaeche (mit Krümmung, Verdrehung, Baumkante); was am Holz vorbeigeht, fällt auf die Platte oder daneben.
+    Geht ein Strahl neben einer Seite vorbei, trifft er die senkrechte Nachbarseite nicht, weil die Strahlen nach
+    außen laufen (Kamera über der Mitte); bei großer Schräglage kann das anders sein, dann zählt der Strahl als Holz,
+    wenn er die Fläche unterhalb noch trifft."""
+    k = aufbau.kamera
+    nu, nx = pixel
+    quer, laengs = k.sensor_x / k.brennweite, k.sensor_y / k.brennweite  # Steigung je Sensorkante
+    su = (np.arange(nu) + 0.5) / nu - 0.5
+    sx = (np.arange(nx) + 0.5) / nx - 0.5
+    du, dx = np.meshgrid(su * quer, sx * laengs, indexing="ij")
+    D = aufbau.abstand
+    w = np.zeros_like(du)
+    getroffen = np.zeros(du.shape, dtype=bool)
+    for _ in range(20):  # Fixpunkt: Strahl trifft die Oberfläche bei Tiefe D - w
+        t = D - np.nan_to_num(w, nan=0.0)
+        neu = balken.flaeche(xs + dx * t, du * t)
+        getroffen |= np.isfinite(neu)
+        w = np.where(np.isfinite(neu), neu, w)
+    # Liegt der Strahl auf irgendeiner Tiefe der Iteration über dem Holz, trifft er es (er läuft nach außen und
+    # unten; an der Baumkante springt der Fixpunkt sonst zwischen Holz und daneben)
+    holz = getroffen
+    t = D + 2 * balken.oben_halbe() + hintergrund.leiste
+    xb, ub = xs + dx * t, du * t
+    platte = (xb >= hintergrund.x_von) & (xb <= hintergrund.x_bis) & (np.abs(ub) <= hintergrund.breite / 2)
+    return np.where(holz, 0, np.where(platte, 1, 2))
+
+
+def kamerabild_png(bild, skala=4):
+    """Kamerabild als PIL-Bild: Holz braun, Platte schwarz, anderes rot. Längs nach rechts, quer nach unten."""
+    from PIL import Image
+
+    farben = np.array([FARBEN["balken"], (0.0, 0.0, 0.0), (0.9, 0.1, 0.1)])
+    rgb = (farben[bild] * 255).astype(np.uint8)
+    return Image.fromarray(rgb).resize((bild.shape[1] * skala, bild.shape[0] * skala), Image.Resampling.NEAREST)
+
+
+def anteil_fremd(aufbau, balken: Balken, hintergrund: Hintergrund, schritt=50.0, pixel=(101, 76)):
+    """Größter Anteil nicht schwarzer Bildpunkte (weder Holz noch Platte) über alle Kamerastände von 0 bis Länge."""
+    staende = np.arange(0.0, balken.laenge + 1e-9, schritt)
+    return max(float(np.mean(kamerabild(aufbau, balken, hintergrund, x, pixel) == 2)) for x in staende)
 
 
 def balken_netz(netz: Netz, b: Balken, a: Anordnung, schritt=20.0):
@@ -287,12 +339,16 @@ def laser_netz(netz: Netz, b: Balken, aufbau, a: Anordnung, quelle_x, laser_z):
     netz.dazu(punkte, [t[::-1] for t in tris], FARBEN["laserlicht"])
 
 
-def bauen(balken: Balken, punkte, aufbau=None, a: Anordnung | None = None, laengen: dict | None = None):
-    """Ganzes Modell: (punkte, dreiecke, farben). laengen bekommt die Längen von Säule, Ausleger, Längsstück."""
+def bauen(balken: Balken, punkte, aufbau=None, a: Anordnung | None = None, laengen: dict | None = None,
+          hintergrund: Hintergrund | None = None):
+    """Ganzes Modell: (punkte, dreiecke, farben). laengen bekommt die Längen von Säule, Ausleger, Längsstück.
+    Ohne hintergrund wird die Platte für diesen Balken gerechnet (größtes Maß beim Drehen)."""
     a = a or Anordnung()
     aufbau = aufbau or ls.Aufbau()
+    if hintergrund is None:
+        hintergrund = hintergrund_mass(aufbau, balken.laenge, max(balken.seite, balken.tiefe), a.leiste)[0]
     netz = Netz()
-    laser_z, quelle_x = mechanik(netz, a, laengen)
+    laser_z, quelle_x = mechanik(netz, a, laengen, hintergrund, 2 * balken.oben_halbe())
     balken_netz(netz, balken, a)
     if punkte is not None:
         scan_netz(netz, balken, punkte, a)
@@ -361,6 +417,23 @@ def main(ziel=None):
         ansicht3d.beschriften(bildchen, "Oberseite nach Messfehler (nach Referenzfahrt): blau 0,3 mm zu tief, weiß "
                               "richtig, rot 0,3 mm zu hoch · Mechanik wie Ebene 2, Spiel 0,1°").save(datei, optimize=True)
         dateien.append(datei)
+    # Kamerabilder am Balkenanfang: richtige Platte, und eine längs halbierte Siebdruckplatte bei 2,5 m Balken
+    platte = hintergrund_mass(a, b.laenge, max(b.seite, b.tiefe))[0]
+    print(f"schwarze Platte: {platte.x_bis - platte.x_von:.0f} x {platte.breite:.0f} mm, "
+          f"fremd höchstens {anteil_fremd(a, b, platte):.1%}")
+    from PIL import Image
+
+    lang = Balken(laenge=2500, drehung_lage=90)
+    halb = Hintergrund(0.0, 2500.0, 625.0, 40.0)
+    bilder = [kamerabild_png(kamerabild(a, replace(b, drehung_lage=90), platte, 0.0)),
+              kamerabild_png(kamerabild(a, lang, halb, 0.0))]
+    neu = Image.new("RGB", (bilder[0].width * 2 + 40, bilder[0].height), "white")
+    neu.paste(bilder[0], (0, 0))
+    neu.paste(bilder[1], (bilder[0].width + 40, 0))
+    datei = ziel / "kamerabild-anfang.png"
+    ansicht3d.beschriften(neu, "Kamera am Balkenanfang. Links: Platte nach Sichtfeld. Rechts: 2,5 m auf "
+                          "halber Siebdruckplatte. Rot = nicht schwarz").save(datei)
+    dateien.append(datei)
     for datei in dateien:
         print(datei)
     return dateien

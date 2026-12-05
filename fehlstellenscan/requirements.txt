@@ -7,3 +7,5 @@ opencv-python-headless==5.0.0.93
 pillow-heif==1.9.0
 # CAD-Modell und Zeichnungen der Scan-Konstruktion (konstruktion/), Jan 01.12.2026
 build123d==0.13.0
+# OpenBuilds-Teile (V-Slot, Gantry-Platte, Rollen, Nema 17) für das 3D-Modell in simulation/modell.py, Jan 05.12.2026
+bd_warehouse==0.4.0

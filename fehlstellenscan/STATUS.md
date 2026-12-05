@@ -1648,14 +1648,19 @@ holzbalkenscan, Reihe ISO 800 (Testbalken 261019 Seite A, BSH mit 7 Lamellen, 64
    Ecken (baumkanten, krummung_p, drehung_lage, versatz_*). lauf_ebene3.py schreibt docs/simulation-ebene3.md
    (einige Minuten), Tests tests/test_simulation_gesamt.py. Offen: Stirnflächen/schräge Enden, Oberflächenfehler,
    Anschluss an aufnahme/form.py (3D-Ansicht), Schatten an Rissen, Anfahren/Bremsen.
-   3D-Modell (05.12.2026, Jan „mit den Originalteilen, die wir kaufen wollen“): simulation/modell.py baut Henris
-   Aufbau aus den Stücklistenteilen in build123d nach (Maße von den Shopseiten, Annahmen im Kopf der Datei: Außenmaß
-   Gantry-Platte, Winkel, Anordnung), dazu der simulierte Balken und die gemessene Oberseite nach Fehler eingefärbt
-   (nach Referenzfahrt, Spiel 0,1°: Querstreifen = Rollenspiel). Erzeugen: `systemd-run --user --scope -p
-   MemoryMax=2500M .venv/bin/python -m simulation.modell` -> docs/simulation-modell/ (GLB, USDZ, drei Bilder).
-   Befund: Säule 390 + Ausleger 330 + Längsstück für den Laser 272 = 992 mm, passt knapp ins vierte 1-m-Profil.
-   Fertige CAD-Dateien: OpenBuilds-Teile auf GrabCAD (Anmeldung), Raspberry Pi nur PDF-Zeichnung, NEMA 17 meist
-   Marktplätze; bd_warehouse (parametrische OpenBuilds-Teile) wäre ein neues Paket, nicht installiert.
+   3D-Modell (05.12.2026, Jan „mit den Originalteilen, die wir kaufen wollen“, dann „bau das mit bd warehouse“):
+   simulation/modell.py, OpenBuilds-Teile aus bd_warehouse 0.4.0 (neu in requirements.txt, Jans Okay 05.12.):
+   VSlotLinearRail 2040, CBeamGantryPlate (77 x 77 x 6), XtremeSolidVWheel (Maß wie Dual-V, Form nicht exakt),
+   StepperMotor Nema17 40, LBracket. Kamera, Objektiv, Laser, Montageplatten nach Shopmaßen. Dazu der simulierte
+   Balken, die Oberseite nach Messfehler eingefärbt (nach Referenzfahrt, Spiel 0,1°: Querstreifen = Rollenspiel).
+   Schwarzer Hintergrund (Jan: Modelle sind auf Oberflächen vor Schwarz trainiert): Balken auf zwei schwarzen
+   Leisten (40) auf matt schwarzer Platte; hintergrund_mass rechnet die Platte aus dem Sichtfeld, kamerabild und
+   anteil_fremd prüfen je Kamerastand, dass nur Holz und Schwarz im Bild sind. Befunde: Platte mindestens 648 breit
+   und je Ende 248 länger als der Balken (bei 240er Maß senkrecht, Kamera 300 über der Oberseite); halbe
+   Siebdruckplatte 2500 x 625 reicht bis 2 m Balken; Böcke der Schiene müssen außerhalb der Platte stehen
+   (Schiene 300 neben dem Balken); viertes Profil: Säule 396 + Ausleger 330 + Längsstück 272 = 998 mm, sehr knapp.
+   Platte matt streichen (Siebdruck glänzt). Erzeugen: `systemd-run --user --scope -p MemoryMax=2500M
+   .venv/bin/python -m simulation.modell` (auf dem Server) -> docs/simulation-modell/ (GLB, USDZ, vier Bilder).
    Tests tests/test_simulation_modell.py.
 
 ## Gelernte Regeln
