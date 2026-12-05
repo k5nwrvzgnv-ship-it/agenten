@@ -39,6 +39,12 @@ def frame(t):
     return 1 + round(t * FPS)
 
 
+def knoten(x):
+    """Knoten einschalten (ab Blender 5 immer an, use_nodes dort veraltet)."""
+    if bpy.app.version < (5, 0, 0):
+        x.use_nodes = True
+
+
 def leeren():
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
@@ -59,9 +65,24 @@ def leer(name, ort=(0, 0, 0), eltern=None):
     return o
 
 
+def laserschalter():
+    """Knotengruppe mit einem Wert „an“ (1 = Laser an, 0 = aus), den alle Materialien mit Laserlinie teilen."""
+    g = bpy.data.node_groups.get("Laserschalter")
+    if g is None:
+        g = bpy.data.node_groups.new("Laserschalter", "ShaderNodeTree")
+        g.interface.new_socket(name="An", in_out="OUTPUT", socket_type="NodeSocketFloat")
+        wert = g.nodes.new("ShaderNodeValue")
+        wert.name = "an"
+        wert.outputs[0].default_value = 0.0
+        aus = g.nodes.new("NodeGroupOutput")
+        g.links.new(wert.outputs[0], aus.inputs[0])
+    return g
+
+
 def laserlinie(mat, ebene):
-    """Rote Linie im Material, wo die Laserebene (lokale x = 0 des Objekts ebene) die Fläche schneidet."""
-    mat.use_nodes = True
+    """Rote Linie im Material, wo die Laserebene (lokale x = 0 des Objekts ebene) die Fläche schneidet,
+    nur solange der Laserschalter an ist."""
+    knoten(mat)
     nt = mat.node_tree
     aus = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
     alt = aus.inputs["Surface"].links[0].from_socket if aus.inputs["Surface"].links else None
@@ -76,11 +97,17 @@ def laserlinie(mat, ebene):
     klein.operation = "LESS_THAN"
     klein.inputs[1].default_value = LINIE_M
     nt.links.new(betrag.outputs[0], klein.inputs[0])
+    schalter = nt.nodes.new("ShaderNodeGroup")
+    schalter.node_tree = laserschalter()
+    mal = nt.nodes.new("ShaderNodeMath")
+    mal.operation = "MULTIPLY"
+    nt.links.new(klein.outputs[0], mal.inputs[0])
+    nt.links.new(schalter.outputs[0], mal.inputs[1])
     licht = nt.nodes.new("ShaderNodeEmission")
     licht.inputs["Color"].default_value = (1.0, 0.02, 0.01, 1.0)
     licht.inputs["Strength"].default_value = 40.0
     mix = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(klein.outputs[0], mix.inputs[0])
+    nt.links.new(mal.outputs[0], mix.inputs[0])
     if alt is not None:
         nt.links.new(alt, mix.inputs[1])
     nt.links.new(licht.outputs[0], mix.inputs[2])
@@ -89,7 +116,7 @@ def laserlinie(mat, ebene):
 
 def holz_material(name, bild):
     mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
+    knoten(mat)
     nt = mat.node_tree
     bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
     bsdf.inputs["Roughness"].default_value = 0.8
@@ -137,7 +164,7 @@ def balken(d, ebene):
         for j, li in enumerate(poly.loop_indices):
             uv.data[li].uv = uvs[f][j]
     stirn = bpy.data.materials.new("Stirnholz")
-    stirn.use_nodes = True
+    knoten(stirn)
     next(n for n in stirn.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = \
         (0.45, 0.32, 0.2, 1)
     alle = []
@@ -163,8 +190,12 @@ def keys(obj, pfad, index, werte, art="LINEAR"):
     pref.keyframe_new_interpolation_type = art
     try:
         for f, w in werte:
-            getattr(obj, pfad)[index] = w
-            obj.keyframe_insert(data_path=pfad, index=index, frame=f)
+            if index is None:
+                setattr(obj, pfad, w)
+                obj.keyframe_insert(data_path=pfad, frame=f)
+            else:
+                getattr(obj, pfad)[index] = w
+                obj.keyframe_insert(data_path=pfad, index=index, frame=f)
     finally:
         pref.keyframe_new_interpolation_type = alt
 
@@ -187,7 +218,7 @@ def bauen():
     ebene.empty_display_type = "SINGLE_ARROW"
     # Laserlinie auch auf Schwarz (Platte, Leisten): dunkle Materialien aus fest.glb
     for m in bpy.data.materials:
-        if m.use_nodes and not m.name.startswith(("Holz", "Stirn")):
+        if m.node_tree is not None and not m.name.startswith(("Holz", "Stirn")):
             bsdf = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
             if bsdf is not None and max(bsdf.inputs["Base Color"].default_value[:3]) < 0.06:
                 bsdf.inputs["Roughness"].default_value = 1.0
@@ -227,7 +258,7 @@ def bauen():
     sonne.data.energy = 3.0
     if sc.world is None:
         sc.world = bpy.data.worlds.new("Welt")
-    sc.world.use_nodes = True
+    knoten(sc.world)
     hg = next((n for n in sc.world.node_tree.nodes if n.type == "BACKGROUND"), None)
     if hg is not None:
         hg.inputs["Color"].default_value = (0.35, 0.36, 0.38, 1)
@@ -237,13 +268,14 @@ def bauen():
     keys(schlitten, "location", 0, [(frame(k["t"]), k["x"] * MM) for k in kf])
     keys(drehung, "rotation_euler", 0, [(frame(k["t"]), math.radians(k["drehung"])) for k in kf])
     keys(drehung, "location", 2, [(frame(k["t"]), k["mitte_z"] * MM) for k in kf])
-    # Laser aus = Ebene 1 km weggeschoben (keine Linie im Bild), an = am Schlitten
+    # Laser an/aus: Wert „an“ im Laserschalter, sprunghaft
+    wert = laserschalter().nodes["an"].outputs[0]
     wechsel, vorher = [], None
     for k in kf:
         if k["laser"] != vorher:
-            wechsel.append((frame(k["t"]), 0.0 if k["laser"] else 1000.0))
+            wechsel.append((frame(k["t"]), 1.0 if k["laser"] else 0.0))
             vorher = k["laser"]
-    keys(ebene, "location", 0, wechsel, "CONSTANT")
+    keys(wert, "default_value", None, wechsel, "CONSTANT")
     namen = {"referenz": "Referenzfahrt", "fahrt": "Eilgang", "scan": "Scan Seite {}", "drehen": "Drehen auf Seite {}"}
     letzte = None
     for a in d["abschnitte"]:
