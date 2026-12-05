@@ -1648,6 +1648,15 @@ holzbalkenscan, Reihe ISO 800 (Testbalken 261019 Seite A, BSH mit 7 Lamellen, 64
    Ecken (baumkanten, krummung_p, drehung_lage, versatz_*). lauf_ebene3.py schreibt docs/simulation-ebene3.md
    (einige Minuten), Tests tests/test_simulation_gesamt.py. Offen: Stirnflächen/schräge Enden, Oberflächenfehler,
    Anschluss an aufnahme/form.py (3D-Ansicht), Schatten an Rissen, Anfahren/Bremsen.
+   3D-Modell (05.12.2026, Jan „mit den Originalteilen, die wir kaufen wollen“): simulation/modell.py baut Henris
+   Aufbau aus den Stücklistenteilen in build123d nach (Maße von den Shopseiten, Annahmen im Kopf der Datei: Außenmaß
+   Gantry-Platte, Winkel, Anordnung), dazu der simulierte Balken und die gemessene Oberseite nach Fehler eingefärbt
+   (nach Referenzfahrt, Spiel 0,1°: Querstreifen = Rollenspiel). Erzeugen: `systemd-run --user --scope -p
+   MemoryMax=2500M .venv/bin/python -m simulation.modell` -> docs/simulation-modell/ (GLB, USDZ, drei Bilder).
+   Befund: Säule 390 + Ausleger 330 + Längsstück für den Laser 272 = 992 mm, passt knapp ins vierte 1-m-Profil.
+   Fertige CAD-Dateien: OpenBuilds-Teile auf GrabCAD (Anmeldung), Raspberry Pi nur PDF-Zeichnung, NEMA 17 meist
+   Marktplätze; bd_warehouse (parametrische OpenBuilds-Teile) wäre ein neues Paket, nicht installiert.
+   Tests tests/test_simulation_modell.py.
 
 ## Gelernte Regeln
 - 19.11.2026: Rüdiger schreibt in der Gruppe im Stil der Gruppe: Du, locker, kurz, ohne Floskeln, fachlich genau (Anlass: Jan „so wie wir im Stil“).
