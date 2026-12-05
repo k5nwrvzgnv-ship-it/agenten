@@ -103,7 +103,9 @@ die können später als Dateien Eingabe werden).
   >1100 nm, XRF, Röntgen (StrlSchG, nur Referenzmessung). Rangliste 20 Positionen, Erweiterungsplan E1-E3. Abgeglichen mit
   Exposé FP1/FP2 (03.12.) und Transkript 03.12.: Rang 1-4 (Laser im Lauf, Bildregistrierung, Gocator-Referenz, ArUco/IMU)
   gehören zu Ausbaustufe 2 des Exposés, Pulsinduktion nach E1 (Metall ist FP-2-Klasse, Entnageln). Querschnitt laut
-  Exposé bis 260 x 180. Offen: viele Preise geschätzt, kein Sensor an Altholz im Durchschub validiert, nicht
+  Exposé bis 260 x 180. 04.12. auf Jans Wunsch gestrafft (rund 4.200 statt 7.700 Wörter, Tabellen, Liste „Nicht
+  verfolgen“; alle Einzelquellen stehen in den Notizen). Zum Lesen: docs/reports/Günstige Sensorik kurz.md und .pdf
+  (knapp 2 Seiten, Renderer-Art bericht; Jan: 13 Seiten liest keiner). Offen: viele Preise geschätzt, kein Sensor an Altholz im Durchschub validiert, nicht
   entschieden, ob die Erweiterungen ins Exposé gehören.
 - Entwurf Aufnahme-Apparatur für den Termin bei Felix am 27.11.2026 (22.11.2026, nicht entschieden):
   docs/entwurf-aufnahme-apparatur.md und unterlagen/apparatur-skizze.svg. Jans Vorgaben: Licht und Abstand fest,
@@ -1618,6 +1620,21 @@ holzbalkenscan, Reihe ISO 800 (Testbalken 261019 Seite A, BSH mit 7 Lamellen, 64
 8. Segmentierung (Jan 19.11.2026): erstes Seg-Modell fertig und ausgewertet (21.11.2026, Abschnitt „Erstes
    Seg-Modell“). Nächstes: Maße aus den Umrissen (gekippte Box, Ellipse, kleinster Durchmesser) als getestete
    Funktion. Test-Teil weiter unberührt.
+9. Stückliste Linearführung (04.12.2026): docs/konstruktion/stueckliste-linearfuehrung.md, echte Angebote vom
+   04.12. mit Link. Teil A 455,73 EUR mit Pi bzw. 320,73 EUR mit Laptop und USB-Kamera, Teil B 311,33 EUR; mit
+   Laptop passt alles knapp in 700 EUR (Versand teils offen). HQ Camera überall ausverkauft (Reichelt ab
+   15.01.2027). Mit dem lieferbaren 6-mm-Objektiv braucht es etwa 300 statt 250 mm Arbeitsabstand. Offen: Holz,
+   Versorgung 4,5-V-Laser und 12-V-Hubmagnet, Kugellager der V-Rollen.
+10. Simulation Ebene 1 (Jan 05.12.2026, „speedmode“): simulation/ (optik.py Sichtfeld, Schärfe, Tiefe je Pixel;
+   balken.py Balken mit Krümmung, Verdrehung, Baumkante; lichtschnitt.py Laserlinie abbilden, verrauschen,
+   zurückrechnen, auswerten; lauf.py schreibt docs/simulation-ebene1.md), Tests tests/test_simulation.py. Nur numpy.
+   Lauf: `systemd-run --user --scope -p MemoryMax=1500M .venv/bin/python -m simulation.lauf` (rund 5 min).
+   Befunde für Henris Linearführung: 2028x1520 mit 40/s ist der passende Modus (Querschnitt alle 1,25 mm bei
+   50 mm/s); 1332x990 mit 120/s sieht die 240er Seite nicht ganz; Zufallsrauschen ist für Krümmung/Verdrehung
+   nach Norm kein Problem, begrenzen werden systematische Fehler (Ebene 2); beim Drehen eines 240x180-Balkens an
+   einem hinteren Anschlag springt die Seite 60 mm und fällt aus der Schärfe (f/4). Annahmen: Laser 30°, f/4,
+   Linienrauschen 0,3 px blau / 1 px rot, ideale Kalibrierung. Geplant: Ebene 2 Bewegung und Mechanik
+   (Führung, Riemen, Schwingung, Messrad), Ebene 3 Gesamtablauf mit vier Seiten und echter Auswertung.
 
 ## Gelernte Regeln
 - 19.11.2026: Rüdiger schreibt in der Gruppe im Stil der Gruppe: Du, locker, kurz, ohne Floskeln, fachlich genau (Anlass: Jan „so wie wir im Stil“).
