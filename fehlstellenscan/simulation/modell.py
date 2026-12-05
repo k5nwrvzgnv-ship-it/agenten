@@ -121,10 +121,11 @@ def profil(laenge, achse, liegend=True):
 
 
 def mechanik(netz: Netz, a: Anordnung, laengen: dict | None = None, hintergrund: Hintergrund | None = None,
-             balken_hoehe: float = 180.0):
+             balken_hoehe: float = 180.0, schlitten: Netz | None = None):
     """Schiene, Unterbau, Schlitten, Säule, Ausleger, Kamera, Laser, Motor, Riemen, Auflage mit schwarzer Platte.
 
-    laengen: dict, in das die Längen der Profilstücke aus dem vierten 1-m-Profil geschrieben werden."""
+    laengen: dict, in das die Längen der Profilstücke aus dem vierten 1-m-Profil geschrieben werden.
+    schlitten: eigenes Netz für alles, was mit dem Schlitten fährt (Blender-Szene), sonst alles in netz."""
     from bd_warehouse.open_builds import CBeamGantryPlate, LBracket, StepperMotor, XtremeSolidVWheel
     from build123d import Box, Cylinder, Pos, Rot
 
@@ -137,41 +138,42 @@ def mechanik(netz: Netz, a: Anordnung, laengen: dict | None = None, hintergrund:
     # Schiene: drei Profile 2040, 40 breit liegend, Oberkante zs + 20
     for i in range(3):
         netz.form(Pos(a.schiene_start + 1000 * i, ys, zs + 10) * profil(999.5, "x"), "alu")
+    ns = netz if schlitten is None else schlitten
     # Schlitten: Gantry-Platte oben, vier Rollen in den seitlichen Nuten des 40er Profils
     xs = a.schlitten_x
     platte_z = zs + 20 + 8
-    netz.form(Pos(xs, ys, platte_z) * CBeamGantryPlate(), "alu_dunkel")
+    ns.form(Pos(xs, ys, platte_z) * CBeamGantryPlate(), "alu_dunkel")
     for dx in (-28, 28):
         for dy in (-1, 1):
-            netz.form(Pos(xs + dx, ys + dy * (20 + 11.95 - 2.5), zs + 10) * XtremeSolidVWheel(), "kunststoff")
-            netz.form(Pos(xs + dx, ys + dy * (20 + 11.95 - 2.5), (zs + 10 + platte_z) / 2) *
+            ns.form(Pos(xs + dx, ys + dy * (20 + 11.95 - 2.5), zs + 10) * XtremeSolidVWheel(), "kunststoff")
+            ns.form(Pos(xs + dx, ys + dy * (20 + 11.95 - 2.5), (zs + 10 + platte_z) / 2) *
                       Cylinder(2.5, platte_z - zs - 10), "alu")
     # Säule (senkrecht), Ausleger (quer über den Balken), darunter ein Längsstück für Kamera und Laser
     kamera_z = a.hoehe_oben + 300.0
     arm_z = kamera_z + 34 + 2 + 4 + 20 + 10  # Objektiv, Platine, Montageplatte, Längsstück, halber Ausleger
     saeule_l = arm_z + 10 - (platte_z + 6)
-    netz.form(Pos(xs, ys, platte_z + 6) * profil(saeule_l, "z"), "alu")
+    ns.form(Pos(xs, ys, platte_z + 6) * profil(saeule_l, "z"), "alu")
     arm_l = -ys + 30
-    netz.form(Pos(xs, ys + 20, arm_z) * profil(arm_l, "y"), "alu")
+    ns.form(Pos(xs, ys + 20, arm_z) * profil(arm_l, "y"), "alu")
     # OpenBuilds-Winkel: Säule auf der Platte, Ausleger an der Säule
     for dx, drehung in ((-10, 180), (10, 0)):
-        netz.form(Pos(xs + dx, ys, platte_z + 6) * Rot(0, 0, drehung) * LBracket(), "alu_dunkel")
-    netz.form(Pos(xs - 10, ys + 20, arm_z - 10) * Rot(0, 180, 90) * LBracket(), "alu_dunkel")
+        ns.form(Pos(xs + dx, ys, platte_z + 6) * Rot(0, 0, drehung) * LBracket(), "alu_dunkel")
+    ns.form(Pos(xs - 10, ys + 20, arm_z - 10) * Rot(0, 180, 90) * LBracket(), "alu_dunkel")
     winkel = 30.0
     sx, cz = math.sin(math.radians(winkel)), math.cos(math.radians(winkel))
     platte_unten = arm_z - 10 - 20 - 4
     laser_z = platte_unten - 3 - 45 * cz  # Austritt unten; die Laserebene trifft die Oberseite unter der Kamera
     quelle_x = xs + (laser_z - a.hoehe_oben) * math.tan(math.radians(winkel))
     laengs_von, laengs_bis = xs - 40, quelle_x + 45 * sx + 40
-    netz.form(Pos(laengs_von, 0, arm_z - 20) * profil(laengs_bis - laengs_von, "x"), "alu")
+    ns.form(Pos(laengs_von, 0, arm_z - 20) * profil(laengs_bis - laengs_von, "x"), "alu")
     # Kamera: Montageplatte unter dem Längsstück, Platine, Objektiv nach unten
-    netz.form(Pos(xs, 0, platte_unten + 2) * Box(76, 38, 4), "alu")
-    netz.form(Pos(xs, 0, kamera_z + 34 + 1) * Box(38, 38, 2), "platine")
-    netz.form(Pos(xs, 0, kamera_z + 17) * Cylinder(15, 34), "kunststoff")
+    ns.form(Pos(xs, 0, platte_unten + 2) * Box(76, 38, 4), "alu")
+    ns.form(Pos(xs, 0, kamera_z + 34 + 1) * Box(38, 38, 2), "platine")
+    ns.form(Pos(xs, 0, kamera_z + 17) * Cylinder(15, 34), "kunststoff")
     # Laser, um 30° in Fahrtrichtung geneigt
-    netz.form(Pos(quelle_x + 22.5 * sx, 0, laser_z + 22.5 * cz) * Rot(0, winkel, 0) * Cylinder(6, 45), "laser")
-    netz.form(Pos(quelle_x + 45 * sx, 0, platte_unten + 2) * Box(76, 38, 4), "alu")
-    netz.form(Pos(quelle_x + 45 * sx, 0, (platte_unten + laser_z + 45 * cz) / 2) *
+    ns.form(Pos(quelle_x + 22.5 * sx, 0, laser_z + 22.5 * cz) * Rot(0, winkel, 0) * Cylinder(6, 45), "laser")
+    ns.form(Pos(quelle_x + 45 * sx, 0, platte_unten + 2) * Box(76, 38, 4), "alu")
+    ns.form(Pos(quelle_x + 45 * sx, 0, (platte_unten + laser_z + 45 * cz) / 2) *
               Box(14, 20, max(platte_unten - laser_z - 45 * cz, 1.0)), "alu_dunkel")
     laengen["saeule"], laengen["ausleger"], laengen["laengs"] = saeule_l, arm_l, laengs_bis - laengs_von
     # Motor am Schienenanfang (Welle nach oben), Umlenkung am Ende, Riemen obenauf

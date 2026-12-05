@@ -1662,6 +1662,20 @@ holzbalkenscan, Reihe ISO 800 (Testbalken 261019 Seite A, BSH mit 7 Lamellen, 64
    Platte matt streichen (Siebdruck glänzt). Erzeugen: `systemd-run --user --scope -p MemoryMax=2500M
    .venv/bin/python -m simulation.modell` (auf dem Server) -> docs/simulation-modell/ (GLB, USDZ, vier Bilder).
    Tests tests/test_simulation_modell.py.
+   Blender (05.12.2026, Jan „in blender packen, auch die Bewegung bzw. Steuerung simulieren, Balken aus der
+   Galerie“, Blender auf Jans Mac): simulation/steuerung.py = Ablauf als Befehle wie später am Pi (Referenzfahrt
+   zweistufig, je Seite Eilgang zum Anfang, Laser+Kamera an, Scan 30 mm/s, aus, zurück, Drehen von Hand 20 s),
+   ausfuehren() mit Trapezrampen und den Prüfungen der echten Steuerung (Referenz zuerst, Endschalter,
+   Schrittfrequenz, Drehen nur mit Laser aus), keyframes() für Blender. simulation/blender_export.py schreibt nach
+   data/blender/<Balken>/ (nicht im Repo): fest.glb, schlitten.glb (Schlitten bei x = 0), bilder/ (Seitenkacheln
+   der Galerie), szene.json, blender_szene.py. Ohne Argument der erste Galerie-Balken mit vier brauchbaren Seiten
+   (koerper.json ohne „grund“): auf dem Server nur B006 (2023 x 203 x 80; B004/B007/B008 haben verworfene Seiten,
+   B009 ff. ohne Körper auf dem Server). Am Mac: `Blender --python blender_szene.py` baut die Szene (Laserlinie
+   per Material an der geneigten Laserebene, HQ-Kamera mit echten Maßen, Marker je Abschnitt) und speichert
+   scanner_B006.blend. Ergebnis B006: 7,2 min je Balken (Scan 4,6, Drehen 1,0), 11.036 Bilder, alle 0,75 mm.
+   Kamera bleibt auf fester Höhe: liegt die schmale Seite (80) oben, ist sie 123 mm weiter weg (423 statt 300),
+   die Laserlinie trifft 71 mm früher (Scanbereich verschoben). blender_szene.py noch nicht in Blender gelaufen
+   (kein Blender auf dem Server). Tests tests/test_simulation_steuerung.py.
 
 ## Gelernte Regeln
 - 19.11.2026: Rüdiger schreibt in der Gruppe im Stil der Gruppe: Du, locker, kurz, ohne Floskeln, fachlich genau (Anlass: Jan „so wie wir im Stil“).
