@@ -1633,8 +1633,16 @@ holzbalkenscan, Reihe ISO 800 (Testbalken 261019 Seite A, BSH mit 7 Lamellen, 64
    50 mm/s); 1332x990 mit 120/s sieht die 240er Seite nicht ganz; Zufallsrauschen ist für Krümmung/Verdrehung
    nach Norm kein Problem, begrenzen werden systematische Fehler (Ebene 2); beim Drehen eines 240x180-Balkens an
    einem hinteren Anschlag springt die Seite 60 mm und fällt aus der Schärfe (f/4). Annahmen: Laser 30°, f/4,
-   Linienrauschen 0,3 px blau / 1 px rot, ideale Kalibrierung. Geplant: Ebene 2 Bewegung und Mechanik
-   (Führung, Riemen, Schwingung, Messrad), Ebene 3 Gesamtablauf mit vier Seiten und echter Auswertung.
+   Linienrauschen 0,3 px blau / 1 px rot, ideale Kalibrierung.
+   Ebene 2 (05.12.2026): simulation/mechanik.py (Schiene aus 1-m-Profilen mit Stößen, Holzunterbau-Verzug,
+   Durchbiegung unter dem Kopf, Rollenspiel mit Hebel, Ausleger-Schwingung durch den Schrittmotor, Weggeber
+   Schritte/Messrad, Durchbiegung des Balkens), Kopflage in lichtschnitt.scanne (stoerung), Referenzfahrt
+   (lage_je_stand, korrigiere). lauf_ebene2.py schreibt docs/simulation-ebene2.md (rund 3 min), Tests
+   tests/test_simulation_mechanik.py. Befunde: Unterbau-Verzug dominiert (2 mm -> 1 mm Krümmungsfehler), Referenzfahrt
+   mit geradem Prüfbalken nimmt ihn heraus; Rollenspiel ab 0,1° nicht korrigierbar; Ausleger-Resonanz bei rund
+   54 mm/s (30 oder 80 mm/s fahren); Messrad nur kalibriert (sonst 6 mm am Ende), Schritte zählen 0,5 mm. Alle
+   Mechanikwerte geschätzt. Offen: Ebene 3 Gesamtablauf (vier Seiten zum Querschnitt, echte Auswertung),
+   Schatten an Rissen, Anfahren/Bremsen.
 
 ## Gelernte Regeln
 - 19.11.2026: Rüdiger schreibt in der Gruppe im Stil der Gruppe: Du, locker, kurz, ohne Floskeln, fachlich genau (Anlass: Jan „so wie wir im Stil“).

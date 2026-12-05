@@ -60,8 +60,37 @@ def zurueckrechnen(aufbau, xs, pu, px):
     return xs + dx * t, du * t, aufbau.abstand - t
 
 
-def scanne(aufbau, balken, rng=None, x_von=None, x_bis=None):
-    """Fährt die Seite ab. Liefert dict mit Arrays je Punkt: xs (Schlitten), x/u/w wahr und gemessen."""
+def treffer_kopf(aufbau, balken, R, T, u_kopf):
+    """Auftreffpunkte bei beliebiger Lage des Messkopfs.
+
+    Kopfrahmen: Kamera im Ursprung, blickt nach -z; Laserebene x' = (z' + abstand) * tan(a).
+    Welt = R @ Kopf + T. Liefert Kopfkoordinaten (x', u', z') und Weltpunkte (x, u, w), NaN neben dem Balken.
+    """
+    ta = _strahl(aufbau, 0)
+    D = aufbau.abstand
+    u_kopf = np.asarray(u_kopf, dtype=float)
+    zk = np.full(u_kopf.shape, -D)
+    steig = R[2, 0] * ta + R[2, 2]
+    for _ in range(8):
+        kopf = np.stack([(zk + D) * ta, u_kopf, zk])
+        welt = R @ kopf + T[:, None]
+        w = balken.flaeche(np.clip(welt[0], 0, balken.laenge), welt[1])
+        zk = zk - np.nan_to_num(welt[2] - w) / steig
+    kopf = np.stack([(zk + D) * ta, u_kopf, zk])
+    welt = R @ kopf + T[:, None]
+    w = balken.flaeche(np.clip(welt[0], 0, balken.laenge), welt[1])
+    weg = ~np.isfinite(w) | (np.abs(welt[2] - np.nan_to_num(w)) > 1e-3)
+    welt[:, weg] = np.nan
+    return kopf, welt
+
+
+def scanne(aufbau, balken, rng=None, x_von=None, x_bis=None, stoerung=None, zeilen_schritt=1):
+    """Fährt die Seite ab. Liefert dict mit Arrays je Punkt.
+
+    xs = Stand laut Weggeber (das, was das System kennt), xs_wahr = wirklicher Stand, x/u/w wahrer Punkt,
+    xm/um/wm zurückgerechneter Punkt. stoerung(xs_wahr) -> (xs_mess, R, dT) aus simulation.mechanik;
+    ohne stoerung fährt der Kopf ideal.
+    """
     rng = rng or np.random.default_rng(0)
     k = aufbau.kamera
     schritt = optik.querschnitt_abstand(k, aufbau.geschwindigkeit)
@@ -69,69 +98,104 @@ def scanne(aufbau, balken, rng=None, x_von=None, x_bis=None):
     x_bis = balken.laenge if x_bis is None else x_bis
     staende = np.arange(x_von + schritt / 2, x_bis, schritt)
     feld_u = optik.sichtfeld(k, aufbau.abstand)[0]
-    zeilen = np.arange(-k.pixel_x / 2, k.pixel_x / 2) + 0.5
+    zeilen = np.arange(-k.pixel_x / 2, k.pixel_x / 2, zeilen_schritt) + 0.5
     # Pixelzeilen auf die Sollfläche projiziert (Näherung für die Abtastung längs der Linie)
     u_soll = zeilen * optik.mm_pro_pixel(k, aufbau.abstand)
-    teile = {n: [] for n in ("xs", "x", "u", "w", "xm", "um", "wm")}
-    for xs in staende:
-        x, u, w = treffer(aufbau, balken, xs, u_soll)
-        ok = np.isfinite(w) & (np.abs(u) <= feld_u / 2)
-        x, u, w = x[ok], u[ok], w[ok]
-        pu, px = abbilden(aufbau, xs, x, u, w)
+    u_soll = u_soll[np.abs(u_soll) <= feld_u / 2]
+    namen = ("xs", "xs_wahr", "x", "u", "w", "xm", "um", "wm")
+    teile = {n: [] for n in namen}
+    for xs_wahr in staende:
+        if stoerung is None:
+            xs, R, dT = xs_wahr, np.eye(3), np.zeros(3)
+        else:
+            xs, R, dT = stoerung(xs_wahr)
+        T = np.array([xs_wahr, 0.0, aufbau.abstand]) + dT
+        kopf, welt = treffer_kopf(aufbau, balken, R, T, u_soll)
+        ok = np.isfinite(welt[2])
+        kopf, welt = kopf[:, ok], welt[:, ok]
+        tief = -kopf[2]
+        pu = k.brennweite * kopf[1] / tief / k.pitch
+        px = k.brennweite * kopf[0] / tief / k.pitch
         px = px + aufbau.versatz_px + rng.normal(0, aufbau.rauschen_px, px.shape)
         xm, um, wm = zurueckrechnen(aufbau, xs, pu, px)
-        for n, v in (("xs", np.full(x.shape, xs)), ("x", x), ("u", u), ("w", w), ("xm", xm), ("um", um), ("wm", wm)):
-            teile[n].append(v)
+        n = welt.shape[1]
+        for name, v in (("xs", np.full(n, xs)), ("xs_wahr", np.full(n, xs_wahr)), ("x", welt[0]), ("u", welt[1]),
+                        ("w", welt[2]), ("xm", xm), ("um", um), ("wm", wm)):
+            teile[name].append(v)
     return {n: np.concatenate(v) if v else np.empty(0) for n, v in teile.items()}
+
+
+def lage_je_stand(punkte, seite):
+    """Je Stand (xs) die Gerade w = a u + b über die Seitenmitte. Liefert Arrays xs, a, b."""
+    xs_alle = punkte["xs"]
+    reihenfolge = np.argsort(xs_alle, kind="stable")
+    xs_sort = xs_alle[reihenfolge]
+    grenzen = np.flatnonzero(np.diff(xs_sort)) + 1
+    staende, a_l, b_l = [], [], []
+    for idx in np.split(reihenfolge, grenzen):
+        u, w = punkte["um"][idx], punkte["wm"][idx]
+        kern = np.abs(u) < 0.3 * seite
+        if kern.sum() < 10:
+            continue
+        a, b = np.polyfit(u[kern], w[kern], 1)
+        staende.append(xs_alle[idx[0]])
+        a_l.append(a)
+        b_l.append(b)
+    return np.array(staende), np.array(a_l), np.array(b_l)
+
+
+def korrigiere(punkte, referenz):
+    """Zieht die Lage einer Referenzfahrt (gerader Prüfbalken, gleiche Führung) je Stand ab.
+
+    referenz = lage_je_stand(...) der Referenzfahrt. Liefert neue Punkte mit korrigiertem wm.
+    """
+    xs_r, a_r, b_r = referenz
+    a = np.interp(punkte["xs"], xs_r, a_r)
+    b = np.interp(punkte["xs"], xs_r, b_r)
+    neu = dict(punkte)
+    neu["wm"] = punkte["wm"] - (a * punkte["um"] + b)
+    return neu
 
 
 def auswerten(aufbau, balken, punkte):
     """Kennzahlen gegen die Wahrheit."""
     k = aufbau.kamera
-    fehler = punkte["wm"] - punkte["w"]
-    staende = np.unique(punkte["xs"])
-    # je Querschnitt: Gerade w = a u + b über die Seitenmitte (ohne Baumkante) -> Drehwinkel und Lage
-    lagen, winkel, hoehen = [], [], []
+    # Tiefenfehler an der gemessenen Stelle, nur Seitenmitte (an Fehlkante und Nachbarseite ist die Fläche steil,
+    # dort würde ein kleiner Querfehler als großer Tiefenfehler zählen)
+    soll = balken.flaeche(np.clip(punkte["xm"], 0, balken.laenge), punkte["um"])
+    fehler = np.where(np.abs(punkte["um"]) < 0.3 * balken.seite, punkte["wm"] - soll, np.nan)
+    fehler = fehler[np.isfinite(fehler)]
+    laengs = punkte["xm"] - punkte["x"]
+    xs, a, b = lage_je_stand(punkte, balken.seite)
     toleranz = max(0.3, 4 * aufbau.rauschen_px * optik.tiefe_pro_pixel(k, aufbau.abstand, aufbau.laserwinkel_grad))
-    for xs in staende:
-        m = punkte["xs"] == xs
-        u, w, x = punkte["um"][m], punkte["wm"][m], punkte["xm"][m]
-        rand = 0.3 * balken.seite
-        kern = np.abs(u) < rand
-        if kern.sum() < 10:
-            continue
-        a, b = np.polyfit(u[kern], w[kern], 1)
-        winkel.append(math.degrees(math.atan(a)))
-        lagen.append((float(np.mean(x)), b))
-        # Punkte auf der ebenen Fläche (ohne Fehlkante, ohne Nachbarseite); Toleranz nach dem Tiefenrauschen
-        eben = np.abs(w - (a * u + b)) < toleranz
-        hoehen.append((u[eben].max() - u[eben].min()) * math.sqrt(1 + a * a))
-    lagen = np.array(lagen)
+    hoehen = []
+    for i in range(0, len(xs), max(1, len(xs) // 200)):  # Seitenbreite an bis zu 200 Ständen
+        m = punkte["xs"] == xs[i]
+        u, w = punkte["um"][m], punkte["wm"][m]
+        eben = np.abs(w - (a[i] * u + b[i])) < toleranz
+        if eben.any():
+            hoehen.append((u[eben].max() - u[eben].min()) * math.sqrt(1 + a[i] ** 2))
     # Krümmung: Parabel durch die Lage der Seite über x, Pfeilhöhe = Scheitel gegen Sehne der Enden
-    krummung = float("nan")
-    if len(lagen) >= 3:
-        x, b = lagen[:, 0], lagen[:, 1]
-        c2, c1, c0 = np.polyfit(x, b, 2)
-        L = balken.laenge
+    krummung = verdrehung = float("nan")
+    L = balken.laenge
+    if len(xs) >= 3:
+        c2 = np.polyfit(xs, b, 2)[0]
         krummung = float(-c2 * L * L / 4)
-    verdrehung = float("nan")
-    if len(winkel) >= 2:
-        steig = np.polyfit(lagen[:, 0], np.radians(winkel), 1)[0]
-        verdrehung = float(math.degrees(steig * balken.laenge))
+        verdrehung = float(math.degrees(np.polyfit(xs, np.arctan(a), 1)[0] * L))
     return {
-        "punkte": int(fehler.size),
-        "querschnitte": int(len(staende)),
+        "punkte": int(punkte["wm"].size),
+        "querschnitte": int(len(np.unique(punkte["xs"]))),
         "querschnitt_abstand": optik.querschnitt_abstand(k, aufbau.geschwindigkeit),
         "tiefe_rms": float(np.sqrt(np.mean(fehler ** 2))) if fehler.size else float("nan"),
         "tiefe_mittel": float(np.mean(fehler)) if fehler.size else float("nan"),
+        "tiefe_p99": float(np.percentile(np.abs(fehler), 99)) if fehler.size else float("nan"),
+        "laengs_p99": float(np.nanpercentile(np.abs(laengs), 99)) if laengs.size else float("nan"),
         "krummung_gemessen": krummung,
         "krummung_wahr": balken.krummung,
         "verdrehung_gemessen": verdrehung,
         "verdrehung_wahr": balken.verdrehung_grad,
         "seite_gemessen": float(np.median(hoehen)) if hoehen else float("nan"),  # ebene Breite der Seite
         "seite_wahr": balken.seite - balken.baumkante,
-        "w_min": float(np.nanmin(punkte["w"])) if fehler.size else float("nan"),
-        "w_max": float(np.nanmax(punkte["w"])) if fehler.size else float("nan"),
     }
 
 
@@ -165,4 +229,5 @@ def pruefe_aufbau(aufbau, balken, bezug_tiefe=None):
     }
 
 
-__all__ = ["Aufbau", "Balken", "treffer", "abbilden", "zurueckrechnen", "scanne", "auswerten", "pruefe_aufbau"]
+__all__ = ["Aufbau", "Balken", "treffer", "treffer_kopf", "abbilden", "zurueckrechnen", "scanne", "lage_je_stand",
+           "korrigiere", "auswerten", "pruefe_aufbau"]
