@@ -1641,8 +1641,13 @@ holzbalkenscan, Reihe ISO 800 (Testbalken 261019 Seite A, BSH mit 7 Lamellen, 64
    tests/test_simulation_mechanik.py. Befunde: Unterbau-Verzug dominiert (2 mm -> 1 mm Krümmungsfehler), Referenzfahrt
    mit geradem Prüfbalken nimmt ihn heraus; Rollenspiel ab 0,1° nicht korrigierbar; Ausleger-Resonanz bei rund
    54 mm/s (30 oder 80 mm/s fahren); Messrad nur kalibriert (sonst 6 mm am Ende), Schritte zählen 0,5 mm. Alle
-   Mechanikwerte geschätzt. Offen: Ebene 3 Gesamtablauf (vier Seiten zum Querschnitt, echte Auswertung),
-   Schatten an Rissen, Anfahren/Bremsen.
+   Mechanikwerte geschätzt.
+   Ebene 3 (05.12.2026): simulation/gesamt.py (vier Durchgänge mit Drehfehlern von Hand, Auswertung nur aus den
+   Laserpunkten: Kanten über Tiefensprung, Baumkanten, Ausrichtung längs an den Balkenenden, Breite/Höhe,
+   Baumkante je Ecke, Volumen, Krümmung in beiden Richtungen, Verdrehung), balken.py jetzt mit vier Seiten und
+   Ecken (baumkanten, krummung_p, drehung_lage, versatz_*). lauf_ebene3.py schreibt docs/simulation-ebene3.md
+   (einige Minuten), Tests tests/test_simulation_gesamt.py. Offen: Stirnflächen/schräge Enden, Oberflächenfehler,
+   Anschluss an aufnahme/form.py (3D-Ansicht), Schatten an Rissen, Anfahren/Bremsen.
 
 ## Gelernte Regeln
 - 19.11.2026: Rüdiger schreibt in der Gruppe im Stil der Gruppe: Du, locker, kurz, ohne Floskeln, fachlich genau (Anlass: Jan „so wie wir im Stil“).

@@ -35,7 +35,7 @@ def treffer(aufbau, balken, xs, u):
     u = np.asarray(u, dtype=float)
     x = np.full(u.shape, float(xs))
     for _ in range(6):  # Fixpunkt: Balken ändert sich längs nur langsam
-        w = balken.flaeche(np.clip(x, 0, balken.laenge), u)
+        w = balken.flaeche(x, u)
         x = xs + np.nan_to_num(w) * ta
     return x, u, w
 
@@ -74,11 +74,11 @@ def treffer_kopf(aufbau, balken, R, T, u_kopf):
     for _ in range(8):
         kopf = np.stack([(zk + D) * ta, u_kopf, zk])
         welt = R @ kopf + T[:, None]
-        w = balken.flaeche(np.clip(welt[0], 0, balken.laenge), welt[1])
+        w = balken.flaeche(welt[0], welt[1])
         zk = zk - np.nan_to_num(welt[2] - w) / steig
     kopf = np.stack([(zk + D) * ta, u_kopf, zk])
     welt = R @ kopf + T[:, None]
-    w = balken.flaeche(np.clip(welt[0], 0, balken.laenge), welt[1])
+    w = balken.flaeche(welt[0], welt[1])
     weg = ~np.isfinite(w) | (np.abs(welt[2] - np.nan_to_num(w)) > 1e-3)
     welt[:, weg] = np.nan
     return kopf, welt
@@ -162,7 +162,7 @@ def auswerten(aufbau, balken, punkte):
     k = aufbau.kamera
     # Tiefenfehler an der gemessenen Stelle, nur Seitenmitte (an Fehlkante und Nachbarseite ist die Fläche steil,
     # dort würde ein kleiner Querfehler als großer Tiefenfehler zählen)
-    soll = balken.flaeche(np.clip(punkte["xm"], 0, balken.laenge), punkte["um"])
+    soll = balken.flaeche(punkte["xm"], punkte["um"])
     fehler = np.where(np.abs(punkte["um"]) < 0.3 * balken.seite, punkte["wm"] - soll, np.nan)
     fehler = fehler[np.isfinite(fehler)]
     laengs = punkte["xm"] - punkte["x"]
