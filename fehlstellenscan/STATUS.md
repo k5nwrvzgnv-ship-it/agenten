@@ -32,6 +32,16 @@ die können später als Dateien Eingabe werden).
   „senden“, neuer Version und /zurueck Zeichnungssatz, Kosten, Bilder und Handy-Modell (gruppe_logik.SATZ_DATEIEN).
   pruefen.sh: shared/agentkit test_schreibschutz war vorher rot (aufnahme/app ohne Schreibschutz, Sache des Hauptordners).
 
+- Training altholz-2 (06.12.2026, Jan „neues Training“, speedmode; über Chrome auf neurolign.meldro.de gestartet, läuft
+  auf dem Mac): alle Balken außer BSH B007/B008 fertig gelabelt (183 Fotos). Aufteilung vorher schief (Prüfung 39 % der
+  Objekte, nur B006; B005 zusätzlich im Härtetest, Ast/Ast mit Riss zu zwei Dritteln in der Prüfung). Neu: Prüfung B004
+  und B007 (22 %), Härtetest wieder nur B023/B025 (134 Objekte, vergleichbar mit den Nachtläufen), Rest Training
+  (1.356 Objekte, vorher 851). Lauf yolo11n-seg, 150 Epochen (Geduld 50), nur Altholz = Rezept von nacht-n150 mit mehr
+  Daten. Ergebnis offen. Rückgängig: Teile in der Balkenliste der Trainingsseite (B005 war Nur Test, B006/B024/B026
+  Prüfung). Härtetest jetzt klein (6 Fotos), Zahlen streuen. Notiz für Code: Abgleich runter (ABGLEICH_S 300 s) reicht
+  nicht für einen vollen Abgleich, erster Start brach ab, zweiter lief; Vorschlag: Grenze höher oder BSH-Rohfotos ohne
+  Labels auslassen.
+
 ## Ziele und Wettbewerb (Jan 12.11.2026)
 - Ziele: (1) Forschungsprojekt HNEE. (2) Mit Prototyp und Projekt auf die Ausschreibung der TU für einen
   Altholz-Scanner bewerben. (3) BSH-Werken einen Scanner vor dem Kappen zur Endloslamelle vorschlagen.
