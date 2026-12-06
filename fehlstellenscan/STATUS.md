@@ -38,13 +38,12 @@ die können später als Dateien Eingabe werden).
   sägerau B013, B016, B017 (nur 72 Objekte); Altholz verwittert B015, B025-B027. Ziel-Aufteilung: Prüfung B004, B007;
   Härtetest B019, B020 (gehobelt), B027 (verwittert), 86 Objekte; alles andere Training, auch B023/B025 (BSH und
   verwittert sind zu selten, um sie dem Training zu nehmen). Sägerau bleibt ganz im Training, Lücke: erst mit mehr
-  sägerauen Fotos ein Balken davon in den Härtetest. Stand: B023/B025 sind Training, B019/B020/B027 noch nicht Härtetest,
-  weil der Mac sie beim Start von altholz-2 auf fest gesetzt hat (altholz-2 nach Epoche 2 abgebrochen, wertlos).
-  Wartet auf Jan am Mac: aufnahme/ holen, in ~/fehlstellenscan/aufnahmen/teile.json fest zurücksetzen, Dienst neu
-  starten; danach Teile setzen und neu starten (yolo11n-seg, 150 Epochen, nur Altholz). Vorschlag Code: fest erst
-  nach fertigem Lauf, nicht schon beim Start.
+  sägerauen Fotos ein Balken davon in den Härtetest. Stand 06.12. abends: Aufteilung gesetzt (Training 1.404, Prüfung 383,
+  Härtetest 86 Objekte), Training altholz-3 läuft auf dem Mac (yolo11n-seg, 150 Epochen, Geduld 50, nur Altholz, 137/41/5
+  Fotos), Ergebnis offen. altholz-2 war nach Epoche 2 abgebrochen (wertlos); Jan hat am Mac den Code geholt und fest
+  zurückgesetzt. Vorschlag Code: fest erst nach fertigem Lauf, nicht schon beim Start.
 - Abgleich runter vor dem Training darf jetzt 20 statt 5 Minuten dauern (server.py ABGLEICH_S 1200, 06.12.2026, Jan
-  „ja, anheben“); Server-Dienst neu gestartet, Mac braucht den neuen Code noch. Erster Start brach am 06.12. mit 5 Minuten ab.
+  „ja, anheben“); Server-Dienst neu gestartet, Mac hat den neuen Code (06.12.). Erster Start brach am 06.12. mit 5 Minuten ab.
 - GPU-Server von einem Bekannten Jans (06.12.2026 genannt, Zugang und Ausstattung offen): könnte das Training vom Mac
   übernehmen.
 
