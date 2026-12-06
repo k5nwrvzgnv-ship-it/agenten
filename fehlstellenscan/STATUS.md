@@ -32,15 +32,21 @@ die können später als Dateien Eingabe werden).
   „senden“, neuer Version und /zurueck Zeichnungssatz, Kosten, Bilder und Handy-Modell (gruppe_logik.SATZ_DATEIEN).
   pruefen.sh: shared/agentkit test_schreibschutz war vorher rot (aufnahme/app ohne Schreibschutz, Sache des Hauptordners).
 
-- Training altholz-2 (06.12.2026, Jan „neues Training“, speedmode; über Chrome auf neurolign.meldro.de gestartet, läuft
-  auf dem Mac): alle Balken außer BSH B007/B008 fertig gelabelt (183 Fotos). Aufteilung vorher schief (Prüfung 39 % der
-  Objekte, nur B006; B005 zusätzlich im Härtetest, Ast/Ast mit Riss zu zwei Dritteln in der Prüfung). Neu: Prüfung B004
-  und B007 (22 %), Härtetest wieder nur B023/B025 (134 Objekte, vergleichbar mit den Nachtläufen), Rest Training
-  (1.356 Objekte, vorher 851). Lauf yolo11n-seg, 150 Epochen (Geduld 50), nur Altholz = Rezept von nacht-n150 mit mehr
-  Daten. Ergebnis offen. Rückgängig: Teile in der Balkenliste der Trainingsseite (B005 war Nur Test, B006/B024/B026
-  Prüfung). Härtetest jetzt klein (6 Fotos), Zahlen streuen. Notiz für Code: Abgleich runter (ABGLEICH_S 300 s) reicht
-  nicht für einen vollen Abgleich, erster Start brach ab, zweiter lief; Vorschlag: Grenze höher oder BSH-Rohfotos ohne
-  Labels auslassen.
+- Training und Härtetest nach Holzart (06.12.2026, Jan: Härtetest soll prüfen, was das Training sieht; BSH und
+  verwittertes Altholz gibt es kaum, Altholz sägerau/gehobelt ist wichtig). Einordnung nach Fotos (Claude, von Jan nicht
+  bestätigt): Vollholz frisch B004-B006; BSH B007, B008, B021-B024; Altholz gehobelt B009-B012, B014, B018-B020; Altholz
+  sägerau B013, B016, B017 (nur 72 Objekte); Altholz verwittert B015, B025-B027. Ziel-Aufteilung: Prüfung B004, B007;
+  Härtetest B019, B020 (gehobelt), B027 (verwittert), 86 Objekte; alles andere Training, auch B023/B025 (BSH und
+  verwittert sind zu selten, um sie dem Training zu nehmen). Sägerau bleibt ganz im Training, Lücke: erst mit mehr
+  sägerauen Fotos ein Balken davon in den Härtetest. Stand: B023/B025 sind Training, B019/B020/B027 noch nicht Härtetest,
+  weil der Mac sie beim Start von altholz-2 auf fest gesetzt hat (altholz-2 nach Epoche 2 abgebrochen, wertlos).
+  Wartet auf Jan am Mac: aufnahme/ holen, in ~/fehlstellenscan/aufnahmen/teile.json fest zurücksetzen, Dienst neu
+  starten; danach Teile setzen und neu starten (yolo11n-seg, 150 Epochen, nur Altholz). Vorschlag Code: fest erst
+  nach fertigem Lauf, nicht schon beim Start.
+- Abgleich runter vor dem Training darf jetzt 20 statt 5 Minuten dauern (server.py ABGLEICH_S 1200, 06.12.2026, Jan
+  „ja, anheben“); Server-Dienst neu gestartet, Mac braucht den neuen Code noch. Erster Start brach am 06.12. mit 5 Minuten ab.
+- GPU-Server von einem Bekannten Jans (06.12.2026 genannt, Zugang und Ausstattung offen): könnte das Training vom Mac
+  übernehmen.
 
 ## Ziele und Wettbewerb (Jan 12.11.2026)
 - Ziele: (1) Forschungsprojekt HNEE. (2) Mit Prototyp und Projekt auf die Ausschreibung der TU für einen

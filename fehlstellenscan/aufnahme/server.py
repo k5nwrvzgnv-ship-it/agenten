@@ -62,7 +62,7 @@ MAX_FOTO = 150_000_000
 MAX_LABEL = 8_000_000                            # ein Foto mit vielen Rissen lag am 02.12.2026 schon bei 0,5 MB
 ERSTE_SERVER_NR = 500                            # Servermodus vergibt B501, B502, ...
 MAX_HOCHLADEN = 40_000_000                       # je Foto im Servermodus, Caddy lässt 50 MB durch
-ABGLEICH_S = 300                                 # Labels vom Server holen vor dem Training, höchstens
+ABGLEICH_S = 1200                                # Labels vom Server holen vor dem Training, höchstens
 ABHOLEN_S = 3                                    # Server fragt so oft nach fertigen Vorlabeln
 
 
