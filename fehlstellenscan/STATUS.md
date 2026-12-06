@@ -44,8 +44,11 @@ die können später als Dateien Eingabe werden).
   zurückgesetzt. Vorschlag Code: fest erst nach fertigem Lauf, nicht schon beim Start.
 - Abgleich runter vor dem Training darf jetzt 20 statt 5 Minuten dauern (server.py ABGLEICH_S 1200, 06.12.2026, Jan
   „ja, anheben“); Server-Dienst neu gestartet, Mac hat den neuen Code (06.12.). Erster Start brach am 06.12. mit 5 Minuten ab.
-- GPU-Server von einem Bekannten Jans (06.12.2026 genannt, Zugang und Ausstattung offen): könnte das Training vom Mac
-  übernehmen.
+- GPU-Server von einem Bekannten Jans (06.12.2026, Ausstattung offen): Training dort per Agent aus Jans Dashboard.
+  Prompt docs/prompt-gpu-training.md. Export data/export/altholz-3 (YOLO-seg, Aufteilung wie altholz-3, 1191/372/33
+  Kacheln, 918 MB, gebaut mit bilder.bauen per Einmal-Skript, kein Befehl im Code). Zugriff: eigener Schlüssel des
+  GPU-Servers, in ~/.ssh/authorized_keys mit command="rrsync -ro .../data/export",restrict (nur lesen, nur Export).
+  Offen: Schlüssel eintragen (Jan), Ergebnis. Neuer Export nach Labeländerungen: Skript wird bei Bedarf als Befehl gebaut.
 
 ## Ziele und Wettbewerb (Jan 12.11.2026)
 - Ziele: (1) Forschungsprojekt HNEE. (2) Mit Prototyp und Projekt auf die Ausschreibung der TU für einen
