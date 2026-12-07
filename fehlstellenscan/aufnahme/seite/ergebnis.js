@@ -5,9 +5,10 @@
    umrisse.json (aufnahme/ergebnis.py), Foto /zuschnitt/<Foto>.jpg, Klassen /api/klassen. Nutzt $, esc, dez, zahl,
    ruf aus training.js. Ohne umrisse.json bleibt der Abschnitt aus. */
 const ET={haerte:'Härtetest',pruef:'Prüfung'},ETEILE=['haerte','pruef'];
-const ETIPP={haerte:'Nie im Training, gleich für alle Modelle',pruef:'Nicht im Training dieses Modells, je Modell andere Balken'};
+const ETIPP={haerte:'Nie im Training, Balken je Datensatz (kreuz/nacht B023/B025, altholz-3 B019/B020/B027)',pruef:'Nicht im Training dieses Modells, je Modell andere Balken'};
 /* Klassenfarben wie labeln-optik.js (Jans Wahl: Satz „neon“, Gruppe n -> Farbe [0,3,1,4,5,2][n]) */
-const ENEON=['#00e0ea','#ff3fa4','#a48dff','#ff9a3d','#5c9dff','#6bea7f'],EALIAS={ast:'live_knot'},EDUNKEL='#111318';
+/* altholz-3 V2/V3 (6 Klassen, kreuz.K6_NAMEN): Farbe der Hauptklasse */
+const ENEON=['#00e0ea','#ff3fa4','#a48dff','#ff9a3d','#5c9dff','#6bea7f'],EALIAS={ast:'live_knot',riss:'crack',loch:'nagelloch',ast_mit_riss:'knot_with_crack'},EDUNKEL='#111318';
 const EG={lauf:null,teil:'haerte',foto:null,konf:.25,mark:true,modell:true,nur:null,daten:{},klassen:{},laeufe:[],z:1,x:0,y:0};
 const eKlasse=s=>EG.klassen[EALIAS[s]||s]||{name:s,farbe:'#cccccc',muster:''};
 const eName=f=>f.replace(/^(B\d+)_(S\d)_(\d+).*$/,'$1 $2 $3');
@@ -84,4 +85,4 @@ $('liste').addEventListener('click',e=>{const m=e.target.closest('[data-m]');if(
  if(!v.umrisse||!v.umrisse.length)return;
  const g=k.gruppen;for(const x of k.klassen){const n=Math.max(0,g.indexOf(x.gruppe));EG.klassen[x.schluessel]={name:x.name,farbe:x.farbe||(n<6?ENEON[[0,3,1,4,5,2][n]]:`hsl(${(n*137)%360} 85% 66%)`),muster:x.muster||''}}
  EG.laeufe=v.umrisse;$('elauf').innerHTML=v.umrisse.map(n=>`<option>${esc(n)}</option>`).join('');
- $('ergebnis').hidden=false;eLauf(v.umrisse.includes('nacht-n150')?'nacht-n150':v.umrisse[0])})();
+ $('ergebnis').hidden=false;eLauf(['altholz-3-v2-k6','nacht-n150'].find(n=>v.umrisse.includes(n))||v.umrisse[0])})();

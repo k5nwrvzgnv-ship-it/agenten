@@ -48,7 +48,27 @@ die können später als Dateien Eingabe werden).
   Prompt docs/prompt-gpu-training.md. Export data/export/altholz-3 (YOLO-seg, Aufteilung wie altholz-3, 1191/372/33
   Kacheln, 918 MB, gebaut mit bilder.bauen per Einmal-Skript, kein Befehl im Code). Zugriff: eigener Schlüssel des
   GPU-Servers, in ~/.ssh/authorized_keys mit command="rrsync -ro .../data/export",restrict (nur lesen, nur Export).
-  Offen: Schlüssel eintragen (Jan), Ergebnis. Neuer Export nach Labeländerungen: Skript wird bei Bedarf als Befehl gebaut.
+  Neuer Export nach Labeländerungen: Skript wird bei Bedarf als Befehl gebaut.
+- GPU-Läufe altholz-3 V0-V3 fertig (Bericht des GPU-Agenten 07.12.2026, Plan #530 im Dashboard; Prompt
+  docs/prompt-gpu-varianten.md): Masken mAP50-95 Prüfung V0 0,070, V1 Kodytek-Start 0,080, V2 6 Klassen 0,115 (bestes),
+  V3 feine Masken 0,107; Härtetest 0,109 / 0,128 / 0,098 / 0,174 (V3 fast nur durch ast_mit_riss mit 2 Objekten).
+  Gewinn nur V2 bei loch (0,256 -> 0,322); Kodytek-Start lernt nur schneller. Budget überschritten (16,3 statt ~15
+  Einheiten). Gewichte nur beim GPU-Agenten (/home/fleet-agent/fehlstellenscan/runs/segment/altholz-3-*).
+  Offen (Jan): Schlüssel gpu-fehlstellenscan aus ~/.ssh/authorized_keys entfernen (Zeile 4, das Board hat Kopien).
+- Bilder der GPU-Läufe auf der Trainingsseite (Jan 07.12.2026 „lieber auf dem Mac später“), Code fertig, Mac-Lauf offen:
+  `kreuz.py gpu <export> <gewichte>` sagt am Mac Prüfung (val) und Härtetest (test, B019/B020/B027) des Exports vorher,
+  Markierung bei V2/V3 mit kreuz.K6 umgeschlüsselt (wie im Training), Aufbau wie `kreuz.py vorhersagen`. Ansicht
+  Ergebnis: Klassen riss/loch/ast_mit_riss in den Farben von crack/nagelloch/knot_with_crack, Start mit
+  altholz-3-v2-k6. Am Server mit Attrappe an den echten Daten geprobt (46 Fotos passen). Ablauf:
+  1. Mac: die vier best.pt vom GPU-Agenten nach ~/fehlstellenscan/gewichte-gpu/<Lauf>.pt (altholz-3-gpu,
+     altholz-3-v1-kodytek, altholz-3-v2-k6, altholz-3-v3-mask2).
+  2. Mac (~/fehlstellenscan): `scp agents-user:agenten/fehlstellenscan/aufnahme/kreuz.py aufnahme/`,
+     `rsync -a --exclude train/ agents-user:agenten/fehlstellenscan/data/export/altholz-3 datensaetze/` (rund 240 MB),
+     `.venv/bin/python aufnahme/kreuz.py gpu datensaetze/altholz-3 gewichte-gpu`,
+     `scp -r datensaetze/kreuz-vorhersagen/altholz-3-* agents-user:agenten/fehlstellenscan/data/laeufe/kreuz/vorhersagen/`.
+  3. Server: `systemd-run --user --scope -p MemoryMax=1500M .venv/bin/python aufnahme/ergebnis.py bauen
+     data/laeufe/kreuz/vorhersagen data/neurolign/aufnahmen altholz-3-gpu altholz-3-v1-kodytek altholz-3-v2-k6
+     altholz-3-v3-mask2`; ergebnis.js ist sofort live, kein Neustart nötig. Danach Seite am echten Bild prüfen.
 
 ## Ziele und Wettbewerb (Jan 12.11.2026)
 - Ziele: (1) Forschungsprojekt HNEE. (2) Mit Prototyp und Projekt auf die Ausschreibung der TU für einen
@@ -1702,6 +1722,15 @@ holzbalkenscan, Reihe ISO 800 (Testbalken 261019 Seite A, BSH mit 7 Lamellen, 64
    entscheidet) in docs/simulation-ebene2.md. Torsion der Säule und Gelenke nicht gerechnet: Ausschwingmessung am
    Aufbau. Am Mac gesteuert über die Python-Konsole von Blender (im Hintergrund reagiert sie nicht, Vollbild nötig).
    Tests tests/test_simulation_steuerung.py, tests/test_simulation_modell.py.
+   Offen (06.12.2026, Übergabe): modell.py ist auf Variante 3 „Fachwerk“ umgebaut, aber NICHT committet (Jan
+   fand die Galgen-Variante mit Säule 4040 „katastrophal unstabil“): zwei Säulen 2040 auf der Gantry-Platte XLarge,
+   Ausleger zwischen ihnen, je Säule Strebe 2020 unten schräg und oben waagerecht zum Knoten bei y = -70, Kreuz
+   zwischen den Säulen, LED-Hänger direkt am Ausleger (Ausleger reicht dafür bis y = led_y + 20); Test angepasst,
+   Tests und ruff grün. Offene Frage an Jan: LED-Leisten quer (in y) vor und hinter der Kamera (x etwa ±150),
+   Ausleger wieder kurz, Nachteil Licht längs der Faser (Risse schwächer); Vorschlag quer plus Testbild mit Riss.
+   Danach: Bild zeigen (modell.main nach Scratchpad), erst nach Jans Freigabe exportieren und am Mac rendern
+   (die Videos in data/blender/B006/render/ zeigen noch die Galgen-Variante), Abschnitt Steifigkeit in
+   docs/simulation-ebene2.md (nennt noch 4040, 1238 mm 2020) und diesen Abschnitt nachziehen, Sammel-Commit.
 
 ## Gelernte Regeln
 - 19.11.2026: Rüdiger schreibt in der Gruppe im Stil der Gruppe: Du, locker, kurz, ohne Floskeln, fachlich genau (Anlass: Jan „so wie wir im Stil“).

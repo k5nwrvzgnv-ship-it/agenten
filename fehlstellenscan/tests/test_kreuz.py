@@ -268,3 +268,48 @@ class IouAuswertung(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GpuVorhersagen(unittest.TestCase):
+    def test_umschluesseln_wie_im_training(self):
+        text = "4 0.1 0.1 0.2 0.2 0.3 0.1\n19 0.5 0.5 0.6 0.6 0.7 0.5\n6 0.1 0.1 0.2 0.2 0.3 0.1\n12 0 0 1 0 1 1\n\n"
+        self.assertEqual(kz.umschluesseln(text, kz.K6),
+                         "0 0.1 0.1 0.2 0.2 0.3 0.1\n0 0.5 0.5 0.6 0.6 0.7 0.5\n3 0 0 1 0 1 1\n")
+        self.assertEqual(sorted(set(kz.K6.values())), list(range(len(kz.K6_NAMEN))))
+
+    def test_gpu_vorhersagen_mit_attrappe(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            w = Path(tmp)
+            export = w / "altholz-3"
+            for ordner in ("val", "test"):
+                (export / "images" / ordner).mkdir(parents=True)
+                (export / "labels" / ordner).mkdir(parents=True)
+                Image.new("RGB", (40, 30)).save(export / "images" / ordner / f"B001_S1_{ordner}_x00000_y00000.jpg")
+                (export / "labels" / ordner / f"B001_S1_{ordner}_x00000_y00000.txt").write_text("4 0 0 1 0 1 1\n6 0 0 1 0 1 1\n")
+            (export / "data.yaml").write_text("names:\n" + "".join(f"  {i}: k{i}\n" for i in range(20)))
+            gewichte = w / "gewichte"
+            gewichte.mkdir()
+            (gewichte / "altholz-3-gpu.pt").write_bytes(b"x")
+            (gewichte / "altholz-3-v2-k6.pt").write_bytes(b"x")
+            yolo = w / "yolo"
+            yolo.write_text('#!/bin/sh\necho "$*" >> "$(dirname "$0")/aufrufe"\n'
+                            'for a in "$@"; do case $a in project=*) p=${a#project=};; esac; done\n'
+                            'mkdir -p "$p/vorhersage/labels"\n')
+            yolo.chmod(yolo.stat().st_mode | stat.S_IEXEC)
+            ziel = w / "vorhersagen"
+            erg = kz.gpu_vorhersagen(export, gewichte, ziel, str(yolo))
+            self.assertEqual(erg["altholz-3-v1-kodytek"], "keine Gewichte")
+            self.assertEqual(erg["altholz-3-v2-k6/haerte"], "1 Kacheln")
+            stem = "B001_S1_test_x00000_y00000"
+            self.assertEqual((ziel / "altholz-3-v2-k6" / "haerte" / "markierung" / f"{stem}.txt").read_text(),
+                             "0 0 0 1 0 1 1\n")
+            self.assertEqual((ziel / "altholz-3-gpu" / "haerte" / "markierung" / f"{stem}.txt").read_text(),
+                             "4 0 0 1 0 1 1\n6 0 0 1 0 1 1\n")
+            self.assertEqual(json.loads((ziel / "altholz-3-gpu" / "pruef" / "groessen.json").read_text()),
+                             {"B001_S1_val_x00000_y00000": [40, 30]})
+            self.assertEqual(kz.namen_aus_yaml((ziel / "altholz-3-v2-k6" / "data.yaml").read_text()), kz.K6_NAMEN)
+            aufrufe = (w / "aufrufe").read_text()
+            self.assertIn(f"source={export / 'images' / 'test'}", aufrufe)
+            self.assertIn("conf=0.05", aufrufe)
+            self.assertEqual(kz.gpu_vorhersagen(export, gewichte, ziel, str(yolo))["altholz-3-gpu/pruef"], "schon fertig")

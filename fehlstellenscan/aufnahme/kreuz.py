@@ -11,6 +11,8 @@ und prüfen jedes Modell zusätzlich als Härtetest.
                                                kreuz-g2, dazu n und s mit zusammengelegten Ästen (kreuz-1-aeste)
   python kreuz.py vorhersagen <aufnahmen-Ordner>   Mac: jedes fertige Modell sagt Prüfgruppe und Härtetest vorher,
                                                mit Markierung und Bildgrößen nach datensaetze/kreuz-vorhersagen
+  python kreuz.py gpu <export-Ordner> <gewichte-Ordner>   Mac: GPU-Läufe altholz-3 V0-V3 (<Lauf>.pt) sagen Prüfung
+                                               und Härtetest des Exports vorher, nach datensaetze/kreuz-vorhersagen
   python kreuz.py auswerten <vorhersagen-Ordner>   Server: R und P je Klasse mit IoU 0,3 und 0,5 (Risse sind schmal)
 
 Läuft von Hand auf dem Mac (außer auswerten). Kein Claude, kein Netz außer den Standardmodellen beim ersten Mal."""
@@ -377,6 +379,72 @@ def vorhersagen(wurzel: Path, ziel: Path) -> dict[str, str]:
     return ergebnis
 
 
+# GPU-Läufe altholz-3 V0-V3 (Colab, 07.12.2026, docs/prompt-gpu-varianten.md): Vorhersagen am Mac aus dem Export
+# data/export/altholz-3 (val = Prüfung, test = Härtetest). V2/V3 haben 6 zusammengelegte Klassen; die Markierung wird
+# dafür genauso umgeschlüsselt wie im Training, übrige Klassen fallen weg.
+K6_NAMEN = ["riss", "ast", "ast_mit_riss", "loch", "abplatzung", "fuge"]
+K6 = {4: 0, 19: 0, 0: 1, 1: 1, 2: 1, 3: 2, 12: 3, 10: 3, 11: 3, 18: 4, 17: 5}
+GPU_LAEUFE = {"altholz-3-gpu": False, "altholz-3-v1-kodytek": False, "altholz-3-v2-k6": True,
+              "altholz-3-v3-mask2": True}          # Lauf -> 6 Klassen
+GPU_TEILE = {"pruef": "val", "haerte": "test"}
+
+
+def umschluesseln(text: str, abbildung: dict[int, int]) -> str:
+    """YOLO-Labelzeilen: Klasse nach abbildung, nicht enthaltene Klassen fallen weg, Polygone unverändert."""
+    zeilen = []
+    for z in text.splitlines():
+        if z.strip():
+            k, rest = z.split(maxsplit=1)
+            if int(k) in abbildung:
+                zeilen.append(f"{abbildung[int(k)]} {rest}")
+    return "".join(z + "\n" for z in zeilen)
+
+
+def gpu_vorhersagen(export: Path, gewichte: Path, ziel: Path, yolo: str) -> dict[str, str]:
+    """Je GPU-Lauf mit <gewichte>/<Lauf>.pt: yolo predict auf Prüfung und Härtetest des Exports, Markierung (bei
+    6 Klassen umgeschlüsselt), groessen.json, data.yaml mit den Klassennamen; Aufbau wie vorhersagen(), damit
+    ergebnis.py und auswerten() es unverändert lesen. Vorhandenes (groessen.json) wird übersprungen."""
+    from PIL import Image
+    namen_alt = namen_aus_yaml((export / "data.yaml").read_text(encoding="utf-8"))
+    ergebnis = {}
+    for name, k6 in GPU_LAEUFE.items():
+        pt = gewichte / f"{name}.pt"
+        if not pt.exists():
+            ergebnis[name] = "keine Gewichte"
+            continue
+        namen = K6_NAMEN if k6 else namen_alt
+        (ziel / name).mkdir(parents=True, exist_ok=True)
+        (ziel / name / "data.yaml").write_text("names:\n" + "".join(f"  {i}: {n}\n" for i, n in enumerate(namen)),
+                                               encoding="utf-8")
+        for teil, ordner in GPU_TEILE.items():
+            ort = ziel / name / teil
+            if (ort / "groessen.json").exists():
+                ergebnis[f"{name}/{teil}"] = "schon fertig"
+                continue
+            befehl = [yolo, "segment", "predict", f"model={pt}", f"source={export / 'images' / ordner}",
+                      f"conf={VOR_KONF}", "imgsz=1280", "device=mps", "save=False", "save_txt=True", "save_conf=True",
+                      f"project={ort}", "name=vorhersage", "exist_ok=True", "verbose=False"]
+            ende = subprocess.run(befehl).returncode
+            if ende:
+                ergebnis[f"{name}/{teil}"] = f"Fehler (Code {ende})"
+                continue
+            (ort / "markierung").mkdir(exist_ok=True)
+            groessen = {}
+            for bild in sorted((export / "images" / ordner).glob("*.jpg")):
+                label = export / "labels" / ordner / f"{bild.stem}.txt"
+                text = label.read_text(encoding="utf-8") if label.exists() else ""
+                if k6:
+                    text = umschluesseln(text, K6)
+                (ort / "markierung" / f"{bild.stem}.txt").write_text(text, encoding="utf-8")
+                with Image.open(bild) as b:
+                    groessen[bild.stem] = list(b.size)
+            (ort / "groessen.json").write_text(json.dumps(groessen, indent=1), encoding="utf-8")
+            ergebnis[f"{name}/{teil}"] = f"{len(groessen)} Kacheln"
+        print(f"{name}: " + ", ".join(f"{k.split('/')[1]} {v}" for k, v in ergebnis.items()
+                                       if k.startswith(name + "/")), flush=True)
+    return ergebnis
+
+
 def zaehlen(markiert: list, vorhergesagt: list, iou_schwelle: float, konf: float = KONF,
             gruppe: dict[int, int] | None = None) -> dict[int, list[int]]:
     """Ein Bild: Objekte als [(klasse, Punkte, konfidenz oder None)]. Vorhersagen ab konf nach Konfidenz absteigend
@@ -469,6 +537,14 @@ def text(gesamt: dict, klassen: tuple[str, ...] = ("crack", "ast (alle)", "ast",
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] == "gpu":
+        export, gewichte = (Path(a).expanduser().resolve() for a in sys.argv[2:])
+        ziel = export.parent / VORHERSAGEN
+        for k, v in gpu_vorhersagen(export, gewichte, ziel, str(HIER.parent / ".venv" / "bin" / "yolo")).items():
+            if "/" not in k:
+                print(f"{k}: {v}")
+        print(f"Fertig: {ziel}")
+        raise SystemExit(0)
     if len(sys.argv) != 3 or sys.argv[1] not in ("bauen", "laufen", "nacht", "vorhersagen", "auswerten"):
         raise SystemExit(__doc__)
     ort = Path(sys.argv[2]).expanduser().resolve()
