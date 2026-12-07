@@ -53,22 +53,16 @@ die können später als Dateien Eingabe werden).
   docs/prompt-gpu-varianten.md): Masken mAP50-95 Prüfung V0 0,070, V1 Kodytek-Start 0,080, V2 6 Klassen 0,115 (bestes),
   V3 feine Masken 0,107; Härtetest 0,109 / 0,128 / 0,098 / 0,174 (V3 fast nur durch ast_mit_riss mit 2 Objekten).
   Gewinn nur V2 bei loch (0,256 -> 0,322); Kodytek-Start lernt nur schneller. Budget überschritten (16,3 statt ~15
-  Einheiten). Gewichte nur beim GPU-Agenten (/home/fleet-agent/fehlstellenscan/runs/segment/altholz-3-*).
+  Einheiten). Gewichte jetzt auch hier: data/laeufe/kreuz/gewichte-gpu/<Lauf>.pt (je 6 MB, nicht im Repo).
   Offen (Jan): Schlüssel gpu-fehlstellenscan aus ~/.ssh/authorized_keys entfernen (Zeile 4, das Board hat Kopien).
-- Bilder der GPU-Läufe auf der Trainingsseite (Jan 07.12.2026 „lieber auf dem Mac später“), Code fertig, Mac-Lauf offen:
-  `kreuz.py gpu <export> <gewichte>` sagt am Mac Prüfung (val) und Härtetest (test, B019/B020/B027) des Exports vorher,
-  Markierung bei V2/V3 mit kreuz.K6 umgeschlüsselt (wie im Training), Aufbau wie `kreuz.py vorhersagen`. Ansicht
-  Ergebnis: Klassen riss/loch/ast_mit_riss in den Farben von crack/nagelloch/knot_with_crack, Start mit
-  altholz-3-v2-k6. Am Server mit Attrappe an den echten Daten geprobt (46 Fotos passen). Ablauf:
-  1. Mac: die vier best.pt vom GPU-Agenten nach ~/fehlstellenscan/gewichte-gpu/<Lauf>.pt (altholz-3-gpu,
-     altholz-3-v1-kodytek, altholz-3-v2-k6, altholz-3-v3-mask2).
-  2. Mac (~/fehlstellenscan): `scp agents-user:agenten/fehlstellenscan/aufnahme/kreuz.py aufnahme/`,
-     `rsync -a --exclude train/ agents-user:agenten/fehlstellenscan/data/export/altholz-3 datensaetze/` (rund 240 MB),
-     `.venv/bin/python aufnahme/kreuz.py gpu datensaetze/altholz-3 gewichte-gpu`,
-     `scp -r datensaetze/kreuz-vorhersagen/altholz-3-* agents-user:agenten/fehlstellenscan/data/laeufe/kreuz/vorhersagen/`.
-  3. Server: `systemd-run --user --scope -p MemoryMax=1500M .venv/bin/python aufnahme/ergebnis.py bauen
-     data/laeufe/kreuz/vorhersagen data/neurolign/aufnahmen altholz-3-gpu altholz-3-v1-kodytek altholz-3-v2-k6
-     altholz-3-v3-mask2`; ergebnis.js ist sofort live, kein Neustart nötig. Danach Seite am echten Bild prüfen.
+- GPU-Läufe V0-V3 auf der Trainingsseite, Abschnitt Ergebnis (07.12.2026, live, Start altholz-3-v2-k6): je 46 Fotos
+  (Härtetest 5, Prüfung 41). Vorhersagen rechnete der GPU-Agent auf der CPU seiner Box (keine GPU dort) mit
+  docs/prompt-gpu-vorhersagen.md (Aufbau wie kreuz.py gpu), Archiv ergebnis-altholz-3.tar.gz (sha256 fbf55954...ca3d255)
+  über Jans Mac (twitter-vps, Datei in /tmp der Box) nach data/, entpackt nach data/laeufe/kreuz/vorhersagen/altholz-3-*,
+  dann `ergebnis.py bauen ... altholz-3-gpu altholz-3-v1-kodytek altholz-3-v2-k6 altholz-3-v3-mask2`. Geprüft per
+  Playwright an einer Kopie ohne Anmeldung (Port 8799), nicht am echten Dienst mit Anmeldung. Anzeige: K6-Klasse loch
+  heißt auf der Seite „Nagel-/Schraubloch“, umfasst aber auch bohrloch und metall; riss heißt „Riss Lamelle“.
+  Ersatzweg ohne GPU-Agent: `kreuz.py gpu <export> <gewichte>` am Mac (device=mps).
 
 ## Ziele und Wettbewerb (Jan 12.11.2026)
 - Ziele: (1) Forschungsprojekt HNEE. (2) Mit Prototyp und Projekt auf die Ausschreibung der TU für einen
