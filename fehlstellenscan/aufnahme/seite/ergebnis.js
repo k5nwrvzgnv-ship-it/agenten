@@ -27,10 +27,11 @@ function eBild(){
  const img=$('efoto'),u=`/zuschnitt/${encodeURIComponent(EG.foto)}.jpg`;if(img.dataset.u!==u){const box=$('ebox');box.classList.add('laedt');img.onload=()=>{if(img.dataset.u!==u)return;box.classList.remove('laedt');if($('efehler').textContent==='Foto nicht geladen.')$('efehler').textContent=''};img.onerror=()=>{if(img.dataset.u===u)$('efehler').textContent='Foto nicht geladen.'};img.src=u;img.dataset.u=u;img.alt=eName(EG.foto);EG.z=1;EG.x=EG.y=0;if(img.complete&&img.naturalWidth)box.classList.remove('laedt')}
  const {w,h}=e,sv=$('esvg');sv.setAttribute('viewBox',`0 0 ${w} ${h}`);
  const nur=k=>!EG.nur||(EALIAS[k]||k)===EG.nur;let s='';
- if(EG.modell)for(const o of [...e.modell].reverse()){if(o.c<EG.konf||!nur(o.k))continue;const K=eKlasse(o.k),d=ePfad(o.p,w,h);
-  s+=`<g class="em"><title>${esc(K.name)} ${Math.round(o.c*100)} %</title><path d="${d}" fill="${K.farbe}" fill-opacity=".28" stroke="${EDUNKEL}" class="s"/><path d="${d}" fill="none" stroke="${K.farbe}" class="l" ${K.muster?`stroke-dasharray="${K.muster.split(' ').map(x=>x/EG.z).join(' ')}"`:''}/></g>`}
+ // Markierung zuerst, Modell darüber: sonst verdeckt das Weiß die Funde auf demselben Riss
  if(EG.mark)for(const o of e.markiert){if(!nur(o.k))continue;const d=ePfad(o.p,w,h);
   s+=`<g class="ek"><title>${esc(eKlasse(o.k).name)}, markiert</title><path d="${d}" fill="none" stroke="${EDUNKEL}" class="s"/><path d="${d}" fill="none" stroke="#fff" class="l"/></g>`}
+ if(EG.modell)for(const o of [...e.modell].reverse()){if(o.c<EG.konf||!nur(o.k))continue;const K=eKlasse(o.k),d=ePfad(o.p,w,h);
+  s+=`<g class="em"><title>${esc(K.name)} ${Math.round(o.c*100)} %</title><path d="${d}" fill="${K.farbe}" fill-opacity=".28" stroke="${EDUNKEL}" class="s"/><path d="${d}" fill="none" stroke="${K.farbe}" class="l" ${K.muster?`stroke-dasharray="${K.muster.split(' ').map(x=>x/EG.z).join(' ')}"`:''}/></g>`}
  sv.innerHTML=s;eMass();eZoom();eKlassen()}
 
 function eKlassen(){
