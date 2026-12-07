@@ -10,6 +10,8 @@
 #ebox{position:relative}
 #efoto{width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
 #esvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+/* Neues Foto lädt noch: weder altes Foto noch neue Umrisse zeigen, sonst liegen sie aufeinander falsch */
+#ebox.laedt #efoto,#ebox.laedt #esvg{visibility:hidden}
 #esvg{--ez:1}#esvg path{vector-effect:non-scaling-stroke;stroke-linejoin:round}
 /* CSS-Zoom skaliert auch nicht skalierende Striche: Breite durch den Zoom teilen */
 #esvg .em .s{stroke-width:calc(3.5px/var(--ez))}#esvg .em .l{stroke-width:calc(1.6px/var(--ez))}

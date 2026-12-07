@@ -63,6 +63,8 @@ die können später als Dateien Eingabe werden).
   Playwright an einer Kopie ohne Anmeldung (Port 8799), nicht am echten Dienst mit Anmeldung. Anzeige: K6-Klasse loch
   heißt auf der Seite „Nagel-/Schraubloch“, umfasst aber auch bohrloch und metall; riss heißt „Riss Lamelle“.
   Ersatzweg ohne GPU-Agent: `kreuz.py gpu <export> <gewichte>` am Mac (device=mps).
+  Ergebnis-Ansicht beim Fotowechsel: Foto und Umrisse bleiben verborgen, bis das neue Foto (rund 2,3 MB) geladen ist
+  (ergebnis.js, Klasse laedt). Vorher lagen über langsame Leitung die neuen Umrisse auf dem alten Foto (Jan 07.12.2026).
 
 ## Ziele und Wettbewerb (Jan 12.11.2026)
 - Ziele: (1) Forschungsprojekt HNEE. (2) Mit Prototyp und Projekt auf die Ausschreibung der TU für einen

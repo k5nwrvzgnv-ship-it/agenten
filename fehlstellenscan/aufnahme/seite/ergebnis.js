@@ -24,7 +24,7 @@ function eLeiste(){
 function ePfad(p,w,h){return 'M'+p.map(([x,y])=>`${(x*w).toFixed(1)} ${(y*h).toFixed(1)}`).join('L')+'Z'}
 function eBild(){
  const e=eAktuell();if(!e){$('ebuehne').hidden=true;return}$('ebuehne').hidden=false;
- const img=$('efoto'),u=`/zuschnitt/${encodeURIComponent(EG.foto)}.jpg`;if(img.dataset.u!==u){img.src=u;img.dataset.u=u;img.alt=eName(EG.foto);EG.z=1;EG.x=EG.y=0}
+ const img=$('efoto'),u=`/zuschnitt/${encodeURIComponent(EG.foto)}.jpg`;if(img.dataset.u!==u){const box=$('ebox');box.classList.add('laedt');img.onload=()=>{if(img.dataset.u!==u)return;box.classList.remove('laedt');if($('efehler').textContent==='Foto nicht geladen.')$('efehler').textContent=''};img.onerror=()=>{if(img.dataset.u===u)$('efehler').textContent='Foto nicht geladen.'};img.src=u;img.dataset.u=u;img.alt=eName(EG.foto);EG.z=1;EG.x=EG.y=0;if(img.complete&&img.naturalWidth)box.classList.remove('laedt')}
  const {w,h}=e,sv=$('esvg');sv.setAttribute('viewBox',`0 0 ${w} ${h}`);
  const nur=k=>!EG.nur||(EALIAS[k]||k)===EG.nur;let s='';
  if(EG.modell)for(const o of [...e.modell].reverse()){if(o.c<EG.konf||!nur(o.k))continue;const K=eKlasse(o.k),d=ePfad(o.p,w,h);
