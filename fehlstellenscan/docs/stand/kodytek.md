@@ -1,0 +1,222 @@
+# Datensatz Kodytek und erstes Training (Mac)
+
+Aus STATUS.md ausgelagert (09.12.2026), Text unverändert. Aktueller Stand und offene Punkte: ../../STATUS.md.
+
+## Datensatz 1: Kodytek et al.
+- Kodytek, Bodzas, Bilik: „A large-scale image dataset of wood surface defects for automated vision-based quality
+  control processes“, F1000Research 10:581 (v2 2022). Daten: Zenodo 10.5281/zenodo.4694695, CC BY 4.0
+  (Namensnennung nötig).
+- 20.275 Farbbilder BMP 2800 x 1024, Schnittholz aus einer Sägewerkslinie (Zeilenkamera, Holzart nicht genannt),
+  1.992 ohne Fehler. 10 Klassen mit Box und Maske, stark ungleich (Live_knot rund 42.000 Objekte, overgrown 10,
+  blue_stain 192).
+- Rund 155 GB in 10 ZIPs je etwa 15 GB: Download auf den Mac, nicht auf den Server.
+- Ob alle sichtbaren Fehler markiert sind, sagt das Paper nicht. Kaggle-Spiegel (nomihsa965) nicht nutzen (ohne
+  Login nicht lesbar, Lizenz und Inhalt unbekannt), Original von Zenodo nehmen.
+- Zenodo (nur eine Version, 15.04.2021): 13 Dateien, 156,6 GB. Bouding_Boxes.zip (so geschrieben, 5,0 MB, md5
+  9b9e9745bc220188faeb4065e4bcd101), Semantic Maps.zip (207 MB, md5 b06ab6c11b82eb906f64e8bc032cbc66, entpackt
+  174 GB, nie ganz entpacken), Semantic Map Specification.txt (430 Byte, md5 045123a74ed25224737ec165328c5bb6),
+  Images1–10.zip je 15,3–17,6 GB (Images1 md5 cba808d221d78c46e79958efd4785bca; alle md5 in der Zenodo-API
+  https://zenodo.org/api/records/4694695). Bilder entpackt ebenfalls rund 174 GB (BMP 8,6 MB je Bild).
+- Zenodo liefert nur etwa 300–400 KB/s und bricht ab: ein Bild-ZIP rund 13 Stunden, alles rund 5 Tage. Download mit
+  Wiederholschleife (curl -C -, siehe Download-Stand).
+
+### Box-Format (geprüft 11.11.2026 an allen 20.276 Dateien und der Maske zu 100000000)
+- Je Bild <nummer>_anno.txt, je Fehlstelle eine Zeile: Klasse TAB x1 TAB y1 TAB x2 TAB y2, Windows-Zeilenende.
+  Werte 0..1 = Pixel geteilt durch Breite 2800 bzw. Höhe 1024; (x1, y1) links oben, (x2, y2) rechts unten
+  ausschließlich (Maske 100000000 deckt sich pixelgenau: Box 1231..1412 x 304..1024, Maske 1231–1411 x 304–1023).
+- 1.992 leere Dateien (Bilder ohne Fehler), 43.974 Boxen, keine Werte außerhalb 0..1, keine vertauschten Ecken.
+- 132 Dateien mit Dezimalkomma (0,902500) statt Punkt: beim Einlesen Komma durch Punkt ersetzen.
+- Nicht alle Bilder sind 2800 breit: 155 Dateien passen zu Breiten 2709–2799 (z. B. 100000061: 2799,
+  100000062: 2780). Die Masken haben genau diese Breite, und die Boxen sind auf die echte Breite bezogen (an beiden
+  Masken pixelgenau geprüft). Für YOLO also unkritisch, die Breite immer aus dem Bild lesen, nie 2800 annehmen.
+- 524 Boxen sind in einer Richtung unter 2 px (757 unter 5 px, 926 unter 10 px), z. B. 1 x 1 px; vermutlich
+  Klickfehler beim Annotieren. Darunter 6 der 10 overgrown-Boxen. datensatz.py sortiert unter 2 px aus (Jan 12.11.).
+- Klassennamen in den Dateien (Boxen / Bilder): Live_Knot 21.224 / 11.912, Dead_Knot 11.985 / 8.350,
+  resin 3.455 / 2.624, knot_with_crack 2.276 / 1.835, Crack 2.169 / 1.578, Marrow 1.181 / 1.061,
+  Quartzity 1.075 / 847, Knot_missing 503 / 478, Blue_Stain 96 / 77, overgrown 10 / 6. Schreibweise weicht von der
+  Specification ab (dort Live_knot, Death_know, Blue_stain, Nummern 1–8, 10, 11 mit Maskenfarben).
+- 20.276 Bilder, Box-Dateien und Masken, jede Nummer passt zu genau einem Bild (die 20.275 im Paper sind falsch gezählt).
+- Sichtprüfung 12.11.2026 an 11 Bildern aus Images1 (data/rohbilder/, Boxen eingezeichnet in data/pruefung/,
+  Skript noch nicht im Repo): Alle Boxen sitzen auf den Fehlstellen, auch bei schmalen Bildern (2799, 2780) und
+  Dezimalkomma. Auffällig: schwarzer Hintergrund links und rechts neben dem Brett; senkrechte Nahtstellen mit
+  Helligkeitssprung in manchen Bildern (Zeilenkamera); 100000022 („ohne Fehler“) zeigt einen dunklen Streifen
+  ähnlich Quartzity ohne Box, also sind wohl nicht alle sichtbaren Merkmale markiert.
+
+### Download-Stand (12.11.2026): vollständig
+- Mac: ~/fehlstellenscan/daten/kodytek/ mit zip/ (alle 13 Dateien von Zenodo, 157 GB, alle md5 geprüft),
+  bilder/Images1/ bis bilder/Images10/ (20.276 BMP, jedes mit Box-Datei und umgekehrt, abgeglichen mit comm),
+  boxen/ (alle Box-Dateien), masken/ (nur 100000000, 100000061, 100000062). Danach 238 GB frei.
+  Images1 enthält die Nummern 100–105, 106 zum Teil, 991, 993, 999 (ohne Blue_Stain und overgrown).
+- Laden mit Neustart langsamer Verbindungen (im Ordner zip/, je Fenster eine Liste von ZIPs):
+
+      for z in 3 4 5 6; do for i in {1..1000}; do curl -L --fail -C - --speed-limit 1000000 --speed-time 60 -o Images$z.zip "https://zenodo.org/api/records/4694695/files/Images$z.zip/content" && break; sleep 20; done; done
+
+- Tempo: Zenodo begrenzt je Verbindung. Vom Server 2,1 MB/s je Verbindung, 4 gleichzeitig zusammen fast 10 MB/s.
+  Auf dem Mac je Verbindung oft nur 0,25–0,35 MB/s, nach einem Neustart der Verbindung (Nacht 12.11.) aber
+  3–7 MB/s: langsame Verbindungen früh abbrechen und neu ansetzen lohnt sich. Nicht über den Server umleiten (69 GB frei, Regel: nie den ganzen Datensatz dort).
+- Spiegel: Hugging Face iluvvatar/wood_surface_defects (2023, Privatperson, CC BY 4.0), 2,2 GB Parquet, aber Bilder
+  als JPEG Qualität 50 neu gespeichert und Boxen selbst ins YOLO-Format umgerechnet (README behauptet „alle
+  2800 x 1024“, stimmt nicht). Höchstens für schnelle Vorversuche, nicht als Grundlage.
+- Server: data/annotationen/ mit Bouding_Boxes.zip, Specification, Masken 100000000, 100000061, 100000062 (per scp, Jans Okay
+  11.11.2026), entpackt nach data/annotationen/boxen/. data/rohbilder/: 11 Probebilder (Jans Okay 12.11.2026):
+  100000000, 100000002, 100000005, 100000006, 100000022, 100000033, 100000061, 100000062, 100000069, 100100027,
+  99100031 (je Klasse aus Images1 eins, ohne Fehler, schmal, Dezimalkomma).
+
+## Stand (15.11.2026)
+- Gerüst steht und ist committet: agent.py schließt jeden Auftrag mit dem Hinweis „noch nicht gebaut“ ab.
+- datensatz.py gebaut und getestet (tests/test_datensatz.py), Aufteilung eingefroren in
+  konfig/kodytek_aufteilung.json. Auf dem Server geprüft mit allen Box-Dateien und den 11 Probebildern
+  (data/datensaetze/kodytek-probe/). Voller Lauf auf dem Mac 12.11.2026 fertig und geprüft (Befunde unten):
+  Mac ~/fehlstellenscan/datensaetze/kodytek-1/ fertig; erstes Training kodytek1-n1280 fertig 15.11.2026 (offener Punkt 3). Ergebnisse in data/laeufe/
+  (bericht.json, ueberlappung.txt, pruefung_ultralytics.txt, results.csv und args.yaml des Tests probe20).
+- auswertung.py gebaut (23.11.2026, tests/test_auswertung.py), siehe Abschnitt Auswertung.
+- Test tests/test_geruest.py: Name, Hinweis bei Aufträgen, kein Import von torch, torchvision oder ultralytics.
+- .venv mit numpy 2.5.4 und Pillow 13.0.0 (Jan 11.11.2026) und agentkit per .pth; tests/test_umgebung.py
+  prüft sie (auch BMP). Kein Dienst, kein Timer, keine Daten geladen.
+
+## Mac (Training, von Hand)
+- Ordner ~/fehlstellenscan mit .venv aus Python 3.14.5 von python.org
+  (/Library/Frameworks/Python.framework/Versions/3.14/bin/python3), nicht aus Anaconda.
+- Versionen (11.11.2026): torch 2.15.0, torchvision 0.29.2, ultralytics 8.4.210, numpy 2.5.4, Pillow 13.0.0,
+  opencv-python 5.0.0.93, pip 26.3. macOS 26.6.2, M4 Pro, 14 Kerne, 24 GB RAM.
+- ultralytics-Einstellungen in ~/Library/Application Support/Ultralytics/settings.json: sync=False (keine
+  Statistik an ultralytics), datasets_dir ~/datasets (nur für Beispieldaten wie coco8), Läufe landen in
+  ~/fehlstellenscan/runs/detect/<name>/ (results.csv, args.yaml, weights/best.pt).
+- Probelauf 11.11.2026: coco8, yolo11n.pt, 1 Epoche, device=mps lief auf der GPU (GPU_mem 1,14 GB, mAP50 0,944).
+  `yolo checks` zeigt „CPU“ und „GPU None“, das betrifft nur CUDA; mps nutzt das Training mit device=mps.
+- Harmlose Meldungen: „fc-list: major issue … MiKTeX“ (Schriftsuche von MiKTeX), UserWarning „does not have a
+  deterministic implementation“ (mps), „Cache entry deserialization failed“ (pip).
+- Neues Terminal-Fenster, dann (Anaconda aus, Umgebung an):
+
+      conda deactivate
+      cd ~/fehlstellenscan && source .venv/bin/activate
+      yolo detect train data=<data.yaml> model=yolo11n.pt epochs=<n> imgsz=640 device=mps
+
+- Neu aufsetzen: .venv löschen, mit dem python.org-Python neu bauen, dann
+  `python -m pip install --upgrade pip`, `python -m pip install torch torchvision ultralytics`,
+  `yolo settings sync=False`.
+
+## Datensatz bauen (datensatz.py)
+- Befehle: `statistik`, `aufteilung`, `bauen`, `ueberlappung` (je `--help`). Nur Bordmittel und Pillow,
+  numpy nur für `ueberlappung`, kein agentkit: läuft so auch in der Mac-.venv.
+- Klassen fest 0-9 in der Reihenfolge der Specification: live_knot, dead_knot, knot_missing, knot_with_crack,
+  crack, quartzity, resin, marrow, blue_stain, overgrown. Namen der Box-Dateien ohne Groß-/Kleinschreibung,
+  unbekannter Name bricht ab.
+- Boxen unter 2 px in einer Richtung (echte Bildbreite) werden aussortiert und in bericht.json einzeln gelistet.
+  Bilder, die dadurch alle Boxen verlieren, fallen ganz weg (nicht „ohne Fehler“). Dezimalkomma wird zu Punkt.
+  Bilder ohne Fehlstelle bleiben mit leerer .txt.
+- Aufteilung 80/10/10 nach Gruppen (Bildnummer ohne die letzten 5 Ziffern, 407 Gruppen mit 1-74 Bildern,
+  vermutlich je ein Brett), seltene Klassen zuerst verteilt, Seed 20261112. Eingefroren (Stand min_px 2):
+  train 16.074 / val 2.026 / test 2.176 Bilder; blue_stain 75/12/9; overgrown 5/0/0. Ein Test prüft, dass die
+  Datei zu den Box-Dateien passt. Test-Teil nicht mehr ändern, sonst sind Läufe nicht vergleichbar.
+- Ausgabe <ziel>/: images/{train,val,test}/ (Hardlinks auf die BMPs, `--kopieren` für Kopien),
+  labels/{train,val,test}/, data.yaml, bericht.json (Zählungen je Teil und Klasse, aussortierte Boxen),
+  manifest.json (md5 je Bild, Git-Stand, Aufteilung), DATENKARTE.md. Ein vorhandenes Ziel wird nie überschrieben.
+- `--probe N`: Überanpassungstest mit N Bildern mit Boxen, train = val.
+- Befunde 12.11.2026:
+  - Box-Größen (kürzere Seite, nach Aussortieren): Median live_knot 72 px, dead_knot 65, crack 66,
+    resin 72, marrow 122, quartzity 145, blue_stain 181. Bei imgsz 640 (Faktor 0,23) liegen rund die Hälfte der
+    Äste, Risse und Harzgallen unter 16 px, bei imgsz 1280 nur 2-6 %. Unter 8 px (kleinste YOLO-Stufe) bei 640:
+    2-7 %, bei 1280: unter 2 % (außer quartzity und knot_with_crack 4-7 %, auch bei voller Auflösung).
+    Vorschlag: imgsz=1280 statt 640; Kacheln bringen laut Statistik kaum mehr. Klären vor dem ersten Training.
+  - overgrown: nach Aussortieren 5 Boxen, Median 5 px, alle in train. Praktisch nicht lernbar, in der Auswertung
+    weglassen.
+  - Überlappung: Nachbarbilder 100000005/06, 00/02, 61/62 nach Herausrechnen der Maserung ohne gemeinsame Zeilen
+    (beste Korrelation 0,2-0,43, fremdes Paar 0,26-0,29, echte Überlappung wäre nahe 1). Das spricht gegen
+    überlappende Aufnahmen; die Gruppen-Aufteilung bleibt trotzdem (gleiches Brett, gleiche Äste über die Naht).
+- Befunde voller Lauf Mac 12.11.2026 (Dateien in data/laeufe/):
+  - kodytek-1: train 16.073 / val 2.026 / test 2.176 Bilder (davon ohne Fehler 1.578 / 175 / 239). Boxen je Teil
+    und Klasse stimmen genau mit konfig/kodytek_aufteilung.json überein. 434 Boxen aussortiert, 1 Bild weggelassen
+    (150400014, train), fehlend 0, Dezimalkomma 132. Die früher genannten 524 Boxen unter 2 px waren ohne die
+    Rundung in filtern() gezählt; 90 Boxen mit genau 2 px bleiben (gewollt). Kein Fehler in der Umwandlung.
+  - ultralytics 8.4.210 liest alle drei Teile (check_det_dataset und YOLODataset je Teil): gleiche Bildzahlen,
+    0 corrupt, keine Warnungen.
+  - Überlappung (30 Gruppen): beste Korrelation Nachbarn im Mittel 0,40 (0,23-0,77), fremdes Bild 0,29
+    (0,20-0,46), also deutlich unter 1: keine überlappenden Aufnahmen. In 6 Paaren passt das Bildende am besten
+    auf Zeile 0 des nächsten Bilds (höchster Wert 0,77): Bilder schließen vermutlich lückenlos an. Gruppen-Aufteilung bleibt richtig.
+  - Überanpassungstest probe20 (20 Bilder aus Gruppe 1000, 54 Boxen, 5 Klassen, yolo11n, imgsz 1280, 150 Epochen,
+    6,5 min, GPU 5,3 GB): mAP50 0,971 (bester 0,972), P 0,94, R 0,93, mAP50-95 0,68-0,71. Bestanden; der Rest bis 1
+    kommt von Augmentierung und kleinem Modell, falsche Boxen ergäben Werte nahe 0. Sichtprüfung
+    train_batch0.jpg 12.11.2026: Jan hat Ausschnitte gezeigt (100000000, 03, 12, 19), Boxen sitzen auf den
+    Fehlstellen (live_knot auf kleinen Ästen, dead_knot auf dunklem Ast, quartzity auf dunklen Streifen).
+  - Literatur (Suche 12.11.2026): keine offizielle Aufteilung. CFIS-YOLO (arXiv 2504.11305) nutzt einen Teil
+    (3.465 Bilder, 3 seltene Klassen weggelassen) mit eigener 8:1:1-Aufteilung, also nicht vergleichbar.
+
+## Mac: Datensatz bauen und prüfen (von Hand)
+Alles im Mac-Terminal (Anaconda aus, Umgebung an wie im Abschnitt Mac). Hardlinks gehen nur auf demselben
+Laufwerk, ~/fehlstellenscan/daten und ~/fehlstellenscan/datensaetze liegen beide im Benutzerordner.
+
+1. Skript und Aufteilung vom Server holen:
+
+       mkdir -p ~/fehlstellenscan/konfig
+       scp agents-user:agenten/fehlstellenscan/datensatz.py ~/fehlstellenscan/
+       scp agents-user:agenten/fehlstellenscan/konfig/kodytek_aufteilung.json ~/fehlstellenscan/konfig/
+
+2. Überlappungs-Stichprobe (30 Gruppen, je ein Nachbarpaar und ein fremdes Bild, einige Minuten):
+
+       python datensatz.py ueberlappung --bilder daten/kodytek/bilder --anzahl 30 | tee ueberlappung.txt
+
+   Werte „Nachbarn“ nahe 1 hießen echte Überlappung; erwartet sind ähnliche Werte wie beim fremden Bild.
+3. Überanpassungstest (20 Bilder, train = val; mAP50 muss gegen 1 gehen, sonst stimmt die Umwandlung nicht):
+
+       python datensatz.py bauen --boxen daten/kodytek/boxen --bilder daten/kodytek/bilder --ziel datensaetze/kodytek-probe20 --aufteilung konfig/kodytek_aufteilung.json --probe 20 --ohne-md5
+       yolo detect train data=datensaetze/kodytek-probe20/data.yaml model=yolo11n.pt epochs=150 imgsz=1280 batch=4 mosaic=0 device=mps name=probe20
+
+   Danach ansehen: runs/detect/probe20/labels.jpg (Boxen an plausibler Stelle und Größe) und train_batch0.jpg
+   (Boxen auf den Fehlstellen), mAP50 in der letzten Zeile von results.csv.
+4. Vollen Datensatz bauen (md5 über rund 174 GB dauert eine Weile, braucht keinen zusätzlichen Platz):
+
+       python datensatz.py bauen --boxen daten/kodytek/boxen --bilder daten/kodytek/bilder --ziel datensaetze/kodytek-1 --aufteilung konfig/kodytek_aufteilung.json
+
+   Erwartet (Lauf 12.11.2026): train 16.073 / val 2.026 / test 2.176 Bilder, 434 aussortierte Boxen,
+   1 weggelassenes Bild, Dezimalkomma 132 Dateien, fehlend 0.
+5. ultralytics liest den Datensatz (fremde Gegenprobe, Warnungen zu Labels notieren):
+
+       python -c "from ultralytics.data.utils import check_det_dataset; print(check_det_dataset('datensaetze/kodytek-1/data.yaml'))"
+
+6. Ergebnisse zum Server (Ordner data/laeufe/ gibt es dort):
+
+       scp ueberlappung.txt datensaetze/kodytek-1/bericht.json runs/detect/probe20/results.csv agents-user:agenten/fehlstellenscan/data/laeufe/
+
+- Hinweis Hardlinks: Die Bilder belegen den Platz nur einmal. Platz wird erst frei, wenn Original und
+  datensaetze/ gelöscht sind. Die ZIPs sind davon unabhängig.
+
+## Erstes Training kodytek1-n1280 (15.11.2026, früher offener Punkt 3)
+
+3. Erstes Training fertig (15.11.2026): Mac ~/fehlstellenscan,
+   `yolo detect train data=datensaetze/kodytek-1/data.yaml model=yolo11n.pt epochs=100 imgsz=1280 batch=8
+   device=mps name=kodytek1-n1280`, nach Pause bei Epoche 90 per resume fortgesetzt (letzte 10 Epochen
+   3,6 h, rund 21 min je Epoche, GPU 9,4 GB). Gewichte Mac runs/detect/kodytek1-n1280/weights/ (best.pt 5,5 MB).
+   - Epoche 100 (val): P 0,697, R 0,729, mAP50 0,749, mAP50-95 0,453. Ohne Mosaik kein Sprung mehr
+     (Epoche 90: 0,749 / 0,455). Seit Epoche 40 praktisch Plateau: yolo11n ist an seiner Grenze.
+   - best.pt auf val: P 0,726, R 0,690, mAP50 0,751, mAP50-95 0,460. Je Klasse (Bilder/Boxen, P, R, mAP50,
+     mAP50-95): live_knot 1277/2204 0,83 0,82 0,874 0,45; dead_knot 812/1147 0,84 0,76 0,864 0,49;
+     knot_missing 47/48 0,89 0,67 0,854 0,49; knot_with_crack 187/242 0,70 0,84 0,840 0,59; crack 162/215
+     0,66 0,71 0,730 0,44; quartzity 110/127 0,64 0,51 0,630 0,40; resin 283/352 0,80 0,71 0,782 0,41;
+     marrow 110/117 0,74 0,88 0,874 0,65; blue_stain 5/12 0,43 0,32 0,314 0,22 (nur 12 Boxen, Zufall groß).
+     overgrown fehlt in val (gewollt). Inferenz 0,4 ms je Bild auf mps (ohne Nachbearbeitung 4,7 ms).
+   - Test-Teil noch unberührt; erst am Ende für das gewählte Modell auswerten.
+   - Dateien auf dem Server: data/laeufe/kodytek1-n1280/ (results.csv, args.yaml, Kurven, Matrizen,
+     val_batch0-2 labels/pred, best.pt). Optimierer laut args.yaml MuSGD, lr0 0,01, Mosaik 1,0.
+   - Verlauf (results.csv): beste Epoche 74 (mAP50 0,752, mAP50-95 0,460). Ab etwa Epoche 40 sinken die
+     train-Verluste weiter, val box_loss und cls_loss steigen leicht (1,497 -> 1,537): leichte Überanpassung,
+     bei gleichbleibendem mAP. 50-60 Epochen hätten gereicht.
+   - Verwechslungsmatrix (Spalten = wahr, Anteil richtig): live_knot 0,91, dead_knot 0,80, knot_missing 0,75,
+     knot_with_crack 0,81, crack 0,95, quartzity 0,72, resin 0,87, marrow 0,93, blue_stain 0,92 (11 von 12).
+     Hauptverwechslungen: dead_knot als live_knot 16 % (188), live_knot als dead_knot 5 % (120),
+     knot_missing als dead_knot 21 % (10), knot_with_crack als live_knot 10 % (25), quartzity als marrow
+     20 % (26). Übersehen (Zeile background) nur 1-8 %. Die Hintergrundspalte (z. B. 10.726 live_knot ohne
+     Label) ist vermutlich mit sehr niedriger Konfidenzschwelle gezählt (conf in args.yaml leer), also keine
+     echte Fehlalarmrate. Das ist nicht geprüft. Der Recall in der Matrix liegt deshalb höher als R 0,69.
+   - Sichtprüfung val_batch0 und 1 (32 Bilder, Schwelle der Bilder 0,25): Boxen sitzen fast immer richtig.
+     Fehler sind meist live/dead an kleinen Ästen (wenige Pixel, auch am Label schwer zu entscheiden)
+     und knot_with_crack auf Ästen, die als live_knot markiert sind, aber einen Riss zeigen könnten. Echte
+     Aussetzer sind selten: ein winziger Ast (153200021) und Harz am rechten Brettrand (val_batch0, Zeile 3 rechts) fehlen.
+     Schluss: Ein großer Teil der Fehler liegt an der Grenze der Klassen und an Labels, nicht an
+     fehlender Erkennung. live/dead bleibt die wichtigste Schwäche (ob die
+     Sortierung das braucht, hängt vom Normtext ab, noch nicht geprüft). val_batch2 noch nicht angesehen.
+   Nächstes: über größere Modelle entscheiden (yolo11s etwa 3-fach, yolo11m etwa 10-fach Rechenaufwand; Mac oder gemietete
+   GPU, Jans Entscheidung).
+   Zurückgestellt bis nach
+   dem ersten Modell (Jan 12.11.2026, Mittelweg): voller Abgleich Boxen gegen Masken, cleanlab/FiftyOne,
+   Blindprüfung einer Stichprobe durch Prof. Böhme.

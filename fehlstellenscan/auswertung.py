@@ -1,7 +1,7 @@
 """Vorhersagen gegen Markierung und gegen Messungen am Holz prüfen (reine Logik, getestet, ohne PyTorch).
 
 Läuft auf dem Server und auf dem Mac (numpy, Pillow, opencv über masken.py; kein ultralytics). Die Vorhersagen
-kommen als Textdateien von `yolo segment predict save_txt=True save_conf=True`, Anleitung in STATUS.md.
+kommen als Textdateien von `yolo segment predict save_txt=True save_conf=True`, Anleitung in docs/stand/training.md.
 
 Befehle (Einzelheiten mit --help):
   fehler   Markierung (YOLO-seg-Labels) gegen Vorhersage je Bild: Treffer, übersehen, Fehlalarm, Klasse

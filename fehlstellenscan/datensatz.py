@@ -3,13 +3,13 @@
 Läuft auf dem Server (11 Probebilder, alle Box-Dateien) und von Hand auf Jans Mac (alle Bilder). Deshalb nur
 Python-Bordmittel und Pillow (Bildgröße), numpy nur für die Überlappungsprüfung; kein agentkit, kein PyTorch.
 
-Befehle (Einzelheiten mit --help, Anleitung in STATUS.md):
+Befehle (Einzelheiten mit --help, Anleitung in docs/stand/kodytek.md):
   statistik    Box-Größen je Klasse in Trainingspixeln für imgsz 640, 1280 und volle Auflösung (Kacheln)
   aufteilung   Gruppen auf train/val/test verteilen und als JSON einfrieren (nur aus den Box-Dateien)
   bauen        YOLO-Ordner mit images/, labels/, data.yaml, bericht.json, manifest.json, DATENKARTE.md
   ueberlappung Nachbarbilder einer Gruppe auf Überlappung prüfen (Stichprobe)
 
-Box-Format der Quelle (geprüft, siehe STATUS.md): je Bild <nummer>_anno.txt, je Zeile
+Box-Format der Quelle (geprüft, siehe docs/stand/kodytek.md): je Bild <nummer>_anno.txt, je Zeile
 Klasse TAB x1 TAB y1 TAB x2 TAB y2, Werte 0..1 relativ zur echten Bildgröße, (x2, y2) ausschließlich,
 teils Dezimalkomma. Leere Datei = Bild ohne Fehlstelle.
 """

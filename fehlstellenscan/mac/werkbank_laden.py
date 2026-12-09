@@ -1,7 +1,7 @@
 """Werkbank auf Jans Mac: Bilder, Markierung und Vorhersagen in FiftyOne laden, auswerten, Ansichten speichern
 und die Oberfläche im Browser öffnen. Läuft nur in ~/fehlstellenscan/.venv-werkbank (Python 3.13, fiftyone;
 Freigabe Jan 23.11.2026). Braucht werkbank.py, auswertung.py, masken.py, datensatz.py im Ordner darüber.
-Anleitung: STATUS.md, Abschnitt „Werkbank (Mac)“.
+Anleitung: docs/stand/training.md, Abschnitt „Werkbank (Mac, FiftyOne)“.
 
 Beispiele (in ~/fehlstellenscan, Umgebung .venv-werkbank an):
   python mac/werkbank_laden.py kodytek --datensatz datensaetze/kodytek-seg-1 --teil val \

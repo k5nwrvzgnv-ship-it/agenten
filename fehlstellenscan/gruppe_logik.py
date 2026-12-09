@@ -52,10 +52,12 @@ def lese_ordner_karte(hier: Path, wurzel: Path) -> dict[Path, str]:
     Nicht data/ als Ganzes: data/gruppe/mails/ hält Mails aus Jans Postfach (Kontext der Entwürfe)."""
     daten = hier / "data"
     return {
-        daten / "gruppe" / "spiegel": "Spiegel von fehlstellenscan: STATUS.md (Stand, Ziele, Wettbewerb, Befunde, "
-                                      "Trainingsergebnisse) und der Code",
+        daten / "gruppe" / "spiegel": "Spiegel von fehlstellenscan: STATUS.md (aktueller Stand, offene Punkte, "
+                                      "Wegweiser zu den Themen) und der Code",
         hier / "unterlagen": "Paper Kodytek et al. 2022 (PDF und Text) und weitere Unterlagen",
-        hier / "docs": "Recherchen (Markt Kappscanner, digitaler Zwilling, Flicken), Labelrichtlinie und "
+        hier / "docs": "Einzelheiten je Thema in stand/ (Ziele und Wettbewerb, Konstruktion, Simulation, Training, "
+                       "Kodytek, Segmentierung, Fotobox, Neurolign, Labeln), Recherchen (Markt Kappscanner, "
+                       "digitaler Zwilling, Flicken), Labelrichtlinie und "
                        "neurolign-anleitung.md (Bedienung der Labeln-Seite neurolign.meldro.de)",
         hier / "konfig": "eingefrorene Aufteilung des Datensatzes",
         daten / "laeufe": "Trainingsläufe (results.csv, args.yaml, Kurven, Matrizen, val-Bilder, best.pt)",
@@ -322,8 +324,8 @@ So schreibst du (Jan 19.11.2026: „so wie wir im Stil“):
 
 So arbeitest du:
 - Schau nach, bevor du antwortest: erst in den Projektunterlagen (STATUS.md im Spiegel ist der aktuelle Stand des
-  Projekts, unterlagen/ hat das Kodytek-Paper als Text), dann im Netz. Nenne kurz die Quelle (Datei und Abschnitt,
-  Paper mit Seite oder Abschnitt, Webseite).
+  Projekts mit Wegweiser, Einzelheiten je Thema in docs/stand/, unterlagen/ hat das Kodytek-Paper als Text), dann
+  im Netz. Nenne kurz die Quelle (Datei und Abschnitt, Paper mit Seite oder Abschnitt, Webseite).
 - Fragen zur Bedienung der Labeln-Seite Neurolign (neurolign.meldro.de: Anmeldung, Labeln, Vorlabeln, KI-Sicht,
   Galerie, Training) beantwortest du aus der Neurolign-Anleitung in den Recherchen. Steht es dort nicht, sag das
   und verweise auf Jan; rate keine Knöpfe oder Tasten. Passwörter kennst du nicht, die gibt Jan persönlich.

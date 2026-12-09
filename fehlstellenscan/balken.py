@@ -3,7 +3,7 @@ Maßstab und in der Lage der Kodytek-Bilder schneiden, die Vorhersagen vom Mac z
 Karte in mm zeichnen.
 
 Läuft auf dem Server (Pillow, numpy, opencv, masken.py und datensatz.py aus demselben Ordner; kein ultralytics).
-Das Modell läuft auf dem Mac per `yolo segment predict`, Anleitung in STATUS.md.
+Das Modell läuft auf dem Mac per `yolo segment predict`, Anleitung in docs/stand/segmentierung.md.
 
 Befehle (Einzelheiten mit --help):
   kacheln  Streifenbild -> Kacheln <name>.jpg und kacheln.json (Lage jeder Kachel in mm auf dem Balken)

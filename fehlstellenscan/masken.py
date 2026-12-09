@@ -4,7 +4,7 @@ Läuft auf dem Server (3 Probemasken) und von Hand auf Jans Mac (alle Masken). B
 opencv und datensatz.py im selben Ordner; kein agentkit, kein ultralytics (Vorhersagen kommen
 als Textdateien von `yolo segment predict` auf dem Mac).
 
-Befehle (Einzelheiten mit --help, Anleitung in STATUS.md):
+Befehle (Einzelheiten mit --help, Anleitung in docs/stand/segmentierung.md):
   ansehen     Farben einiger Masken zählen: Hintergrund, bekannte und unbekannte Farben
   bauen       Seg-Datensatz aus einem Box-Datensatz (gleiche Bilder und Aufteilung, Hardlinks) und den Masken
   gegenprobe  Objekte je Teil und Klasse gegen den Box-Datensatz zählen, Abweichungen je Bild

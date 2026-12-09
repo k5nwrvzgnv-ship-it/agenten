@@ -4,7 +4,7 @@ Stand 23.11.2026, Klassen der Gruppe 27.11.2026 ergänzt. Entwurf von Claude, Ab
 fest. Gehört zu docs/plan-trainingswerkzeug.md (Phase 0) und docs/plan-erster-test-altholz.md.
 Warum so genau: Das Modell lernt den Stil der Masken mit. Zeichnen wir weit, misst es später zu groß. Zeichnet
 jede Person anders, lernt es Rauschen. Die Kodytek-Masken sind mit dem Pinsel großzügig gemalt, deshalb messen
-Modelle daraus eher zu groß (siehe STATUS.md, Abschnitt masken.py).
+Modelle daraus eher zu groß (siehe docs/stand/segmentierung.md, Abschnitt masken.py).
 
 ## 1. Klassen
 Nummern 0 bis 9 wie Kodytek, damit das Kodytek-Modell mit unseren Bildern weiterlernen kann (Fine-Tuning ohne
