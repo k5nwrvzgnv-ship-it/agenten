@@ -33,6 +33,11 @@ HQ_VOLL = Kamera("HQ 4056x3040", 4056, 3040, 0.00155, 6.0, 4.0, 10)
 HQ_BINNING = Kamera("HQ 2028x1520 (2x2)", 2028, 1520, 0.0031, 6.0, 4.0, 40)
 HQ_SCHNELL = Kamera("HQ 1332x990 (Ausschnitt, 2x2)", 1332, 990, 0.0031, 6.0, 4.0, 120)
 MODI = (HQ_VOLL, HQ_BINNING, HQ_SCHNELL)
+# iPhone 16, Hauptkamera im 4K-Video (Jan 08.12.2026: Handy per MagSafe statt HQ Camera). Annahmen aus Apples
+# Angaben, nicht nachgemessen: 26 mm Kleinbild-Äquivalent, Sensor etwa 8,1 x 6,0 mm (12 MP mit 2 µm), daraus
+# Brennweite etwa 6,06 mm; 4K-Video 3840 x 2160 über die volle Sensorbreite, also etwa 2,1 µm je Bildpunkt; 30 Bilder/s
+# (60 möglich). Lange Bildseite = lange Seite des Handys, im Halter quer zum Balken.
+IPHONE16_4K = Kamera("iPhone 16 4K-Video", 3840, 2160, 0.0021, 6.06, 1.6, 30)
 
 
 def mit(kamera, **aenderung):

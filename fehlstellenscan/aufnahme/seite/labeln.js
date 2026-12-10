@@ -21,12 +21,13 @@ const obj=(k,c,p)=>({k,c,b:ber(flae(p)<0?[...p].reverse():p,kl(Math.round(p.redu
 const st={};
 /* Apple Pencil (Jan 02.12.2026): sobald ein Stift da war, zeichnet nur er. Finger (Jan 03.12.2026): tippen wählt
    (Fläche, Linie oder Schild), das gewählte Objekt ziehen verschiebt es ganz, sonst schieben und zoomen.
-   Stift: Punkte des gewählten Objekts ziehen, nah an einem gewählten Riss tippen oder ziehen setzt einen Mittelpunkt;
+   Stift: Punkte des gewählten Objekts ziehen, nah an einem gewählten Riss oder Umriss tippen oder ziehen setzt einen Punkt;
    sonst zeichnet er. Strich am Stück = Umriss oder Linie (strichForm), zweimal tippen = Riss von Start bis Ende. */
 let strich=null,stiftDa=false,tipp=false;
 /* Nächstes gerades Stück einer Linie zu Punkt a: {j: Index des neuen Punkts, d: Abstand}; j -1, wenn a vor dem
-   Anfang oder hinter dem Ende liegt (dort kein Mittelpunkt, der Riss würde zurücklaufen) */
-function naheStelle(L,a){let best={j:-1,d:Infinity};for(let s=0;s<L.length-1;s++){const[p,q]=[L[s],L[s+1]],dx=q[0]-p[0],dy=q[1]-p[1],n=dx*dx+dy*dy,r=n?((a[0]-p[0])*dx+(a[1]-p[1])*dy)/n:0,t=Math.max(0,Math.min(1,r)),d=Math.hypot(p[0]+t*dx-a[0],p[1]+t*dy-a[1]);if(d<best.d)best={j:!s&&r<0||s==L.length-2&&r>1?-1:s+1,d}}return best}
+   Anfang oder hinter dem Ende liegt (dort kein Mittelpunkt, der Riss würde zurücklaufen). ring: geschlossener Umriss
+   einer Fläche (Jan 04.12.2026), dann zählt auch das Stück vom letzten zum ersten Punkt und es gibt kein Ende */
+function naheStelle(L,a,ring){if(ring)L=[...L,L[0]];let best={j:-1,d:Infinity};for(let s=0;s<L.length-1;s++){const[p,q]=[L[s],L[s+1]],dx=q[0]-p[0],dy=q[1]-p[1],n=dx*dx+dy*dy,r=n?((a[0]-p[0])*dx+(a[1]-p[1])*dy)/n:0,t=Math.max(0,Math.min(1,r)),d=Math.hypot(p[0]+t*dx-a[0],p[1]+t*dy-a[1]);if(d<best.d)best={j:!ring&&(!s&&r<0||s==L.length-2&&r>1)?-1:s+1,d}}return best}
 let letzte=1,id=null,sel=-1,pkt=0,zeich=null,maus=null,zieh=null,pan=null,nur=false,mehr=false,auf=false,messAuf=false,V=null,uhr,tab='liste';
 const S=()=>st[id],akt=()=>S().o[sel],px=()=>!!B[id].px,name=i=>B[i].name||i,offen=i=>st[i].o.filter(o=>!o.ok).length;
 /* Catmull-Rom zentripetal (Abstände hoch 0,5), wie linien.spline: die gleichmäßige Fassung schoss bei ungleich langen
@@ -307,6 +308,9 @@ function schritt(k,d){const o=akt(),n=k=='w'?Math.round(kl(o.w+d*.1,minW(),20)*1
 function reglerZeig(k,o){const t=$(k),a=$(k+'v'),kp=I.querySelector('.kpi');if(!t||!a||!kp)return false;if(k=='w')t.value=wPos(o.w,minW());else t.value=o[k];
  const w=k=='r'?wr(o):k=='w'?wert(breiteL(o)):o.g;a.textContent=w;t.setAttribute('aria-valuetext',w);kp.innerHTML=kacheln(o,form(o));return true}
 function setK(k){if(grp())return gruppeTun('k',+k);const o=akt();if(o&&o.k!=k){merk();o.k=letzte=+k;mal()}}
+/* Stift tippt auf einen Punkt des gewählten Objekts: Punkt weg (Jan 04.12.2026); Riss behält 2, Fläche 3 Punkte */
+function punktWeg(j){const o=akt();if(!o||o.k==FUGE&&o.l)return false;if(o.l){if(o.l.length<=2)return false;merk();o.l.splice(j,1);pkt=Math.min(j,o.l.length-1);mal();return true}
+ if(form(o).length<=3)return false;merk();backe(o);o.b.splice(j,1);if(o.e)o.e=o.e.filter(x=>x!=j).map(x=>x>j?x-1:x);pkt=Math.min(j,o.b.length-1);mal();return true}
 function backe(o){if(o.l)return;o.b=form(o);o.r=0;o.g=0}
 function ecke(j){const o=akt();if(!o||o.l||!o.b[j])return;merk();backe(o);const e=new Set(o.e||[]);e.has(j)?e.delete(j):e.add(j);o.e=[...e].sort((a,b)=>a-b);if(!o.e.length)delete o.e;pkt=j;mal()}
 /* Kopieren und Einfügen (Jan 30.11.2026): ein Befund, der aufs nächste Foto reicht, kommt mit Strg+C/Strg+V an dieselbe
@@ -530,11 +534,14 @@ sv.onpointerdown=e=>{if(e.button)return;const a=ort(e),d=e.target.dataset;if(e.p
  if(d.p!==undefined&&e.altKey&&akt()&&!akt().l)return ecke(+d.p);
  if(d.p!==undefined&&doppel(e,d.p)&&akt()&&!akt().l){const o=akt(),j=+d.p;if(form(o).length>3){merk();backe(o);o.b.splice(j,1);if(o.e)o.e=o.e.filter(x=>x!=j).map(x=>x>j?x-1:x);pkt=Math.min(j,o.b.length-1);mal()}return}
  if(d.lp!==undefined&&akt()&&!akt().l){const o=akt(),j=+d.lp+1;merk();backe(o);o.b.splice(j,0,fang(drin(a)));if(o.e)o.e=o.e.map(x=>x>=j?x+1:x);pkt=j;zieh={j,a,x:e.clientX,y:e.clientY,an:true,neu:true,s:o.b.map(q=>[...q])};sv.setPointerCapture(e.pointerId);return bildZ()}
- if(d.p!==undefined){if(doppelZuletzt&&akt()&&akt().l){const o=akt(),j=+d.p;if(o.l.length>2){merk();o.l.splice(j,1);pkt=Math.min(j,o.l.length-1);mal()}return}zieh={j:+d.p,a,x:e.clientX,y:e.clientY,an:false};sv.setPointerCapture(e.pointerId);return}
+ if(d.p!==undefined){if(doppelZuletzt&&akt()&&akt().l){const o=akt(),j=+d.p;if(o.l.length>2){merk();o.l.splice(j,1);pkt=Math.min(j,o.l.length-1);mal()}return}zieh={j:+d.p,a,x:e.clientX,y:e.clientY,an:false,stift:e.pointerType=='pen'};sv.setPointerCapture(e.pointerId);return}
  if(d.ln!==undefined&&akt()&&akt().l&&akt().k==FUGE&&akt().l.length==2){zieh={j:0,a,x:e.clientX,y:e.clientY,an:false,ganz:true};sv.setPointerCapture(e.pointerId);return}
  if(d.ln!==undefined&&akt()&&akt().l){const o=akt(),j=+d.ln+1;merk();o.l.splice(j,0,drin(a));pkt=j;zieh={j,a,x:e.clientX,y:e.clientY,an:true,neu:true,s:o.l.map(q=>[...q])};sv.setPointerCapture(e.pointerId);return bildZ()}
  if(e.pointerType=='pen'&&!F&&!MS.an()&&!grp()&&akt()&&akt().l&&akt().k!=FUGE){const o=akt(),n=naheStelle(o.l,a);
   if(n.j>0&&n.d*sv.getScreenCTM().a<48){merk();o.l.splice(n.j,0,drin(a));pkt=n.j;zieh={j:n.j,a,x:e.clientX,y:e.clientY,an:true,neu:true,s:o.l.map(q=>[...q])};sv.setPointerCapture(e.pointerId);return bildZ()}}
+ /* Stift nah am Umriss einer gewählten Fläche setzt dort einen Punkt, wie beim Riss (Jan 04.12.2026) */
+ if(e.pointerType=='pen'&&!F&&!MS.an()&&!grp()&&akt()&&!akt().l){const o=akt(),p=form(o),n=p.length>2?naheStelle(p,a,true):{j:-1};
+  if(n.j>0&&n.d*sv.getScreenCTM().a<48){merk();backe(o);o.b.splice(n.j,0,fang(drin(a)));if(o.e)o.e=o.e.map(x=>x>=n.j?x+1:x);pkt=n.j;zieh={j:n.j,a,x:e.clientX,y:e.clientY,an:true,neu:true,s:o.b.map(q=>[...q])};sv.setPointerCapture(e.pointerId);return bildZ()}}
  /* Das gewählte Objekt am Körper ziehen verschiebt es ganz (Jan 30.11.2026, für eingefügte Befunde); mit Stift nicht */
  if(d.o!==undefined&&+d.o==sel&&e.pointerType!='pen'&&!grp()&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&akt()){zieh={j:0,a,x:e.clientX,y:e.clientY,an:false,ganz:true};sv.setPointerCapture(e.pointerId);return}
  pan={x:e.clientX,y:e.clientY,v:[...V],w:false,o:d.o===undefined?-1:+d.o};if(e.pointerType=='pen'&&!MS.an()&&!F)pan.stift=drin(a);sv.setPointerCapture(e.pointerId)};
@@ -556,7 +563,7 @@ function strichZieh(e){const s=strich;if(!s.an){if(Math.hypot(e.clientX-s.x,e.cl
  const l=e.getCoalescedEvents?e.getCoalescedEvents():[];for(const c of l.length?l:[e])s.p.push(drin(ort(c)));if(!s.rf)s.rf=requestAnimationFrame(()=>{s.rf=0;if(strich===s)bildZ()})}
 function strichAus(){const s=strich;strich=null;if(!s.an){if(s.vor){zeich=[s.vor,fang(s.p[0])];return linieFertig()}zeich=[fang(s.p[0])];tipp=true;return zstand()}const f=strichForm(s.p,1/sv.getScreenCTM().a);
  if(!f.art){if(s.leer)return zeichnen(false);zeich=[];return zstand()}zeich=f.p;return f.art=='umriss'?schliess():linieFertig()}
-sv.onpointerup=e=>{if(strich)return strichAus();if(zf){const f=zf;zf=null;f.s=e.shiftKey;f.m=e.altKey;return zfFertig(f)}if(fz){fz=null;return fFertig()}if(MS.hoch())return;if(zieh){const w=zieh;zieh=null;pkt=w.j;if(w.an&&w.t&&teilen(sel,w.j))sag('Geteilt.','Rückgängig',rueck);mal()}else if(pan){const p=pan;pan=null;if(p.w||p.still)return;if(p.stift){zeichnen(true,'poly');stumm();zeich.push(fang(p.stift));tipp=true;return zstand()}if(p.mess)return MS.neu(p.mess);if(p.o>=0&&(e.ctrlKey||e.metaKey))return umschalten(p.o);if(p.o>=0&&e.shiftKey)return bereich(p.o);if(grp()||p.o!=sel)waehle(p.o)}};
+sv.onpointerup=e=>{if(strich)return strichAus();if(zf){const f=zf;zf=null;f.s=e.shiftKey;f.m=e.altKey;return zfFertig(f)}if(fz){fz=null;return fFertig()}if(MS.hoch())return;if(zieh){const w=zieh;zieh=null;if(!w.an&&w.stift&&punktWeg(w.j))return;pkt=w.j;if(w.an&&w.t&&teilen(sel,w.j))sag('Geteilt.','Rückgängig',rueck);mal()}else if(pan){const p=pan;pan=null;if(p.w||p.still)return;if(p.stift){zeichnen(true,'poly');stumm();zeich.push(fang(p.stift));tipp=true;return zstand()}if(p.mess)return MS.neu(p.mess);if(p.o>=0&&(e.ctrlKey||e.metaKey))return umschalten(p.o);if(p.o>=0&&e.shiftKey)return bereich(p.o);if(grp()||p.o!=sel)waehle(p.o)}};
 sv.onpointercancel=()=>{if(strich){const s=strich;strich=null;if(s.leer)zeichnen(false);else if(zeich){zeich=[];zstand()}}zf=null;if(fz){fz=null;fFertig()}MS.hoch();if(zieh&&zieh.an)mal();zieh=pan=null};
 sv.addEventListener('wheel',e=>{e.preventDefault();const a=ort(e);zoom((e.deltaY||e.deltaX)<0?.85:1/.85,a[0],a[1],true)},{passive:false});
 const fin=new Map;let zwei=null;const lage=()=>{const[a,b]=[...fin.values()];return{x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,d:Math.hypot(a[0]-b[0],a[1]-b[1])||1}};

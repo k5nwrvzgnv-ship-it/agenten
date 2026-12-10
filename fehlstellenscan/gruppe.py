@@ -419,7 +419,20 @@ def ueberarbeiten(kommentar: str, alt: dict) -> tuple[bool, dict | str, dict]:
     kontext = nachsuchen(kommentar, alt["daten"], gespeichert["kontext"])
     prompt = mailauftrag.prompt_aendern(kommentar, alt["daten"], herkunft["text"], kontext, date.today(), POSTFACH)
     e = laufen(prompt, werkzeuge=[], suchen=False)
-    return *entwurf_einreichen(e.text, kontext, herkunft, vorgaenger=alt), herkunft
+    eingereicht, ergebnis = entwurf_einreichen(e.text, kontext, herkunft, vorgaenger=alt)
+    if not eingereicht:  # Rückfrage: der alte ist schon „aendern“, also unverändert neu vorlegen (Fall 03.12.2026)
+        rueckfrage = ergebnis
+        ergebnis = wiedervorlegen(alt, kontext, herkunft)
+        ergebnis["rueckfrage"] = rueckfrage
+    return True, ergebnis, herkunft
+
+
+def wiedervorlegen(alt: dict, kontext: dict, herkunft: dict) -> dict:
+    """Den alten Entwurf unverändert als neuen in die Freigabe, damit man weiter darauf antworten kann."""
+    roh = {k: alt["daten"].get(k) for k in ("an", "cc", "betreff", "text")}
+    roh["begruendung"] = "Unverändert wieder vorgelegt, Rückfrage steht darüber."
+    _, neu = entwurf_einreichen(json.dumps({"entwurf": roh}, ensure_ascii=False), kontext, herkunft, vorgaenger=alt)
+    return neu
 
 
 def nachsuchen(kommentar: str, daten: dict, kontext: dict) -> dict:
@@ -450,6 +463,8 @@ def aenderung_bearbeiten(auftrag: dict, alt: dict) -> None:
         eingereicht, ergebnis, herkunft = ueberarbeiten(auftrag["text"], alt)
         try:
             if eingereicht:
+                if ergebnis.get("rueckfrage"):
+                    senden(herkunft["chat_id"], ergebnis["rueckfrage"], herkunft["nachricht_id"])
                 entwurf_zeigen(ergebnis, herkunft["chat_id"], herkunft["nachricht_id"])
             else:
                 senden(herkunft["chat_id"], ergebnis, herkunft["nachricht_id"])
@@ -479,7 +494,11 @@ def gruppe_aendern(a: gl.Anfrage, fid: str) -> None:
     with Tippen(a.chat_id):
         eingereicht, ergebnis, _ = ueberarbeiten(kommentar, alt)
     if eingereicht:
+        if frage := ergebnis.get("rueckfrage"):
+            senden(a.chat_id, frage, a.nachricht_id)
         antwort = entwurf_zeigen(ergebnis, a.chat_id, a.nachricht_id)
+        if frage:
+            antwort = f"{frage}\n\n{antwort}"
     else:
         antwort = ergebnis
         senden(a.chat_id, ergebnis, a.nachricht_id)

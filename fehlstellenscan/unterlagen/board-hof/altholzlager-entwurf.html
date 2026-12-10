@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Altholzlager – Entwurf Crew-Ansicht</title>
+<style>
+  :root{--grund:#e9e3d9;--flaeche:#f4f0e9;--linie:#d4ccbe;--text:#1d1b18;--text2:#625b50;
+    --blau:#2f6fdb;--lila:#8b4fd1;--gruen:#2f9a55;--rot:#d23c32;--grau:#8a8174;--helm:#2a62d6}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--grund);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  ::selection{background:var(--helm);color:#fff}
+  header{display:flex;align-items:center;gap:16px;height:56px;padding:0 20px;border-bottom:1px solid var(--linie);background:var(--flaeche);position:sticky;top:0;z-index:3}
+  header h1{font-size:19px;font-weight:800;margin:0;letter-spacing:-.01em}
+  nav{display:flex;gap:2px;margin-left:8px}
+  nav button{all:unset;cursor:pointer;padding:6px 10px;color:var(--text2);font-size:14px}
+  nav button[aria-selected=true]{color:var(--text);box-shadow:inset 0 -2px 0 var(--text)}
+  :focus-visible{outline:2px solid var(--helm);outline-offset:2px}
+  .rechts{margin-left:auto;display:flex;gap:8px}
+  .symbol{all:unset;cursor:pointer;width:36px;height:36px;display:grid;place-items:center;border-radius:8px;color:var(--text2);position:relative}
+  .symbol:hover{background:#e4ddd1;color:var(--text)}
+  .symbol svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .symbol .zahl{position:absolute;top:1px;right:0;min-width:17px;height:17px;border-radius:9px;background:var(--lila);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 4px}
+  .haupt{background:var(--text);color:#fff}.haupt:hover{background:#000;color:#fff}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 340px;min-height:calc(100vh - 56px)}
+  .buehne{padding:18px 20px;min-width:0}
+  .szene{width:100%;height:auto;display:block;border-radius:10px;background:#efe9df;border:1px solid var(--linie)}
+  .sticker{cursor:pointer}
+  .sticker:hover .rand{stroke:#ffe27a}
+  .sticker.gewaehlt .rand{stroke:var(--helm)}
+  .wort{font:800 21px/1 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.01em;paint-order:stroke;stroke:#fff;stroke-width:6px;stroke-linejoin:round}
+  .haus{font:700 13px/1 system-ui,sans-serif;fill:#6d6455;letter-spacing:.08em}
+  .blase text{font:600 14px/1.2 system-ui,sans-serif}
+  aside{border-left:1px solid var(--linie);background:var(--flaeche);padding:20px;display:flex;flex-direction:column;gap:14px}
+  aside h2{margin:0;font-size:22px;font-weight:800}
+  .rolle{color:var(--text2);font-size:14px;margin-top:-10px}
+  .kopf{display:flex;gap:14px;align-items:center}
+  .kopf svg{width:72px;height:72px;flex:none;background:#e4ddd1;border-radius:10px}
+  .zustand{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:650}
+  .punkt{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .spruch{font-weight:700;font-size:16px;border-left:0;background:#fff;border:1px solid var(--linie);border-radius:12px;padding:10px 12px}
+  .auftrag{border-top:1px solid var(--linie);padding-top:12px}
+  .auftrag p{margin:0 0 6px}.auftrag small{color:var(--text2)}
+  .knoepfe{display:flex;gap:6px}
+  .vorrat{border-top:1px solid var(--linie);padding-top:12px;display:grid;gap:8px}
+  .vorrat div{display:grid;grid-template-columns:52px 1fr 40px;align-items:center;gap:8px;font-size:13px;color:var(--text2)}
+  .vorrat i{display:block;height:8px;background:#e1d9cc;border-radius:4px;overflow:hidden}
+  .vorrat b{display:block;height:100%;background:#8a6a43}
+  .vorrat em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+  @keyframes rauch{0%{opacity:.55;transform:translate(0,0) scale(.6)}100%{opacity:0;transform:translate(14px,-46px) scale(1.6)}}
+  .rauch circle{transform-box:fill-box;transform-origin:center;animation:rauch 3.2s ease-out infinite}
+  .rauch circle:nth-child(2){animation-delay:1.1s}.rauch circle:nth-child(3){animation-delay:2.2s}
+  @keyframes wipp{50%{transform:translateY(-3px)}}
+  .arbeitet .figur{animation:wipp 1.6s ease-in-out infinite}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+  @media (max-width:900px){main{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--linie)}nav{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Altholzlager</h1>
+  <nav role="tablist" aria-label="Ansichten">
+    <button role="tab" aria-selected="true">Lager</button>
+    <button role="tab" aria-selected="false">Liste</button>
+    <button role="tab" aria-selected="false">Aufträge</button>
+    <button role="tab" aria-selected="false">Dateien</button>
+  </nav>
+  <div class="rechts">
+    <button class="symbol" title="Wartet auf dich" aria-label="Wartet auf dich"><svg viewBox="0 0 24 24"><path d="M4 7h16v11H4z"/><path d="M4 7l8 6 8-6"/></svg><span class="zahl">2</span></button>
+    <button class="symbol haupt" title="Neuer Auftrag" aria-label="Neuer Auftrag"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  </div>
+</header>
+<main>
+  <section class="buehne" aria-label="Altholzlager mit Agenten">
+    <svg id="szene" class="szene" viewBox="0 0 1100 600" role="group" aria-label="Lagerplatz"></svg>
+  </section>
+  <aside id="detail" aria-live="polite"></aside>
+</main>
+<script>
+const FARBE={arbeitet:"#2f6fdb",fragt:"#8b4fd1",pruefen:"#2f9a55",haengt:"#d23c32",ruhe:"#8a8174"};
+const WORT={arbeitet:"arbeitet",fragt:"hat eine Frage",pruefen:"fertig, zum Prüfen",haengt:"hängt fest",ruhe:"Pause"};
+
+/* Figuren: Meme-Kopf, Kleidung und Werkzeug je Rolle. Wort = Beschriftung im Meme-Stil. */
+const AG=[
+ {id:"ruediger",name:"Rüdiger",wort:"Knecht",rolle:"Telegram-Gruppe, Mails, alles Mögliche",x:520,y:560,s:1.25,zustand:"fragt",
+  helm:"#2a62d6",anzug:"#4a4d52",hemd:"#5b8fe0",schlips:"#7a8796",ding:"rolle",kippe:true,
+  auftrag:"Mail an Prof. Böhme: Termin Zwischenstand. Entwurf liegt im Kasten.",seit:"wartet auf deinen Stempel",
+  sprueche:["Erstma eene roochen.","Mail an Böhme liegt im Kasten. Kiekste ma drüber?","Wat is'n hier los?","Ick mach dit gleich. Erstma eene roochen."]},
+ {id:"grete",name:"Grete",wort:"Riserch",rolle:"Recherche, Normen, Förderung",x:150,y:400,s:.95,zustand:"arbeitet",
+  helm:null,haar:"#b9b4ab",anzug:"#6b3f5e",hemd:"#efe6d6",schlips:null,ding:"buch",brille:true,
+  auftrag:"Günstige Sensorik für den Scanner: Kurzfassung mit Preisen je Sensor",seit:"seit 14 min · Henri",sprueche:["Quelle?"]},
+ {id:"konrad",name:"Konrad",wort:"Enginir",rolle:"Konstruktion, Stückliste, Simulation",x:390,y:400,s:.95,zustand:"fragt",
+  helm:"#f2c230",anzug:"#3d5a80",hemd:"#dfe7f2",schlips:"#26364d",ding:"zollstock",
+  auftrag:"Seite oder Portal mit neuem Kopf (iPhone 16, Lichtrahmen, Laser 45°)?",frage:"Lichtrahmen 30 oder 40 cm breit?",seit:"wartet seit 2 h · Jan",sprueche:["30 oder 40?"]},
+ {id:"holm",name:"Holm",wort:"Tischlr",rolle:"Fotobox, Datensätze, Labeln",x:690,y:400,s:.95,zustand:"pruefen",
+  helm:null,haar:"#5a3a22",bart:true,anzug:"#7c5a2e",hemd:"#d9c7a3",schlips:null,ding:"hobel",
+  auftrag:"Datensatz altholz-3 nach Holzart aufgeteilt (80/10/10), Manifest geschrieben",seit:"fertig vor 40 min · Felix",sprueche:["Passt."]},
+ {id:"trude",name:"Trude",wort:"Trainr",rolle:"Training und Auswertung",x:950,y:400,s:.95,zustand:"arbeitet",
+  helm:null,haar:"#c2410c",schutzbrille:true,anzug:"#e4e6e8",hemd:"#cfd6dc",schlips:null,ding:"thermo",
+  auftrag:"altholz-3 V4, 6 Klassen, imgsz 1280 auf dem GPU-Agenten",seit:"Epoche 61 von 150 · Jan",sprueche:["61/150"]},
+];
+const ABOS=[{wer:"Jan",rest:.62},{wer:"Henri",rest:.85},{wer:"Felix",rest:.31}];
+
+/* Meme-Kopf: glatter Steinkopf, schräger Blick, schmales Grinsen */
+function kopf(f){return `
+  <defs><radialGradient id="k${f.id}" cx=".38" cy=".3" r=".85"><stop offset="0" stop-color="#cfc8bd"/><stop offset=".55" stop-color="#9c958a"/><stop offset="1" stop-color="#5f5a52"/></radialGradient></defs>
+  ${f.haar&&!f.helm?`<path d="M-30-62c0-34 60-34 60 0v14h-60z" fill="${f.haar}"/>${f.id==="trude"?`<path d="M24-40c14 6 16 30 8 44" stroke="${f.haar}" stroke-width="9" fill="none" stroke-linecap="round"/>`:""}${f.id==="grete"?`<circle cx="0" cy="-92" r="11" fill="${f.haar}"/>`:""}`:""}
+  <path d="M-27-52c0-30 54-30 54 0v34c0 22-10 34-27 34s-27-12-27-34z" fill="url(#k${f.id})"/>
+  <path d="M-22-34q6-4 14-1M6-35q7-3 14 1" stroke="#3b3731" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+  <ellipse cx="-12" cy="-27" rx="4.2" ry="2.6" fill="#24211d"/><ellipse cx="12" cy="-27" rx="4.2" ry="2.6" fill="#24211d"/>
+  <circle cx="-11" cy="-28" r="1" fill="#fff"/><circle cx="13" cy="-28" r="1" fill="#fff"/>
+  <path d="M2-24q4 12-3 14" stroke="#6a645b" stroke-width="2" fill="none"/>
+  <path d="M-10 0q10 5 19-2" stroke="#3b3731" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  ${f.brille?`<g stroke="#2b2724" stroke-width="2" fill="none"><circle cx="-12" cy="-27" r="8"/><circle cx="12" cy="-27" r="8"/><path d="M-4-27h8"/></g>`:""}
+  ${f.schutzbrille?`<rect x="-26" y="-35" width="52" height="15" rx="7" fill="#7fd3e6" opacity=".85" stroke="#2b2724" stroke-width="2"/>`:""}
+  ${f.bart?`<path d="M-24-8q24 34 48 0q-6 26-24 26t-24-26z" fill="${f.haar}"/>`:""}
+  ${f.helm?`<path d="M-33-50c0-38 66-38 66 0z" fill="${f.helm}"/><rect x="-38" y="-53" width="76" height="8" rx="4" fill="${f.helm}"/><path d="M-6-84h12v30h-12z" fill="#00000022"/><path d="M-22-72q8-10 20-12" stroke="#ffffff70" stroke-width="4" fill="none" stroke-linecap="round"/>`:""}
+  ${f.kippe?`<g><rect x="6" y="-4" width="20" height="4" rx="1.5" fill="#f3efe6" transform="rotate(-12 6 -2)"/><rect x="23" y="-9" width="4" height="4" rx="1" fill="#e2572b" transform="rotate(-12 23 -7)"/><g class="rauch" fill="#d9d4cb"><circle cx="30" cy="-14" r="5"/><circle cx="30" cy="-14" r="5"/><circle cx="30" cy="-14" r="5"/></g></g>`:""}`}
+
+function koerper(f){
+  const d={rolle:`<g transform="rotate(-24 34 70)"><rect x="-10" y="62" width="74" height="17" rx="8" fill="#f7f6f2" stroke="#d6d2ca"/><ellipse cx="64" cy="70.5" rx="4" ry="8.5" fill="#e2ddd3"/></g>`,
+   buch:`<rect x="14" y="58" width="34" height="42" rx="3" fill="#7b2d26"/><rect x="18" y="62" width="26" height="4" fill="#e9d7a8"/>`,
+   zollstock:`<g transform="rotate(-30 30 70)"><rect x="8" y="64" width="64" height="9" fill="#f2c230" stroke="#9c7a12"/><path d="M18 64v4M28 64v4M38 64v4M48 64v4M58 64v4" stroke="#6b5310"/></g>`,
+   hobel:`<rect x="10" y="76" width="50" height="16" rx="3" fill="#b88a52"/><path d="M26 76q8-18 22-6" stroke="#5a3a22" stroke-width="5" fill="none"/>`,
+   thermo:`<rect x="30" y="34" width="9" height="62" rx="4.5" fill="#fff" stroke="#8a8174"/><rect x="32" y="64" width="5" height="30" rx="2.5" fill="#d23c32"/><circle cx="34.5" cy="96" r="7" fill="#d23c32"/>`}[f.ding];
+  return `
+  <path d="M-46 125c0-62 14-90 46-90s46 28 46 90z" fill="${f.anzug}"/>
+  <path d="M-14 34l14 30 14-30z" fill="${f.hemd}"/>
+  ${f.schlips?`<path d="M-4 38h8l4 50-8 10-8-10z" fill="${f.schlips}"/>`:""}
+  ${f.anzug==="#4a4d52"?`<path d="M-14 34l8 44M14 34l-8 44" stroke="#2e3034" stroke-width="3" fill="none"/>`:""}
+  <path d="M-46 125c0-40 6-62 16-74" stroke="#00000020" stroke-width="10" fill="none"/>
+  ${d}<ellipse cx="30" cy="80" rx="9" ry="8" fill="#e0b48f"/>`}
+
+function figur(f){return `<g class="figur">${koerper(f)}<g transform="translate(0 20)">${kopf(f)}</g></g>`}
+
+/* Sticker: Figur mit dickem weißem Rand, Wort darunter */
+function sticker(f){
+  const innen=figur(f);
+  return `<g class="sticker ${f.zustand}" data-id="${f.id}" tabindex="0" role="button" aria-label="${f.name}, ${WORT[f.zustand]}" transform="translate(${f.x} ${f.y-125*f.s}) scale(${f.s})">
+    <g class="rand" stroke="#fff" stroke-width="16" stroke-linejoin="round" fill="#fff" filter="url(#schatten)">${innen.replace(/fill="[^"]*"/g,'fill="#fff"').replace(/class="rauch"/,'style="display:none"')}</g>
+    <g class="rand" stroke="transparent" stroke-width="22" fill="none" style="pointer-events:none"></g>
+    ${innen}
+    <text class="wort" x="0" y="${145}" text-anchor="middle" fill="${FARBE[f.zustand]}">${f.wort}</text>
+    ${f.zustand==="fragt"||f.zustand==="pruefen"?blase(f):""}
+  </g>`}
+function blase(f){const t=f.id==="ruediger"?"Erstma eene roochen.":f.sprueche[0];const w=t.length*8+28;
+  return `<g class="blase" transform="translate(${-w/2+24} -120)"><rect width="${w}" height="34" rx="17" fill="#fff" stroke="#1d1b18" stroke-width="2"/><path d="M${w/2-26} 33l-6 14 18-14" fill="#fff" stroke="#1d1b18" stroke-width="2"/><path d="M${w/2-30} 32h14" stroke="#fff" stroke-width="3"/><text x="${w/2}" y="22" text-anchor="middle" fill="#1d1b18">${t}</text></g>`}
+
+/* Lagerplatz: Hallen als flache Flächen, Balkenstapel, Briefkasten, Holzmieten der Abos */
+function bauten(){
+  const h=(x,w,name,farbe)=>`<g><rect x="${x}" y="110" width="${w}" height="190" fill="${farbe}"/><path d="M${x-10} 110l${w/2+10}-46l${w/2+10} 46z" fill="#5b5146"/>
+    ${Array.from({length:Math.floor(w/22)},(_, i)=>`<rect x="${x+8+i*22}" y="120" width="2" height="180" fill="#00000012"/>`).join("")}
+    <rect x="${x+w/2-34}" y="200" width="68" height="100" fill="#3d362e"/><text class="haus" x="${x+w/2}" y="146" text-anchor="middle">${name}</text></g>`;
+  const balken=(x,y,n,l)=>Array.from({length:n},(_, i)=>`<rect x="${x+(i%2)*6}" y="${y-i*15}" width="${l}" height="14" rx="2" fill="${["#8a6a43","#7a5c38","#94744b"][i%3]}" stroke="#5e472c"/><circle cx="${x+(i%2)*6+6}" cy="${y-i*15+7}" r="2" fill="#4b3a24"/>`).join("");
+  return `<defs><filter id="schatten" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity=".22"/></filter></defs>
+   <rect width="1100" height="300" fill="#dfe6ea"/><rect y="300" width="1100" height="300" fill="#cdbfa8"/>
+   ${h(40,220,"SCHREIBSTUBE","#c8b89c")}${h(290,200,"ZEICHENSTUBE","#b9c1c9")}${h(580,220,"WERKSTATT","#b4936a")}${h(840,220,"TROCKENKAMMER","#a39d93")}
+   <g transform="translate(1020 120)"><rect x="-6" y="0" width="12" height="50" fill="#5b5146"/><g class="rauch" fill="#e7e3dc"><circle cx="0" cy="-6" r="9"/><circle cx="0" cy="-6" r="9"/><circle cx="0" cy="-6" r="9"/></g></g>
+   ${balken(40,575,4,190)}${balken(830,575,3,230)}
+   <g transform="translate(300 470)"><rect x="-3" y="0" width="6" height="100" fill="#5b5146"/><rect x="-26" y="-40" width="52" height="42" rx="6" fill="#f2c230" stroke="#9c7a12" stroke-width="2"/><rect x="-14" y="-28" width="28" height="4" fill="#5b5146"/><rect x="24" y="-64" width="4" height="30" fill="#8b4fd1"/><path d="M28-64h20l-6 8 6 8h-20z" fill="#8b4fd1"/></g>
+   ${ABOS.map((a,i)=>{const x=650+i*56,n=Math.round(a.rest*6);return `<g>${Array.from({length:6},(_, k)=>`<rect x="${x}" y="${560-k*12}" width="42" height="11" rx="2" fill="${k<n?"#8a6a43":"#e6ddcd"}" stroke="${k<n?"#5e472c":"#cfc3ae"}"/>`).join("")}<text x="${x+21}" y="590" text-anchor="middle" style="font:600 13px system-ui" fill="#4a4338">${a.wer}</text></g>`}).join("")}`}
+
+let gewaehlt="ruediger";
+const sz=document.getElementById("szene");
+function male(){sz.innerHTML=bauten()+[...AG].sort((a,b)=>a.y-b.y).map(sticker).join("");
+  sz.querySelectorAll(".sticker").forEach(e=>{e.classList.toggle("gewaehlt",e.dataset.id===gewaehlt);
+    e.onclick=()=>waehle(e.dataset.id);e.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();waehle(e.dataset.id)}}})}
+
+const SYM={antwort:'<path d="M4 5h16v11H9l-5 4z"/>',frei:'<path d="M5 12l5 5 9-10"/>',nein:'<path d="M6 6l12 12M18 6L6 18"/>',
+ ansehen:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',stopp:'<rect x="6" y="6" width="12" height="12" rx="1"/>',
+ mehr:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'};
+const kn=(s,n,h)=>`<button class="symbol${h?" haupt":""}" title="${n}" aria-label="${n}"><svg viewBox="0 0 24 24">${SYM[s]}</svg></button>`;
+let spruchNr=0;
+function waehle(id){gewaehlt=id;male();const f=AG.find(a=>a.id===id);
+  const k={fragt:kn("antwort","Antworten",1)+(id==="ruediger"?kn("frei","Freigeben")+kn("nein","Ablehnen"):""),pruefen:kn("ansehen","Ansehen",1)+kn("frei","Übernehmen"),
+    arbeitet:kn("ansehen","Zuschauen",1)+kn("stopp","Anhalten"),ruhe:kn("ansehen","Bericht"),haengt:kn("ansehen","Fehler ansehen",1)}[f.zustand]+kn("mehr","Mehr");
+  document.getElementById("detail").innerHTML=`
+   <div class="kopf"><svg viewBox="-60 -110 120 120" aria-hidden="true">${kopf(f)}</svg><h2>${f.name}</h2></div>
+   <div class="rolle">${f.rolle}</div>
+   <div class="zustand"><i class="punkt" style="background:${FARBE[f.zustand]}"></i>${WORT[f.zustand]}</div>
+   ${f.id==="ruediger"?`<div class="spruch" id="spruch">${f.sprueche[0]}</div>`:""}
+   <div class="auftrag"><p>${f.frage?`<strong>${f.frage}</strong><br>`:""}${f.auftrag}</p><small>${f.seit}</small></div>
+   <div class="knoepfe">${k}</div>
+   <div class="vorrat" aria-label="Abo-Vorrat">${ABOS.map(b=>`<div>${b.wer}<i><b style="width:${b.rest*100}%"></b></i><em>${Math.round(b.rest*100)}%</em></div>`).join("")}</div>`}
+setInterval(()=>{const e=document.getElementById("spruch");if(!e)return;const r=AG[0].sprueche;spruchNr=(spruchNr+1)%r.length;e.textContent=r[spruchNr]},4000);
+waehle(gewaehlt);
+</script>
+</body>
+</html>

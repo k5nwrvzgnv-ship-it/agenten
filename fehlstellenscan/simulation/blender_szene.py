@@ -9,6 +9,10 @@ der Balken trägt die vier Seitenbilder aus der Galerie, die Laserlinie entsteht
 Holz oder Platte schneidet (Material), nur solange der Laser an ist. Kamera „HQ-Kamera“ zeigt, was die echte Kamera
 sieht (Brennweite, Sensorbreite, Auflösung wie optik.py); „Übersicht“ schaut von schräg oben. Marker in der
 Zeitleiste: Abschnitte des Ablaufs. Zeit: echte Sekunden, 25 Bilder/s.
+
+Alles Maschinelle (Netze, Schlitten, Kamera, Laser, Balken) hängt am Objekt „Scanrahmen“. Bei den Bauformen
+galgen und portal ist er die Welt, bei „seite“ um 90° um x gekippt (szene.json „rahmen“): Kamera und Laser schauen
+dann waagerecht auf die Seitenfläche, der Balken liegt unten auf Klötzen auf („mitte_quer“ der Keyframes).
 """
 
 import json
@@ -111,7 +115,7 @@ def led_leisten(d, schlitten):
     for i, led in enumerate(d.get("licht", [])):
         li = bpy.data.lights.new(f"LED {i + 1}", "AREA")
         li.shape = "RECTANGLE"
-        li.size, li.size_y = led["laenge"] * MM, 0.018
+        li.size, li.size_y = led["laenge"] * MM, (led.get("breite", 22.0) - 4) * MM
         li.color = (1.0, 0.97, 0.92)
         li.energy = 0.0
         o = bpy.data.objects.new(f"LED {i + 1}", li)
@@ -119,7 +123,8 @@ def led_leisten(d, schlitten):
         o.parent = schlitten
         o.location = [v * MM for v in led["ort"]]
         o.location.z -= 0.008
-        o.rotation_euler = (math.radians(led["kipp"]), 0, 0)  # wie modell: Rot(kipp) um x, Licht nach unten
+        # wie modell: erst Rot(kipp) um x, dann Drehung um z (quer: 90°), Licht nach unten
+        o.rotation_euler = (math.radians(led["kipp"]), 0, math.radians(led.get("dreh", 0)))
         lichter.append(li)
     return lichter
 
@@ -313,9 +318,15 @@ def bauen():
     sc = bpy.context.scene
     sc.unit_settings.length_unit = "MILLIMETERS"
     sc.render.fps = FPS
+    # Scanrahmen: Scanrahmen-Koordinaten (szene.json) nach Welt, welt = Rx(drehung_x) @ p + ort
+    r = d.get("rahmen", {"drehung_x": 0.0, "ort": [0, 0, 0]})
+    scanrahmen = leer("Scanrahmen", [v * MM for v in r["ort"]])
+    scanrahmen.rotation_euler = (math.radians(r["drehung_x"]), 0, 0)
     # Maschine
-    gltf(ORDNER / "fest.glb")
-    schlitten = leer("Schlitten")
+    for o in gltf(ORDNER / "fest.glb"):
+        if o.parent is None:
+            o.parent = scanrahmen
+    schlitten = leer("Schlitten", eltern=scanrahmen)
     for o in gltf(ORDNER / "schlitten.glb"):
         if o.parent is None:
             o.parent = schlitten
@@ -331,7 +342,7 @@ def bauen():
                 bsdf.inputs["Roughness"].default_value = 1.0
                 laserlinie(m, ebene)
     # Balken in einem Halter: der Halter dreht und hebt, der Balken liegt mittig darin
-    halter = leer("Balkenhalter", (0, 0, d["auflage_z"] * MM))
+    halter = leer("Balkenhalter", (0, 0, d["auflage_z"] * MM), scanrahmen)
     drehung = leer("Balkendrehung", (0, 0, 0), halter)
     b = balken(d, ebene)
     b.parent = drehung
@@ -378,6 +389,8 @@ def bauen():
     keys(schlitten, "location", 0, [(frame(k["t"]), k["x"] * MM) for k in kf])
     keys(drehung, "rotation_euler", 0, [(frame(k["t"]), math.radians(k["drehung"])) for k in kf])
     keys(drehung, "location", 2, [(frame(k["t"]), k["mitte_z"] * MM) for k in kf])
+    if d.get("bauform") == "seite":  # Balken liegt unten auf den Klötzen, nicht mittig
+        keys(drehung, "location", 1, [(frame(k["t"]), k.get("mitte_quer", 0.0) * MM) for k in kf])
     # Laser an/aus: Szenen-Eigenschaft „laser“, sprunghaft
     sc["laser"] = 0.0
     wechsel, vorher = [], None

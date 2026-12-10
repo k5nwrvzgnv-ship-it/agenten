@@ -70,6 +70,13 @@ class Steuerung(unittest.TestCase):
             self.assertGreaterEqual(st.mitte_hoehe(w, 203, 80), ecke - 1e-9)
         self.assertAlmostEqual(st.mitte_hoehe(0, 203, 80), 40)
         self.assertAlmostEqual(st.mitte_hoehe(90, 203, 80), 101.5)
+        # Seite: Unterkante bleibt auf den Klötzen, die Achse sinkt, wenn das kleine Maß senkrecht steht
+        self.assertAlmostEqual(st.mitte_quer(0, 203, 80), 0)
+        self.assertAlmostEqual(st.mitte_quer(90, 203, 80), 40 - 101.5)
+        for w in range(0, 361, 15):
+            r = math.radians(w)
+            halb = 203 / 2 * abs(math.cos(r)) + 80 / 2 * abs(math.sin(r))
+            self.assertAlmostEqual(st.mitte_quer(w, 203, 80) - halb, -101.5)
 
     def test_keyframes(self):
         ver = st.ausfuehren(st.ablauf(2023, HOEHEN))
@@ -107,6 +114,16 @@ class Export(unittest.TestCase):
         self.assertAlmostEqual(d["auflage_z"], a.hoehe_oben - 200)
         self.assertAlmostEqual(d["kamera"]["z"] - d["laser"]["z"], 300)
         self.assertTrue(hg.x_von < 0 and hg.x_bis > 2000)
+        self.assertEqual(d["bauform"], "galgen")
+        self.assertEqual(d["rahmen"], {"drehung_x": 0.0, "ort": [0.0, 0.0, 0.0]})
+        json.dumps(d)
+
+    def test_szene_seite_gekippt(self):
+        d, a, _ = be.szene(KOERPER, bauform="seite")
+        self.assertEqual(a.bauform, "seite")
+        self.assertAlmostEqual(d["rahmen"]["drehung_x"], 90.0)
+        self.assertEqual(d["rahmen"]["ort"], [0.0, a.hoehe_oben, a.mitte_seite])
+        self.assertTrue(all("mitte_quer" in k for k in d["keyframes"]))
         json.dumps(d)
 
 

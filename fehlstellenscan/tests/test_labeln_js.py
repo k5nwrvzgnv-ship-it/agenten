@@ -77,7 +77,7 @@ class Stift(unittest.TestCase):
                               capture_output=True, text=True, timeout=60)
         self.assertEqual(lauf.returncode, 0, lauf.stderr[-2000:])
         erg = json.loads(lauf.stdout.strip().splitlines()[-1])
-        self.assertEqual(len(erg), 9, erg)
+        self.assertEqual(len(erg), 10, erg)
         for name, ok in erg.items():
             with self.subTest(name):
                 self.assertTrue(ok, name)

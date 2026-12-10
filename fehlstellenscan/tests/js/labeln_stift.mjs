@@ -46,4 +46,8 @@ const riss = [[0, 0], [100, 0], [100, 100]];
 const n1 = naheStelle(riss, [50, 3]), n2 = naheStelle(riss, [97, 60]), n3 = naheStelle(riss, [104, 130]);
 erg.mittelpunkt_stueck = n1.j == 1 && Math.abs(n1.d - 3) < 1e-9 && n2.j == 2 && Math.abs(n2.d - 3) < 1e-9 &&
   n3.j == -1 && naheStelle(riss, [103, -2]).j > 0 && naheStelle([[1, 1]], [0, 0]).j == -1;
+// Punkt am Umriss einer Fläche (Jan 04.12.2026): auch das schließende Stück zählt, kein Ende
+const q = [[0, 0], [100, 0], [100, 100], [0, 100]];
+const r1 = naheStelle(q, [-3, 50], true), r2 = naheStelle(q, [50, 2], true);
+erg.umriss_ring = r1.j == 4 && Math.abs(r1.d - 3) < 1e-9 && r2.j == 1 && naheStelle(q, [-3, 50]).j == -1;
 console.log(JSON.stringify(erg));

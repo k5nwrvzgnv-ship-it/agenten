@@ -254,8 +254,17 @@ def mitte_hoehe(winkel_grad, breite_y, hoehe_z, luft=2.0):
     return halb + luft * zwischen
 
 
+def mitte_quer(winkel_grad, breite_y, hoehe_z):
+    """Versatz der Balkenachse quer zur gescannten Fläche, wenn der Balken nicht mittig gehalten wird, sondern unten
+    aufliegt (Bauform "seite": quer ist in der Welt senkrecht, der Balken liegt auf Klötzen). 0, wenn das größte
+    Maß quer liegt, sonst negativ: die Achse sinkt, die Unterkante bleibt auf den Klötzen."""
+    w = math.radians(winkel_grad)
+    halb = breite_y / 2 * abs(math.cos(w)) + hoehe_z / 2 * abs(math.sin(w))
+    return halb - max(breite_y, hoehe_z) / 2
+
+
 def keyframes(ver: Verlauf, breite_y, hoehe_z, dt=0.2):
-    """Liste von dict(t, x, drehung, mitte_z, laser, licht, kamera) für die Animation, plus die Grenzen der Abschnitte.
+    """Liste von dict(t, x, drehung, mitte_z, mitte_quer, laser, licht, kamera) für die Animation, plus die Grenzen der Abschnitte.
 
     Drehen: 20 % greifen, 60 % drehen (sanft), 20 % ablegen. Laser und Kamera gelten ab ihrem Zeitpunkt."""
     zeiten = {0.0, ver.dauer}
@@ -272,7 +281,8 @@ def keyframes(ver: Verlauf, breite_y, hoehe_z, dt=0.2):
         else:
             w = drehwinkel(a.seite)
         aus.append({"t": round(t, 4), "x": round(a.lage(t), 3), "drehung": round(w, 3),
-                    "mitte_z": round(mitte_hoehe(w, breite_y, hoehe_z), 3), "laser": a.laser, "licht": a.licht,
+                    "mitte_z": round(mitte_hoehe(w, breite_y, hoehe_z), 3),
+                    "mitte_quer": round(mitte_quer(w, breite_y, hoehe_z), 3), "laser": a.laser, "licht": a.licht,
                     "kamera": a.kamera})
     return aus
 
