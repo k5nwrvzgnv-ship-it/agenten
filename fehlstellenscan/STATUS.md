@@ -31,6 +31,25 @@ Weitere Pläne, Recherchen und Prompts liegen lose in docs/ (Dateinamen sagen da
   committet, Jan hat den neuen Kopf noch nicht gesehen. Blender zurückgestellt. -> konstruktion.md
 - Training: Aufteilung nach Holzart gesetzt (06.12.), GPU-Läufe altholz-3 V0-V3 fertig, bestes V2 6 Klassen (Masken
   mAP50-95 Prüfung 0,115), auf der Trainingsseite im Abschnitt Ergebnis live (Start altholz-3-v2-k6). -> training.md
+- Server-Umzug (09.12.): Fehlstellen-Scan zieht auf eigenen gemeinsamen Contabo-Server, Rüdiger zieht mit (ohne
+  Zentrale, Mails je Person mit eigenem Postfach, Claude vorerst über Jans Abo per Token), eigenes
+  Repo vorerst nur auf dem Server, jede Person eigenes Claude-Abo, Vorlabeln fällt weg. Cloud VPS 6 (77.216.234.154,
+  Ubuntu 24.04): Grundeinrichtung fertig (docs/umzug-grundeinrichtung.md, offen Snapshot, Schlüssel Henri/Felix;
+  DNS-TTL neurolign 300; Anleitung Henri/Felix für Claude Code: docs/anleitung-henri-felix.md). Bestand: docs/umzug-bestand.md. Repo herausgelöst, drüben /srv/git/fehlstellenscan.git
+  (219 Commits, docs/umzug-repo.md). Bis zum Umschalten nur hier committen. Neurolign läuft drüben (Daten
+  kopiert, labeln.js-Arbeitsstand mit, noch ohne Caddy/DNS). Umschalten am 09.12. zweimal abgebrochen (INWX-API gestört),
+  alt läuft wieder; nächster Versuch nach docs/umzug-neurolign.md, neues Repo braucht noch eine .gitignore. -> docs/plan-server-umzug.md
+- Gemeinsame Umgebung (09.12.): Vincents Hoodscape Board (Agenten, Abos, Personen) als Vorbild oder zum Installieren
+  prüfen. Jan hat Zugang (Passkey in seinem Chrome). Nur-lesen-Prompt für frischen Chat: docs/prompt-hoodscape-ansehen.md,
+  Code gelesen (10.12.): docs/hoodscape-bestand.md. Board „enginirs“ läuft (10.12.) unter https://board.meldro.de: Henri/Felix eingeladen, Projekt Fehlstellen-Scan aus /srv/git (Schreibrecht, main gesperrt gegen Überschreiben); offen .venv/ in .gitignore -> docs/hoodscape-installation.md.
+  Umzug: DNS neurolign zeigt seit 09.12. auf den neuen Server, alter Dienst läuft hier aber noch (abgleichen, dann anhalten)..
+  Konzept, wie das Projekt im Board abgebildet wird (ein Projekt, Mindmap-Gruppen je Bereich, Plans als Ablage,
+  Skills als Agenten, drei Stufen, Jan 10.12.: passt, bis Stufe 2, Neurolign über Board), Umsetzung nicht begonnen -> docs/board-konzept.md
+  Helles Theme „Weiß“: Erweiterungen am Board nur als Plugin (Vincent, übersteht Updates). Anleitung für Henri
+  (Plugin anlegen braucht Admin). 10.12. Plugin „Weiß“ angelegt, Aufgabe „Plugin: Weiß“ läuft (Henris Abo, Jans Okay);
+  offen: Henri prüft, mergt, schaltet ein (board.meldro.de/p/plugin-wei) -> docs/anleitung-henri-board-weiss.md
+  Idee Crew-Ansicht als „Altholzlager“ (Meme-Sticker je Aufgabe, Rüdiger Berlinerisch), Entwurf, nichts gebaut, wartet auf Jans Instagram-Material -> docs/board-altholzlager-konzept.md
+  Board neu (10.12.): Skills raus (gelöscht, nicht committet), Profis als Crew-Mitglieder, Rüdiger als Chef und Telegram-Brücke per Plugin, alles über das Board -> docs/board-profis-vorschlag.md
 - Simulation Ebene 1-3 und 3D-Modell gebaut (05.12.), Fachwerk-Variante von modell.py vom 06.12. ist durch Seite und
   Portal (08.12.) überholt. -> simulation.md
 

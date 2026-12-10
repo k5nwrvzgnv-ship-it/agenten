@@ -33,8 +33,8 @@ darum harte Grenzen. Arbeit für Jan, Henri und Felix; Deutsch, kurz, einfache S
 - Keine Zugangsdaten, Tokens oder Links mit Zugangsdaten in Dateien, Plans oder Ausgaben.
 - Code von Rüdiger (gruppe.py, gruppe_logik.py) und Neurolign (aufnahme/) nur ändern, wenn die Aufgabe das
   ausdrücklich verlangt.
-- Wiederkehrende Arbeit steht als Skill unter .claude/skills/. Beginnt eine Aufgabe mit dem Namen eines Skills
-  („Recherche: …“), diesen Skill laden.
+- Profis (Crew-Mitglieder mit Fachwissen, z. B. für Machine Learning) kommen später als Skill unter
+  .claude/skills/. Gibt es einen, und nennt die Aufgabe ihn, diesen Skill laden. Plan: docs/board-profis-vorschlag.md.
 - Tests: `.venv/bin/python -m unittest discover -s tests -t .`. Bekannte Fehler beim Laden (agentkit fehlt im
   Board-Klon: test_gruppe_logik, test_umgebung, test_kisicht u. a.) zählen nicht, neue Fehler schon.
 - Nach jeder Aufgabe Stand nachziehen wie unter Übergabe (Themendatei in docs/stand/, eine Zeile in STATUS.md).
