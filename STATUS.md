@@ -214,6 +214,13 @@ Offen, wartet auf Jan:
   - Nicht im Test: Kommentare an den Agenten, Webhooks, weitere Agenten, Felix und Henri. Abnahme nach Jans Eindruck, keine Messung.
 
 ## Offene Punkte
+- Bedarf aus fehlstellenscan (10.12.2026): Fehlstellen-Scan ist auf den Projektserver umgeschaltet
+  (/srv/git/fehlstellenscan.git, dort wird gearbeitet). Neurolign läuft nur noch drüben, alter Dienst hier abgeschaltet.
+  Rüdiger (fehlstellenscan-gruppe) läuft hier weiter, bis er umzieht (Zweig umzug-ruediger, wartet auf Jans
+  Claude-Token, fehlstellenscan/docs/umzug-ruediger.md drüben). Danach aufräumen: Verweise im Hauptordner laut
+  fehlstellenscan/docs/umzug-bestand.md Abschnitt 9 (CLAUDE.md, pruefen.sh:43, shared/einstellungen.toml
+  [werkzeuge] fehlstellenscan, agentkit-Tests mit Rüdiger, orte-verweise, Arbeitsplatz), Ordner fehlstellenscan/
+  aus dem agenten-Repo nehmen. Daten hier erst nach Jans Okay löschen.
 - Bedarf aus fehlstellenscan (01.12.2026, Hauptordner-Chat): agentkit/tests/test_schreibschutz
   (test_jede_datei_geschuetzt_oder_ausnahme) ist rot seit Commit c27b202. Er hat die Quellen der iPhone-App
   fehlstellenscan/aufnahme/app/ ins Repo gebracht (8 Dateien: *.swift, project.pbxproj, Info.plist,

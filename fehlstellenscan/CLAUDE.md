@@ -1,5 +1,10 @@
 # fehlstellenscan: Regeln für Chats in diesem Ordner
 
+**Umgezogen (10.12.2026).** Der Fehlstellen-Scan lebt jetzt auf dem Projektserver: Repo
+/srv/git/fehlstellenscan.git, gearbeitet wird übers Board „enginirs“ (https://board.meldro.de) oder im eigenen Klon.
+Dieser Ordner auf Jans Server ist nur noch Rest: hier nichts mehr ändern oder committen. Einzige Ausnahme, bis er
+umzieht: Betrieb von Rüdiger (Dienst fehlstellenscan-gruppe). Neue Aufgaben gehören ins Board.
+
 Gilt zusätzlich zur CLAUDE.md im Hauptordner (falls vorhanden). Ziel: wenig Kontext, damit die Ergebnisse gut bleiben.
 
 ## Einstieg
