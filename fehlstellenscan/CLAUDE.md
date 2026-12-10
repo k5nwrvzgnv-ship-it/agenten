@@ -1,6 +1,6 @@
 # fehlstellenscan: Regeln für Chats in diesem Ordner
 
-Gilt zusätzlich zur CLAUDE.md im Hauptordner. Ziel: wenig Kontext, damit die Ergebnisse gut bleiben.
+Gilt zusätzlich zur CLAUDE.md im Hauptordner (falls vorhanden). Ziel: wenig Kontext, damit die Ergebnisse gut bleiben.
 
 ## Einstieg
 - STATUS.md ganz lesen (kurz). Dann nur die Themendatei aus dem Wegweiser, die zur Aufgabe passt, und darin
@@ -22,3 +22,19 @@ Gilt zusätzlich zur CLAUDE.md im Hauptordner. Ziel: wenig Kontext, damit die Er
 - Themendateien und STATUS.md beschreiben den Stand, keinen Verlauf: Überholtes ersetzen oder streichen statt
   anhängen (der Verlauf steht in Git). STATUS.md bleibt unter 15 KB, eine Themendatei möglichst unter 30 KB.
 - Neues Thema: neue Datei in docs/stand/ und eine Zeile im Wegweiser der STATUS.md.
+
+## Agenten im Board „enginirs“
+Gilt für Agenten im Board (Repo /srv/git/fehlstellenscan.git auf dem Projektserver). Sie laufen ohne Rückfrage,
+darum harte Grenzen. Arbeit für Jan, Henri und Felix; Deutsch, kurz, einfache Sprache, keine Emojis.
+- Nichts nach außen: keine Mails, Nachrichten, Bestellungen, Käufe, Abgaben, Formulare. Was nach außen soll
+  (Böhme, TU, Händler), nur als Entwurf in einer Datei oder einem Plan, abschicken tun Menschen.
+- Keine Fotos, Labels, Rohbilder, Modellgewichte oder Besprechungs-Transkripte ins Repo oder in Plans. Zum Ansehen
+  nur kleine Probe-Daten, die schon im Repo liegen.
+- Keine Zugangsdaten, Tokens oder Links mit Zugangsdaten in Dateien, Plans oder Ausgaben.
+- Code von Rüdiger (gruppe.py, gruppe_logik.py) und Neurolign (aufnahme/) nur ändern, wenn die Aufgabe das
+  ausdrücklich verlangt.
+- Wiederkehrende Arbeit steht als Skill unter .claude/skills/. Beginnt eine Aufgabe mit dem Namen eines Skills
+  („Recherche: …“), diesen Skill laden.
+- Tests: `.venv/bin/python -m unittest discover -s tests -t .`. Bekannte Fehler beim Laden (agentkit fehlt im
+  Board-Klon: test_gruppe_logik, test_umgebung, test_kisicht u. a.) zählen nicht, neue Fehler schon.
+- Nach jeder Aufgabe Stand nachziehen wie unter Übergabe (Themendatei in docs/stand/, eine Zeile in STATUS.md).

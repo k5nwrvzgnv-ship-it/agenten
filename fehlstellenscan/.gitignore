@@ -8,3 +8,28 @@
 runs/
 # STEP-Exporte der Konstruktion (groß, mit konstruktion.bauen neu erzeugbar)
 docs/konstruktion/step/
+# Für das eigene Repo auf dem Projektserver (bisher nur in der .gitignore des Hauptordners)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+token*.json
+cookies*
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+data/
+logs/
+*.log
+*.db
+*.sqlite
+.DS_Store
+commit.sperre
+# Von .claude/ nur die Skills ins Repo (Board-Agenten laden sie), sonst nichts
+!/.claude/
+/.claude/*
+!/.claude/skills/
