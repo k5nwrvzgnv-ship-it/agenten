@@ -216,8 +216,8 @@ Offen, wartet auf Jan:
 ## Offene Punkte
 - Bedarf aus fehlstellenscan (10.12.2026): Fehlstellen-Scan ist auf den Projektserver umgeschaltet
   (/srv/git/fehlstellenscan.git, dort wird gearbeitet). Neurolign läuft nur noch drüben, alter Dienst hier abgeschaltet.
-  Rüdiger (fehlstellenscan-gruppe) läuft hier weiter, bis er umzieht (Zweig umzug-ruediger, wartet auf Jans
-  Claude-Token, fehlstellenscan/docs/umzug-ruediger.md drüben). Danach aufräumen: Verweise im Hauptordner laut
+  Rüdiger läuft seit 11.12. drüben (Dienst hier disabled, Freigabe ohne Zentrale per Knopf in der Gruppe,
+  Token aus Jans Abo). Jetzt aufräumen: Verweise im Hauptordner laut
   fehlstellenscan/docs/umzug-bestand.md Abschnitt 9 (CLAUDE.md, pruefen.sh:43, shared/einstellungen.toml
   [werkzeuge] fehlstellenscan, agentkit-Tests mit Rüdiger, orte-verweise, Arbeitsplatz), Ordner fehlstellenscan/
   aus dem agenten-Repo nehmen. Daten hier erst nach Jans Okay löschen.
