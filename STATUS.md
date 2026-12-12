@@ -214,9 +214,10 @@ Offen, wartet auf Jan:
   - Nicht im Test: Kommentare an den Agenten, Webhooks, weitere Agenten, Felix und Henri. Abnahme nach Jans Eindruck, keine Messung.
 
 ## Offene Punkte
-- Bedarf aus uni (12.12.2026, Jan): eigenes Board unter jan.meldro.de auf diesem Server, Plan in uni/board-jan-plan.md.
-  Nichts installiert, wartet auf Jans Okay. Unabhängig davon: Lias Web-App (127.0.0.1:8791) antwortet lokal ohne
-  Passwort, das Passwort prüft nur Caddy. Vor jedem weiteren Nutzer auf dem Server sperren.
+- Bedarf aus uni (12.12.2026, Jan): eigenes Board unter jan.meldro.de auf diesem Server, Stand und Entscheidungen in
+  uni/board-jan-plan.md. Snapshot und DNS stehen, Installation startet Jan mit uni/board-jan/installieren.sh. Danach haben
+  die Board-Agenten (fleet-agent) volle Rechte auf dem Server (Jan: ohne Einschränkungen). In CLAUDE.md nachziehen:
+  neuer Nutzer, neuer Dienst fleet, Tabu für kcalbot und Vinted gilt im Board-Projekt Geschäft nicht.
 - Bedarf aus fehlstellenscan (10.12.2026): Fehlstellen-Scan ist auf den Projektserver umgeschaltet
   (/srv/git/fehlstellenscan.git, dort wird gearbeitet). Neurolign läuft nur noch drüben, alter Dienst hier abgeschaltet.
   Rüdiger läuft seit 11.12. drüben (Dienst hier disabled, Freigabe ohne Zentrale per Knopf in der Gruppe,
