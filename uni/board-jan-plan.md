@@ -9,7 +9,6 @@ verknüpft. Grundlage: Installer gelesen (Stand 25b51df, dieselbe Fassung wie in
 - Ubuntu 24.04, 6,6 GB RAM verfügbar, 4 GB Swap, 30 GB Platte frei (70 % belegt). Das Board will 1 GB und 10 GB.
 - Caddy 2.6.2 bedient lia.meldro.de, uni.meldro.de und kcal.meldro.de. Der Block neurolign.meldro.de ist ein Rest,
   der Name zeigt schon auf den Projektserver.
-- jan.meldro.de zeigt noch auf die Parkseite von INWX.
 - /home/agent und /home/bot sind für andere Nutzer zu, alle .env haben 600.
 - Lücke: Lias Web-App (127.0.0.1:8791) antwortet auf dem Server selbst ohne Passwort, das Passwort prüft nur Caddy.
 - Im Repo keine Treffer für Claude-Schlüssel, Telegram-Tokens oder private Schlüssel (Suche über die ganze Historie
@@ -39,7 +38,10 @@ greifen für diese Änderungen nicht.
 1. Erledigt 12.12.: Snapshot „vor-board-jan-2026-12-12“ im Contabo-Panel (bis 11.01.2027).
 2. Erledigt 12.12.: DNS bei INWX, `jan` und `*.jan`, A und AAAA, TTL 300.
 3. Jan startet uni/board-jan/installieren.sh als root. Das Skript hängt die Blöcke für lia, uni und kcal sofort wieder
-   an und prüft am Ende alle Seiten. Trocken geprüft: Syntax, zusammengesetzte Caddyfile. Nicht echt gelaufen.
+   an und prüft am Ende alle Seiten. Trocken geprüft: Syntax, zusammengesetzte Caddyfile (Caddy 2.6.2).
+   Erster Lauf 12.12. abgebrochen: Node-Paketquelle doppelt (nodesource.sources und nodesource.list), apt gesperrt.
+   Kein Nutzer und kein Dienst angelegt, Seiten unverändert. Das Skript legt die alte Quelle jetzt nach
+   /root/board-jan/nodesource.sources.vorher; zweiter Lauf offen. Er hebt Caddy auf 2.11 an (damit nicht getestet).
 4. Jan: Passkey anlegen, Claude-Abo anmelden.
 5. Claude über Chrome: fünf Projekte aus /srv/git/<name>.git anlegen, Autopilot aus, ein Probelauf.
 

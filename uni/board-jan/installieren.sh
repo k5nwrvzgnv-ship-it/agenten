@@ -28,12 +28,28 @@ abbruch() { printf '\033[31mABBRUCH: %s\033[0m\n' "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || abbruch "läuft nur als root (ssh -t agents ...)"
 install -d -m 0700 "$SICHERUNG"
 
+# Node steht hier schon als Paketquelle (nodesource.sources). Der Installer trägt dieselbe Quelle als
+# nodesource.list mit anderem Schlüsselpfad ein, dann bricht jedes apt-get ab. Die alte kommt zur Seite.
+ALTE_QUELLE=/etc/apt/sources.list.d/nodesource.sources
+node_quelle_bereinigen() {
+  if [ -f "$ALTE_QUELLE" ] && grep -q 'deb.nodesource.com/node_22.x' "$ALTE_QUELLE"; then
+    # im Rückweg nur, wenn die neue Quelle wirklich da ist
+    if [ "${1:-}" = "nur-doppelt" ] && [ ! -f /etc/apt/sources.list.d/nodesource.list ]; then return 0; fi
+    mv "$ALTE_QUELLE" "$SICHERUNG/nodesource.sources.vorher"
+    echo "Doppelte Node-Paketquelle zur Seite gelegt: $SICHERUNG/nodesource.sources.vorher"
+  fi
+}
+
 if [ "${1:-}" = "--zurueck" ]; then
   sage "Board abschalten, alte Webserver-Datei zurück"
   [ -f "$SICHERUNG/Caddyfile.vorher" ] || abbruch "keine Sicherung in $SICHERUNG"
   systemctl disable --now fleet 2>/dev/null || true
+  node_quelle_bereinigen nur-doppelt
   rm -f "$SUDOERS"
   cp "$SICHERUNG/Caddyfile.vorher" "$CADDYFILE"
+  # neuere Caddy-Versionen nennen basicauth basic_auth
+  caddy validate --config "$CADDYFILE" --adapter caddyfile >/dev/null 2>&1 ||
+    sed -i -E 's/^([[:space:]]*)basicauth /\1basic_auth /' "$CADDYFILE"
   caddy validate --config "$CADDYFILE" --adapter caddyfile >/dev/null 2>&1 || abbruch "alte Caddyfile ist ungültig"
   systemctl reload-or-restart caddy
   echo "Fertig. Nutzer fleet und fleet-agent und ihre Ordner sind noch da, aber ohne volle Rechte."
@@ -53,6 +69,7 @@ for name in lia uni kcal; do
   grep -q "^$name.meldro.de {" "$SICHERUNG/bloecke.caddy" || abbruch "Block $name.meldro.de nicht gefunden"
 done
 echo "Sicherung: $SICHERUNG/Caddyfile.vorher"
+node_quelle_bereinigen
 
 anhaengen() { # ergänzt die Blöcke, wenn der Installer sie entfernt hat
   grep -q "^$DOMAIN {" "$CADDYFILE" || return 1
