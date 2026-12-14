@@ -16,7 +16,25 @@ from tests.test_gespraech import REIHE, Basis, Fake
 BLOCK = '```aenderung\n{"datei": "Blatt.docx", "wunsch": "Aufgabe 2 einfacher: „Nenne zwei Gründe.“"}\n```'
 
 
+def setUpModule():
+    global _AN
+    _AN, wd.AN = wd.AN, True
+
+
+def tearDownModule():
+    wd.AN = _AN
+
+
 class Bloecke(unittest.TestCase):
+    def test_aus_bis_zur_anzeige(self):
+        wd.AN = False
+        try:
+            g = {}
+            wd.hochgeladen(g, "n1", ["Blatt.docx"])
+            self.assertEqual(wd.prompt_teil(g["word"]), "")
+        finally:
+            wd.AN = True
+
     def test_heraus(self):
         text, bloecke, kaputt = wd.bloecke_heraus(f"Mache ich.\n\n{BLOCK}\n\nSonst noch was?")
         self.assertEqual(text, "Mache ich.\n\nSonst noch was?")

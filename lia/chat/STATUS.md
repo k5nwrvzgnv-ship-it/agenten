@@ -27,7 +27,10 @@ nach außen; „Daraus Auftrag machen“ macht die Web-App. Plan der Fragen: pla
   21–25 s, meist 0,05–0,06 USD. Probe-Sitzungen gelöscht.
 - Grenze: Claude sieht im Gespräch nur den Text der Datei (textfassung), nicht fett oder kursiv. In der Probe glaubte
   es die Annahme „Aufgabe 1 ist nicht fett“ und ließ sie fett setzen, obwohl sie es schon war (harmlos).
-- Die Web-App zeigt die Fassungen noch nicht (Schritt 3, Chat von shared/webapp).
+- **Ausgeschaltet** (`worddateien.AN = False`), bis die Web-App die Fassungen zeigt (Schritt 3, Chat von
+  shared/webapp): Die Web-App nutzt die Gespräche schon, Lia läse sonst „die Datei kommt gleich“ und sähe nichts.
+  Aus heißt: Claude bekommt keine Anleitung und schickt keine Blöcke; Abholen und Schnittstelle laufen trotzdem.
+  Einschalten mit Schritt 3 (Zeile in worddateien.py, lia-chat startet je Nachricht neu).
 
 ## Aus der Untersuchung 11/2026 (16.11.2026, Hauptordner-Chat mit Jans Okay)
 - systemd/lia-chat-aufraeumen.service hat MemoryMax=300M. Die installierte Unit ist noch die alte, bis Jan das

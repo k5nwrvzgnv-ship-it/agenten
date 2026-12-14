@@ -32,6 +32,9 @@ import gespraechablage as ga
 
 HIER = Path(__file__).resolve().parent
 SCHNELL_DATEN = HIER.parent / "schnell" / "data"  # Tests setzen das um
+# Erst an, wenn die Web-App die Fassungen unter der Antwort zeigt (Plan Schritt 3). Bis dahin bekommt Claude keine
+# Anleitung und schickt keine Blöcke; sonst läse Lia „die Datei kommt gleich“ und sähe nichts.
+AN = False
 MAX_WUNSCH = 12_000  # wie lia/schnell WORD_ZEICHEN
 VERLOREN_MINUTEN = 30  # läuft ein Wunsch so lange ohne Antwort und liegt nicht mehr in der Warteschlange: Fehler
 _BLOCK = re.compile(r"\n?```aenderung[ \t]*\n(.*?)\n```[ \t]*\n?", re.S)
@@ -107,8 +110,8 @@ def aktuell(datei: dict) -> dict | None:
 
 
 def prompt_teil(word: list[dict]) -> str:
-    """Abschnitt für den Prompt: Anleitung und die Word-Dateien mit Fassungen. Ohne Dateien leer."""
-    if not word:
+    """Abschnitt für den Prompt: Anleitung und die Word-Dateien mit Fassungen. Ohne Dateien (oder AN False) leer."""
+    if not word or not AN:
         return ""
     zeilen = []
     for d in word:
