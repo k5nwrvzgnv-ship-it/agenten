@@ -6,6 +6,7 @@ als Meldung mit Link; `/board <Projekt> <Text>` legt eine Aufgabe im Board an. B
 
 ## Stand (14.12.2026)
 - Teil 1 fertig: board.service läuft dauerhaft, hört nur auf 127.0.0.1:8799. 40 Tests grün, Linter sauber.
+- Eintrag in pruefen.sh gemacht, aber noch nicht committet (Haupt-STATUS Punkt 48: alles andere ist gerade rot).
 - Probe 14.12.: curl ohne Schlüssel 403, mit Schlüssel GET /auftraege `[]` 200. logik.agenten_finden listet board.
 - `/board` in der Zentrale erst nach einem Neustart von agentenzentrale.service (liest die Agentenliste nur beim
   Start). Ob er erfolgt ist: siehe STATUS.md im Hauptordner.
