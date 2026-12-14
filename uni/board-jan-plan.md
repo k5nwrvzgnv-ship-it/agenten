@@ -45,6 +45,17 @@ greifen für diese Änderungen nicht.
    Probelauf in „Server“ ohne Änderungen: Regeln gelesen, sudo -u agent wirkt, Dienste aktiv.
 6. Offen, nach Wunsch: eigener Telegram-Bot fürs Board (neuer Token, Gruppe nur mit Jan), Settings, Board, Telegram.
 
+## Telegram: Zentrale oder eigener Bot (geprüft 14.12.2026, Quelle 25b51df aus /srv/git/board-quelle.git)
+- Den Token der Zentrale teilen geht nicht: Das Board fragt Telegram selbst ab (lib/inbox-bot.js, ein Abholer je Token).
+- Board -> Zentrale: kein Weg nach außen. Die Liste „Needs you“ (lib/inbox.js) gibt nur /api/inbox heraus, und das
+  nur mit der Sitzung einer Person (requireSession). Webhooks des Boards (lib/webhooks.ts) gehen nur hinein.
+  Eine Brücke müsste eine Personen-Sitzung speichern oder Interna als root lesen, beides bricht bei Updates.
+- Zentrale -> Board geht: Ingest-Token oder Projekt-Webhook legen Aufgaben im Backlog an, die auf eine Person warten.
+- Die Telegram-Inbox des Boards ist eine Gruppe: angeheftete Übersicht, eine Nachricht je wartendem Punkt mit
+  Knöpfen, Antworten und Sprachnachrichten gehen an den Agenten, Ruhezeiten. Knöpfe nur für Admins der Gruppe.
+- Hermes ist nur für private Chats und erst nach /allow in der Gruppe. Ohne /allow bleibt er aus.
+- Empfehlung: eigener Bot nur für die Board-Gruppe (nur Jan), kein /allow. Zentrale bleibt für die Agenten.
+
 ## Danach beachten
 - `fleet address` und ein neuer Lauf des Installers überschreiben die Caddyfile wieder.
 - Höchstens zwei Agenten gleichzeitig, und pruefen.sh nie parallel (Speicher).
