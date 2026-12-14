@@ -1,0 +1,20 @@
+# Vorlage: nach ~/.config/systemd/user/board.service kopieren.
+# Agent board: Brücke Board (jan.meldro.de) <-> Zentrale, hört dauerhaft auf 127.0.0.1:8799 (Jan 14.12.2026).
+# Nur Python-Bordmittel, kein Claude. Die Zentrale startet den Dienst nach neuen Aufträgen; läuft er, passiert nichts.
+[Unit]
+Description=Agent board (Brücke Board -> Zentrale)
+# Bei Ausfall Meldung an Jan (shared/agentkit/ausfall.py)
+OnFailure=ausfall@%n.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=/home/agent/agenten/board
+ExecStart=/home/agent/agenten/board/.venv/bin/python agent.py
+Restart=on-failure
+RestartSec=15
+MemoryMax=200M
+
+[Install]
+WantedBy=default.target
