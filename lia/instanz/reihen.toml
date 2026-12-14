@@ -149,6 +149,11 @@ klasse = "darstellendes-spiel-kurs-11"
 titel = "Spiel mit Status"
 stand = "laufend"
 
+[[reihe.stunde]]
+id = "s-hgzut7"
+thema = "Statuswechsel: eine Szene mit Statuswechsel gestalten (Examensstunde 30.11.)"
+marke = "Prüfung"
+
 [[reihe]]
 id = "ethik-7-luege-und-wahrheit"
 klasse = "ethik-7-2025-26"
