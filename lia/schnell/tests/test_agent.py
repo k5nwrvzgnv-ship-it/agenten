@@ -262,3 +262,54 @@ class Einstellungen(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EigeneWorddatei(Basis):
+    """worddatei_aendern mit Fake-claude; Seiten ohne LibreOffice (agent.seiten ersetzt)."""
+
+    def setUp(self):
+        super().setUp()
+        import docx
+        d = docx.Document()
+        d.add_paragraph("Aufgabe 1: Lies den Fall.")
+        d.add_paragraph("Aufgabe 2: Beurteile die Strafe ausführlich.")
+        self.quelle = Path(self.tmp.name) / "Lias Blatt.docx"
+        d.save(str(self.quelle))
+        self.roh = self.quelle.read_bytes()
+        self.ziel = Path(self.tmp.name) / "aus" / "Lias Blatt.docx"
+        self.seitenzahlen = [1, 1]
+        self.alt_seiten = agent.seiten
+        agent.seiten = lambda datei, ordner: (self.seitenzahlen.pop(0), [])
+
+    def tearDown(self):
+        agent.seiten = self.alt_seiten
+        super().tearDown()
+
+    def test_aendert_kopie(self):
+        fake = Fake(json.dumps({"aenderungen": [{"ersetzen": 2, "text": "Aufgabe 2: Beurteile die Strafe."}],
+                                "antwort": "Aufgabe 2 gekürzt."}))
+        r = agent.worddatei_aendern(self.quelle, "Aufgabe 2 kürzer", self.ziel, self.umgebung(fake), "w1")
+        self.assertEqual(r, {"stand": "fertig", "text": "Aufgabe 2 gekürzt.", "geaendert": [2], "seiten": [1, 1]})
+        self.assertIn("[2] Aufgabe 2: Beurteile die Strafe ausführlich.", fake.aufrufe[0]["prompt"])
+        self.assertEqual(self.quelle.read_bytes(), self.roh)
+        import docx
+        self.assertEqual([p.text for p in docx.Document(str(self.ziel)).paragraphs],
+                         ["Aufgabe 1: Lies den Fall.", "Aufgabe 2: Beurteile die Strafe."])
+
+    def test_korrektur_in_derselben_sitzung(self):
+        fake = Fake(json.dumps({"aenderungen": [{"ersetzen": 7, "text": "x"}]}),
+                    json.dumps({"aenderungen": [{"einfuegen_nach": 2, "text": "Aufgabe 3: Neu."}], "antwort": ""}))
+        self.seitenzahlen = [1, 2]
+        r = agent.worddatei_aendern(self.quelle, "noch eine Aufgabe", self.ziel, self.umgebung(fake), "w2")
+        self.assertEqual(fake.aufrufe[1]["sitzung"], "s1")
+        self.assertIn("Absatz 7 gibt es nicht", fake.aufrufe[1]["prompt"])
+        self.assertEqual(r["text"], "Geändert. Achtung: Das Blatt hat jetzt 2 statt 1 Seite.")
+
+    def test_zu_gross_und_zweimal_falsch(self):
+        fake = Fake(json.dumps({"zu_gross": "Das ist Layout."}))
+        r = agent.worddatei_aendern(self.quelle, "zweispaltig", self.ziel, self.umgebung(fake), "w3")
+        self.assertEqual((r["stand"], r["text"]), ("zu_gross", "Das ist Layout."))
+        self.assertFalse(self.ziel.exists())
+        falsch = json.dumps({"aenderungen": [{"loeschen": 9}]})
+        with self.assertRaises(logik.AenderungFehler):
+            agent.worddatei_aendern(self.quelle, "x", self.ziel, self.umgebung(Fake(falsch, falsch)), "w4")

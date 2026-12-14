@@ -28,10 +28,36 @@ nach außen.
   über dem Ziel (Claude schreibt das ganze Dokument). Inhaltlich brauchbar, ein Grammatikfehler („Welcher Grund
   findest du“); Claude bot wegen Lias Regel „drei Niveaus“ an, einfache und schwere Fassung nachzureichen.
 
+## Lias eigene Word-Dateien (14.12.2026, Plan lia/chat/plan-word-im-gespraech.md, Schritt 1)
+- worddatei.py (rein): nummeriert die Absätze mit Text (auch in Tabellen und Textkästen, alte Form der Textkästen
+  nicht doppelt), fett und kursiv als <b>/<i> (keine Sternchen: Lia gendert mit *). Claude antwortet mit ersetzen,
+  einfuegen_nach, loeschen, zeile_einfuegen_nach, zeile_loeschen an Nummern oder zu_gross. Python ändert eine Kopie,
+  beide Formen eines Textkastens gleich, Läufe am Rand mit gleichem Text bleiben samt Schrift (Ankreuzkästchen „p“ in
+  Wingdings), geänderte Textkästen wachsen mit (spAutoFit). Fest (nicht änderbar): Absätze mit Feld, Link,
+  nachverfolgter Änderung, Inhaltssteuerelement; Löschen nicht bei Bild oder Abschnittswechsel.
+- pruefen: Datei frisch lesen, kein Teil fehlt, Bilder/Tabellen/Textkästen/Abschnitte gleich viele, Absatztexte
+  genau wie aus den Nummern berechnet, beide Formen der Textkästen gleich.
+- agent.worddatei_aendern(quelle, wunsch, ziel, u, lauf_id, name): ein Lauf, eine Korrektur in derselben Sitzung,
+  Seitenzahl vorher/nachher (LibreOffice), Hinweis an Lia, wenn das Blatt länger wird. **Noch nicht an der
+  Warteschlange und nicht an der Schnittstelle** (Schritt 2, lia/chat).
+- Ohne Claude an Kopien aller 113 Word-Dateien Lias (je 3 ersetzen, einfügen, löschen, Tabellenzeile): 112 bestehen
+  die Prüfung, 1 richtig abgelehnt (Absatz mit Bild löschen).
+- Echt an Kopien von 10 ihrer Dateien (14.12., Konto token, Sonnet): 9 Änderungen fertig, 1 Layout-Wunsch richtig
+  „zu groß“ mit Angebot zum Neubau. Keine Korrekturrunde. Gesamt 18–48 s, davon claude 7–38 s; der Rest ist Start
+  von claude und zweimal LibreOffice für die Seitenzahl (je 3–4 s). 0,003–0,008 USD je Änderung. Inhaltlich
+  passend (Ankreuzoption, Checklistenpunkt, Kant-Text vereinfacht, Fragen einfacher, Tabellenblock und
+  Tabellenzeile auf Türkisch, Niveaus markiert). Gefunden und behoben: neuer Punkt im Textkasten unsichtbar (feste
+  Höhe), Kästchen fehlte, neue Aufgabe in den Hinweisen statt bei den Aufgaben, Absatznummern und
+  Quellenbemerkungen in der Antwort an Lia. Ein Blatt wuchs von 1 auf 2 Seiten (Hinweis kam).
+- Grenzen: andere Schriftmerkmale als fett/kursiv (Farbe, Unterstreichung) gehen in einem geänderten Absatz
+  verloren, außer am unveränderten Rand. Aussehen umbauen geht nicht. Nur LibreOffice-Bild geprüft, nicht Word.
+  Wie gut Claude Lias Absicht trifft (z. B. Merksatz als Aufgabe: einmal ohne Schreiblinie), zeigt erst die Probe
+  mit Lia.
+
 ## Aufbau
-- Code: agent.py (Einstieg, Warteschlange, claude, Renderer, Ablage, Weitergabe), logik.py (rein: Beschreibung
-  finden, Übersicht, Prompts, Antwort lesen, Änderungen anwenden), schnittstelle.py (für die Web-App, nur
-  Bordmittel), tests/.
+- Code: agent.py (Einstieg, Warteschlange, claude, Renderer, Ablage, Weitergabe; worddatei_aendern), logik.py (rein:
+  Beschreibung finden, Übersicht, Prompts, Antwort lesen, Änderungen anwenden), worddatei.py (rein: Lias eigene
+  Word-Dateien), schnittstelle.py (für die Web-App, nur Bordmittel), tests/.
 - .venv: lia/schnell/.venv, agentkit und renderer per agentkit.pth, Pakete aus requirements.txt (Versionen wie die
   .venv von lia/unterricht, Jan 10.11.2026).
 - Dienste (Vorlagen in systemd/): lia-schnell.path (startet, sobald data/wuensche/ nicht leer ist),
@@ -119,6 +145,8 @@ nach außen.
   verloren).
 
 ## Offene Punkte
+0. Plan Word im Gespräch, Schritt 2 (lia/chat): Wunsch mit Lias Datei über die Warteschlange, Fassungen je
+   Gespräch, „nimm das zurück“. Seitenzahl vorher einmal je Datei merken spart 3–4 s.
 1. Vor der ersten echten Weitergabe (zu groß, Lernen) die Zentralen neu starten (Haupt-STATUS Punkt 37, Jans
    Okay). Speicher-Spitze eines echten Laufs über den Dienst (claude und Renderer) ist noch nicht gemessen.
 2. Web-App (Plan Schritt 3, eigener Chat, baut gerade): Anbinden; schnell geänderte Fassungen oben mit

@@ -5,6 +5,8 @@ dann der Renderer. Liest data/wuensche/<id>.json (schnittstelle.py) und schreibt
 - aenderung: Beschreibung des Dokuments finden, Claude ändert sie (oder sagt „zu groß“), Python prüft und baut,
   die neue Datei kommt als eigene Fassung in dieselbe Kette (agentkit.fassungen). Zu groß: gründliche
   Nachbesserung an unterricht bzw. theater (auftraege.weitergeben).
+- Lias eigene Word-Datei (worddatei_aendern, noch nicht an der Warteschlange): Claude nennt Änderungen an
+  nummerierten Absätzen, Python ändert eine Kopie und prüft sie (worddatei.py).
 - dokument: Claude wählt Arbeitsblatt, Folien oder Arbeitsmappe; das Ergebnis ist ein erledigter Auftrag des
   Agenten schnell mit dem Hinweis „schnell erstellt, ohne Quellenprüfung“.
 Danach geht der Wunsch zum Lernen an den Feedback-Dienst (nur lernen), sobald [weitergabe] schnell das erlaubt.
@@ -16,6 +18,7 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 import tomllib
 from dataclasses import dataclass, field
@@ -25,6 +28,7 @@ from typing import Callable
 import logik
 import renderer
 import schnittstelle
+import worddatei
 from agentkit import auftraege, claude_lauf, config, einstellungen, fassungen, feedback, log, meldungen, regeln
 from agentkit import struktur
 from agentkit import textfassung, verbrauch
@@ -325,6 +329,65 @@ def aenderung(w: dict, u: Umgebung) -> dict:
                "vorschau": str(vorschau.relative_to(u.agenten_dir / d.agent)) if vorschau.is_dir() else None}
     lernen(w, u, d)
     return antwort(w, True, a.get("antwort") or TEXTE["geaendert"], "fertig", fassung=fassung)
+
+
+# --- a2) Lias eigene Word-Datei (Plan lia/chat/plan-word-im-gespraech.md) ------------------------------------------
+
+def seiten(datei: Path, ordner: Path) -> tuple[int, list[Path]]:
+    """Seitenzahl und Seitenbilder (LibreOffice, wie die Vorschau des Renderers) nach ordner."""
+    import pypdfium2
+
+    from renderer import vorschau as vorschau_modul
+    bilder = vorschau_modul.vorschau(datei, ordner)
+    pdf = pypdfium2.PdfDocument(ordner / f"{datei.stem}.pdf")
+    try:
+        return len(pdf), bilder
+    finally:
+        pdf.close()
+
+
+def worddatei_aendern(quelle: Path, wunsch: str, ziel: Path, u: Umgebung, lauf_id: str,
+                      name: str | None = None) -> dict:
+    """Lias eigene Word-Datei: Claude nennt Änderungen an nummerierten Absätzen, Python ändert eine Kopie nach ziel
+    und prüft sie (worddatei.pruefen). Eine falsche Antwort geht einmal an Claude zurück (fortgesetzte Sitzung).
+    quelle bleibt unverändert. Seitenbilder der neuen Datei in <ziel-stem>-vorschau/.
+    Gibt {"stand": "fertig"|"zu_gross", "text", "geaendert": [Nummern], "seiten": [vorher, nachher]} zurück.
+    Abbruch bei Fehlern von claude; worddatei.PruefFehler, wenn Python selbst falsch geändert hätte."""
+    datei = worddatei.Worddatei(quelle)
+    if not datei.absaetze:
+        return {"stand": "zu_gross", "text": "In der Datei finde ich keinen Text, den ich ändern kann.",
+                "geaendert": [], "seiten": None}
+    text = datei.text()
+    if len(text) > worddatei.MAX_ZEICHEN:
+        return {"stand": "zu_gross", "text": "Die Datei ist für eine schnelle Änderung zu lang.", "geaendert": [],
+                "seiten": None}
+    p = worddatei.prompt(wunsch, datei, regeln.agent_regeln(u.agenten_dir / "unterricht"), name)
+    e = _claude(u, p, lauf_id)
+    for runde in range(2):
+        try:
+            a = worddatei.antwort_lesen(e.text)
+            if a["art"] == "zu_gross":
+                return {"stand": "zu_gross", "text": a["grund"], "geaendert": [], "seiten": None}
+            neu = worddatei.Worddatei(quelle)
+            erwartet = neu.anwenden(a["aenderungen"])
+            break
+        except (logik.AntwortFehler, logik.AenderungFehler) as f:
+            if runde == 1:
+                raise logik.AenderungFehler(str(f)) from None
+            logger.info("Wunsch %s: Korrektur (%s)", lauf_id, type(f).__name__)
+            e = _claude(u, worddatei.prompt_korrektur(str(f)), lauf_id, sitzung=e.sitzung)
+    ziel.parent.mkdir(parents=True, exist_ok=True)
+    neu.speichern(ziel)
+    worddatei.pruefen(quelle, ziel, erwartet)
+    with tempfile.TemporaryDirectory(dir=ziel.parent) as t:
+        vorher, _ = seiten(quelle, Path(t))
+    nachher, _ = seiten(ziel, ziel.parent / f"{ziel.stem}-vorschau")
+    antwort_text = a["antwort"] or TEXTE["geaendert"]
+    if nachher > vorher:
+        antwort_text += (f" Achtung: Das Blatt hat jetzt {nachher} statt {vorher} Seite"
+                         + ("n." if vorher != 1 else "."))
+    return {"stand": "fertig", "text": antwort_text, "geaendert": worddatei.geaenderte_nummern(a["aenderungen"]),
+            "seiten": [vorher, nachher]}
 
 
 # --- b) Schnelles Dokument ---------------------------------------------------------------------------------------
