@@ -218,7 +218,8 @@ class EchteDatei(unittest.TestCase):
     def test_straftheorien_ueber_id(self):
         reihe, grund = reihenkontext.waehlen(self.s, STRAF)
         self.assertEqual(grund, "")
-        self.assertTrue(reihenkontext.text(reihe).startswith("Ethik Klasse 8, Reihe Straftheorien"))
+        self.assertEqual(reihe["id"], STRAF)  # Titel ändert Lia (seit 14.12. „Recht und Gerechtigkeit“)
+        self.assertTrue(reihenkontext.text(reihe).startswith(f"Ethik Klasse 8, Reihe {reihe['titel']}."))
 
     def test_ohne_ort_eine_pruefungsreihe_oder_grund(self):
         reihe, grund = reihenkontext.waehlen(self.s)

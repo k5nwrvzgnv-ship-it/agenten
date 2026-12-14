@@ -229,8 +229,53 @@ Hin und Her wichtig: 509. Lücken (Runden, überschneiden sich):
 | Lange Gespräche fortsetzen | 12 |
 | Noten und Mitarbeit ausrechnen | 11 |
 Kleiner: Übergang zum Auftrag (9), frühere Gespräche durchsuchen (3), HTML als Anhang (2).
-15 Regelvorschläge aus Lias Korrekturen in data/dezember/regeln.json, nicht freigegeben, nirgends eingetragen. Nr. 2
-(nachfragen, wenn unklar) und Nr. 5 (Empfehlung statt Rückfragen) widersprechen sich teilweise: vorher mit Lia klären.
+15 Regelvorschläge aus Lias Korrekturen in data/dezember/regeln.json. Jan 14.12.: alle 15 eingetragen, 2 und 5
+aufeinander abgestimmt (nachfragen nur bei einer Lücke, die das Ergebnis entscheidet, sonst eindeutige Empfehlung).
+11 allgemeine in lia/instanz/regeln.md, 4 für unterricht (9, 11, 13, 14) unter „Gelernte Regeln“ in
+lia/unterricht/STATUS.md, je mit Datum und Anlass.
+
+## Übernahme in die Web-App (14.12.2026, Jan: „direkt live“)
+Anlass (Jan 14.12.): Der Stand aus allen drei Durchgängen soll in Lias Web-App sichtbar sein, Dokumente und Gespräche
+an ihren Orten, um zu sehen, ob der Aufbau Fach → Klasse/Kurs → Reihe → Stunde Lias Bestand abbilden kann. Lias Okay
+über Jan (einwilligung.md).
+- uebernahme.py (Tests tests/test_uebernahme.py): `plan` rechnet nur, `ausfuehren` schreibt; Bericht mit Titeln in
+  data/uebernahme/bericht.md, Zuordnung der Chats in data/uebernahme/zuordnung.json (beides nicht im Repo, von Claude
+  im Chat nach Titel, Zusammenfassung und erstem Prompt gesetzt, Lia kann in der Web-App umhängen). Dokumente nach
+  ORDNER im Code. Wiederholbar, vorhandene Gespräche und Dateien bleiben.
+- Gespräche: Hauptpfad, Lias Text mit eingefügten Anhängen, Claudes Text ohne Denken und Werkzeuge. Kennzeichen
+  `herkunft: claude.ai` = keine 30-Tage-Frist (lia/chat). Ohne claude-Sitzung: schreibt Lia weiter, geht der Verlauf
+  als Text mit (ältestes fällt bei Überlänge weg).
+- Ergebnis live 14.12.: 44 Gespräche (Stunde 10, Reihe 15, Klasse 11, ohne Ort 8), 6 nicht übernommen (4 mit Noten
+  oder Anwesenheit, 1 leer, 1 war Jans Entwicklungs-Chat, im zweiten Durchgang fälschlich Lia zugeordnet). 299
+  Dokumente an 17 Orten (unterricht/data/wissen/eingang, theater/data). Neu in reihen.toml (strukturpflege, eigene
+  Commits): DS Kurs 11 Reihe „Spiel mit Status“ mit Stunde „Statuswechsel“ (Marke Prüfung, Examensstunde 30.11.).
+- Geprüft: Rundgang 781 Seiten gegen 127.0.0.1:8791 ohne Fehler; größtes Gespräch (344 Runden, 750 KB) lädt in
+  0,6 s; Bilder per Headless-Chromium über DevTools (Reihe, Klasse, Stunde, Gespräch Anfang und Ende) in Ordnung.
+  `--screenshot` allein liefert bei langen Gesprächen eine weiße Seite (Grenze des Werkzeugs, nicht der Seite).
+  Nicht geprüft: auf Lias Geräten, Weiterschreiben in einem übernommenen Gespräch.
+
+### Befund: was der Aufbau nicht abbildet
+1. Kein Ort für Referendariat und Verwaltung: 6 Gespräche ohne Ort (Bewerbung, Gehalt, Teilzeit, Übernahme,
+   Einladung zu UBs, Korrekturlast) und 19 Dokumente ohne Ort (UB-Entwürfe, Feedbacks der Seminarleitungen,
+   Fachseminar). Ein fachübergreifender Ort „Referendariat“ würde beides tragen.
+2. Fach-Ebene: Gespräche können nicht am Fach hängen (nur Klasse, Reihe, Stunde). Dateien am Fach (8 bei Ethik,
+   u. a. RLP) liest lia/chat mit, die Fach-Seite der Web-App zeigt sie aber nicht.
+3. Themen ohne Reihe: geplante oder verworfene Reihen, Einzelstunden (Projekttag), UB-Stunden, Übungen hängen an der
+   Klasse (11 Gespräche). Für einen DS-Chat ist der Kurs unklar (ohne Ort), bei 4 weiteren geschätzt.
+4. Ein Gespräch, ein Ort: 4 sehr lange Gespräche (117–344 Runden) laufen über mehrere Stunden oder die ganze Reihe
+   und hängen deshalb an der Reihe.
+5. Grenze 30 Dateien je Ort: 4 Orte liegen darüber (33–41 Dateien). Lias Material ist nach ABs/Powerpoints geordnet,
+   nicht nach Stunden; archivierte Reihen haben keine Stunden. Dort kann sie nichts mehr hochladen.
+6. Formate: .pages, .txt, .dotx, .md gehen nicht in die Ablage, PDFs über 20 MB auch nicht (Praxis Schultheater,
+   Nikomachische Ethik). Zusammen 26 Dateien nicht abgelegt.
+7. Was in claude.ai an Dateien hing, fehlt: Der Export hat nur Namen, Lias Anhänge (Fotos, Word, PDF) und rund 60
+   von Claude erzeugte Word-Dateien sind nicht da. Die Gespräche nennen sie im Text.
+8. Die Reihenübersicht der Klasse zählt keine Gespräche („Noch nichts“ bei „Spiel mit Status“ trotz 3 Gesprächen an
+   der Stunde).
+9. Zwei Prüfungsstunden: Lia hatte am 30.11. Examen in Ethik und in DS. lia/examen (grundlagen.pruefungsreihe)
+   erwartet genau eine Reihe mit Marke „Prüfung“ und bricht jetzt mit ReiheOffen ab. Das Examen ist vorbei; für ein
+   nächstes Mal müsste examen die Reihe über den Ort wählen.
+Bedarf an shared/webapp und lia/chat: Punkt 50 der Haupt-STATUS.
 
 ## Regelvorschläge (aus 284 Korrekturen, noch nicht freigegeben)
 Erst nach Okay von Jan/Lia in lia/instanz/regeln.md (allgemein) oder lia/unterricht/STATUS.md eintragen.
@@ -264,6 +309,7 @@ Erst nach Okay von Jan/Lia in lia/instanz/regeln.md (allgemein) oder lia/unterri
 - rangliste.py: Aufgabentypen und Rangliste. pruefsatz.py: Prüfsatz.
 - einordnen.py: Pakete, Prompt, Prüfung, Zusammenführen. statistik.py: Kennzahlen, Korrekturliste.
 - verlauf.py: hauptpfad(), runden(), kompakt(), tokens_geschaetzt().
+- uebernahme.py: Chats als Gespräche nach lia/chat, Dokumente in lia/instanz/ablage (Abschnitt Übernahme).
 - anonym.py: aufbereiten() und Ersetzer (Namensliste + Muster), reste() für die Restsuche.
 - auswahl.py: Chatliste data/chatliste.tsv mit Spalte wer (Lia/Jan/privat/leer/unklar), bestaetigte_lia()
   liest sie zurück und bricht ab, solange etwas unklar ist; filtern() behält nur Lias Chats. Stichwortlisten LIA/JAN oben in der Datei.
@@ -303,6 +349,8 @@ Erst nach Okay von Jan/Lia in lia/instanz/regeln.md (allgemein) oder lia/unterri
    5 mit fachlicher Korrektheit zuerst und Testfall im Begleittext; 6 vorerst für alle Klassen; 7; 8; 9; 10 mit Paarform in Entwürfen, sonst Sternchen). Offen: 11.
 2. Schritt 8 ausgesetzt (Jan 23.10.). Wieder aufnehmen: Lia bekommt data/pruefung/kodierbogen.html, ihre CSV mit
    `kodierung` auswerten; Blindvergleich, sobald der unterricht-Chat P01–P17 abgelegt hat.
+5. Übernahme: Lia schaut die Zuordnung an (unsichere: Kurs bei DS, Themen ohne Reihe); umhängen geht in der
+   Web-App. Weiterschreiben in einem übernommenen Gespräch einmal echt ausprobieren.
 4. Löschung der Rohdaten spätestens 31.12.2026 (auch wenn Schritt 8 ausfällt): data/lia/chats.json, data/luecken/chats.json, data/dezember/chats.json, data/namen.json,
    data/lia/zuordnung.json, data/export/ (users.json), data/chatliste.tsv. Danach nur Anonymisiertes.
 3. Instanz für die claude-Läufe in Schritt 6: Vorschlag AGENTKIT_INSTANZ=lia/instanz (es sind Lias Daten).

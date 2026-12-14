@@ -7,6 +7,10 @@ entschieden, die Namen in diesem Durchgang nicht zu ersetzen (Aufwand). Claude s
 
 Dritter Export (Chats ab 09.11.2026, Frage: was braucht Lia jetzt nach dem Examen von ihren Agenten): Lia hat
 zugestimmt (an Jan, von Jan am 13.12.2026 im Chat weitergegeben). Es gelten dieselben Regeln und Löschtermine wie unten.
+Übernahme in die Web-App (14.12.2026): Lia hat zugestimmt (von Jan am 14.12.2026 im Chat weitergegeben), dass ihre
+Chats aus allen drei Exporten als Gespräche in ihrer Web-App bleiben, ohne Löschfrist, und Dokumente aus ihren
+Ordnern an den Orten abgelegt werden (uebernahme.py). Chats mit Noten oder Anwesenheit bleiben draußen. Die
+Löschtermine unten gelten weiter für die Kopien in lia/auswertung/data.
 
 ## Worum es geht
 Du hast über Jans claude.ai-Konto viele Chats für die Schule geführt. Jan möchte daraus lernen, welche

@@ -1345,6 +1345,15 @@ Offen, wartet auf Jan:
     die Stunden-id trägt. Dazu Lücke 2 der Auswertung Dezember: Ergebnisse aus Gesprächen in Reihe und Stunde
     übernehmen; die Reihe Strafe hat Jan am 14.12. von Hand aus Lias Chats in reihen.toml nachgetragen.
 
+50. Bedarf aus lia/auswertung an shared/webapp und lia/chat (14.12.2026, Übernahme von Lias claude.ai-Bestand, Befund in
+    lia/auswertung/STATUS.md, Abschnitt Übernahme): a) Fach-Seite zeigt Dateien am Fach nicht (lia/chat liest sie);
+    b) Reihenübersicht der Klasse zählt Gespräche nicht („Noch nichts“); c) Grenze 30 Dateien je Ort ist an 4 Orten
+    überschritten (ablage.MAX_JE_ORT), dort geht kein Hochladen mehr; d) Ort für Referendariat/Verwaltung fehlt
+    (6 Gespräche, 19 Dokumente ohne Ort), Gespräche am Fach gehen nicht (gespraechablage.EBENEN). Erst mit Jan klären,
+    was davon gebaut wird; a, b und c sind klein.
+    Dazu: lia/instanz/ablage/ ist bisher nur über eine eigene .gitignore im Ordner vom Repo ausgenommen; bei grünem
+    shared die Zeile `lia/instanz/ablage/` in die zentrale .gitignore (Abschnitt Lias Instanz).
+
 ## Gelernte Regeln
 - (noch keine)
 

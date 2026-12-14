@@ -173,6 +173,8 @@ nach außen; „Daraus Auftrag machen“ macht die Web-App. Plan der Fragen: pla
   mit der nächsten Nachricht.
 - Aufbewahrung (Jan 09.11.2026): 30 Tage ab der letzten Nachricht, dann Gespräch, Dateien und Sitzung weg (täglich
   03:40, lia-chat-aufraeumen.timer).
+  Ausnahme (Jan 14.12.2026): Gespräche mit `"herkunft": "claude.ai"` (aus Lias claude.ai-Chats übernommen,
+  lia/auswertung/uebernahme.py) bleiben ohne Frist (`gespraechablage.alt`).
 
 ## Alte Spalte „Fragen“ (Schnittstelle bis zum Umschalten)
 - `sys.path` um lia/chat ergänzen, dann `import schnittstelle` (nur Python-Bordmittel, Module schnittstelle und

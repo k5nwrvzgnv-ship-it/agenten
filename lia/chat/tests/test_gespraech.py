@@ -291,6 +291,16 @@ class Ablauf(Basis):
         self.assertLessEqual(len(fake.aufrufe[0]["prompt"].encode()), gespraechlauf.PROMPT_BYTES + 1000)
         self.assertIn("ö" * 50_000, fake.aufrufe[0]["prompt"])
 
+    def test_uebernommene_bleiben_ohne_frist(self):
+        gid = sch.gespraech_anlegen("aus claude.ai", None, ordner=self.daten)
+        with ga.sperre(self.daten):
+            g = ga.lesen(gid, self.daten)
+            g["zuletzt"] = (ga.jetzt() - timedelta(days=200)).isoformat()
+            g["herkunft"] = ga.HERKUNFT_CLAUDE_AI
+            ga.schreiben(g, self.daten)
+        agent.aufraeumen(self.daten, self.sitzungen, self.sitzungen)
+        self.assertIsNotNone(sch.gespraech(gid, self.daten))
+
     def test_aufraeumen_nach_30_tagen(self):
         alt_, frisch = (sch.gespraech_anlegen(n, None, ordner=self.daten) for n in ("alt", "frisch"))
         for gid, sitz in ((alt_, "s-alt"), (frisch, "s-frisch")):

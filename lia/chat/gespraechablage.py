@@ -20,6 +20,7 @@ EBENEN = ("klasse", "reihe", "stunde")
 OHNE_ORT = "ohne"  # gespraeche(OHNE_ORT): nur die ohne Ort
 MAX_NAME = 80
 TAGE = 30  # Jan 09.11.2026: 30 Tage ab der letzten Nachricht
+HERKUNFT_CLAUDE_AI = "claude.ai"  # aus Lias claude.ai-Chats übernommen (Jan 14.12.2026): bleibt ohne Frist
 
 
 class GespraechFehler(ValueError):
@@ -152,6 +153,9 @@ def loeschen(gid: str, daten: Path) -> dict | None:
 
 
 def alt(g: dict, tage: int = TAGE, heute: datetime | None = None) -> bool:
+    """True, wenn das Gespräch weg kann: letzte Nachricht älter als `tage`. Übernommene nie."""
+    if g.get("herkunft") == HERKUNFT_CLAUDE_AI:
+        return False
     try:
         return datetime.fromisoformat(g.get("zuletzt") or "") < (heute or jetzt()) - timedelta(days=tage)
     except ValueError:
