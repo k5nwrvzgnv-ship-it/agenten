@@ -144,6 +144,12 @@ titel = "Der nackte Wahnsinn"
 agenten = ["theater"]
 
 [[reihe]]
+id = "darstellendes-spiel-kurs-11-spiel-mit-status"
+klasse = "darstellendes-spiel-kurs-11"
+titel = "Spiel mit Status"
+stand = "laufend"
+
+[[reihe]]
 id = "ethik-7-luege-und-wahrheit"
 klasse = "ethik-7-2025-26"
 titel = "Lüge und Wahrheit"
