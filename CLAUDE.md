@@ -47,6 +47,10 @@ Jan baut hier ein System aus Agenten, die seinen Alltag vereinfachen. Diese Rege
     (agent vinted, konto login, ohne Auslastung), die Unit trägt OnFailure=ausfall@%n.service und eine
     Startgrenze. Ausnahme (Jan 03.11.2026): Schalter /an und /aus in bot.py (aus = keine Vinted-Zugriffe,
     keine Fehlermeldungen). Sonst weiter nicht anfassen.
+- Jans eigenes Board unter jan.meldro.de (Jan 12.12.2026, läuft seit 14.12.2026, Plan uni/board-jan-plan.md):
+  Systemdienst `fleet` (127.0.0.1:3307) hinter Caddy (jetzt 2.11.9), Nutzer `fleet` und `fleet-agent`. fleet-agent hat
+  sudo ohne Passwort, also vollen Zugriff auf den ganzen Server. Projekte Uni, Lia, Geschäft, Kreta-Haus, Server.
+  Im Board-Projekt „Geschäft“ gilt das Tabu für kcalbot und Vinted nicht.
 - Jeder Agent bekommt eigene Zugangsdaten, auch einen eigenen Telegram-Bot-Token. Die Tokens der bestehenden Bots werden nicht wiederverwendet.
 
 ## Architektur
@@ -80,8 +84,11 @@ Jan baut hier ein System aus Agenten, die seinen Alltag vereinfachen. Diese Rege
   dauerhaft): beantwortet Fragen von Jan, Henri und Felix in der Projektgruppe mit Claude, auch mit Suche im Netz
   (WebSearch, WebFetch). Er liest die Projektunterlagen, schreibt keine Dateien (claude_lauf `ohne_projekt`). Für
   Mails nutzt er Jans HNEE-Login (aus uni/.env kopiert, Jan 19.11.2026), eine Ausnahme von „eigene Zugangsdaten“.
-  Henris und Felix' Fragen laufen wie alle Läufe über das Agenten-Konto (`[konto] quelle = "token"`), nicht über
-  Jans Abo.
+  Henris und Felix' Fragen laufen wie alle Läufe über das Konto aus `[konto] quelle` (seit Jan 28.11.2026
+  `"login"` = Jans Abo, weil das Agenten-Konto keinen Abo-Zugang mehr hat).
+- `board/`: Jans Agent, Brücke zwischen Jans Board und der Zentrale (Jans Okay 14.12.2026, Plan
+  uni/board-bruecke-plan.md). Ohne Claude, Dienst board.service, Empfänger nur auf 127.0.0.1:8799. Das Board-Plugin
+  „Zentrale“ meldet Ereignisse dorthin (weiter als Meldung an Jan) und holt Aufträge per GET ab.
 - Reihenfolge der Umsetzung: uni, dokumente, posteingang, finance, fehlstellenscan, einkauf.
 - Ein Chat pro Ordner, gestartet in diesem Ordner: je Agent einer (auch lia/<agent>), einer für
   shared/renderer/, einer im Hauptordner für Struktur und das übrige shared/. Ein Chat ändert nur seinen

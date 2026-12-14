@@ -214,10 +214,6 @@ Offen, wartet auf Jan:
   - Nicht im Test: Kommentare an den Agenten, Webhooks, weitere Agenten, Felix und Henri. Abnahme nach Jans Eindruck, keine Messung.
 
 ## Offene Punkte
-- Bedarf aus uni (12.12.2026, Jan): eigenes Board unter jan.meldro.de auf diesem Server, Stand und Entscheidungen in
-  uni/board-jan-plan.md. Installiert am 14.12.2026 (uni/board-jan/installieren.sh), fünf Projekte angelegt, Probelauf in Ordnung.
-  Caddy ist jetzt 2.11.9. Die Board-Agenten (fleet-agent) haben volle Rechte auf dem Server (Jan: ohne Einschränkungen). In CLAUDE.md nachziehen:
-  neuer Nutzer, neuer Dienst fleet, Tabu für kcalbot und Vinted gilt im Board-Projekt Geschäft nicht.
 - Bedarf aus fehlstellenscan (10.12.2026): Fehlstellen-Scan ist auf den Projektserver umgeschaltet
   (/srv/git/fehlstellenscan.git, dort wird gearbeitet). Neurolign läuft nur noch drüben, alter Dienst hier abgeschaltet.
   Rüdiger läuft seit 11.12. drüben (Dienst hier disabled, Freigabe ohne Zentrale per Knopf in der Gruppe,
@@ -1332,6 +1328,22 @@ Offen, wartet auf Jan:
     Sonst lief die Art protokoll im ersten Lauf und in der Korrektur durch (0,60 und 0,76 USD laut laeufe.jsonl).
 47. Bedarf aus lia/auswertung an lia/schnell, lia/chat und shared/webapp (14.12.2026): Word-Dateien direkt im Gespräch
     ändern und erzeugen (113 von 629 Runden). Plan: lia/chat/plan-word-im-gespraech.md, wartet auf Jans Okay.
+48. Bedarf aus board an shared/telegram (14.12.2026): Agent board steht (board.service läuft, 127.0.0.1:8799), aber
+    `/board` erscheint erst nach einem Neustart von agentenzentrale.service, weil die Zentrale die Agentenliste nur
+    beim Start liest (zentrale.py, agenten_finden). Die Zentrale läuft seit 28.11. 08:26; ein Neustart schaltet auch
+    agentkit-Commit a680b7f (28.11., Stufe je Konto) live. Wartet auf Jans Okay. Befehl danach:
+    `systemctl --user restart agentenzentrale.service`.
+    Außerdem: (a) Snapshot shared/telegram/tests (jan_hilfe) ist seit board.service rot, weil der Test die echten
+    Dienste liest: Hilfetext hat jetzt „, /board“, Snapshot nachziehen (besser: Test unabhängig von installierten
+    Diensten machen). (b) Eintrag `"board|.venv/bin/python|tests"` in pruefen.sh ist gemacht, aber nicht committet:
+    jeder Commit von pruefen.sh prüft alles, und alles ist rot durch (a) und den Schreibschutz-Test (16 Dateien aus
+    fehlstellenscan/, Aufnahme.xcodeproj, docs/konstruktion/*.png, nicht von board). Danach mit
+    `~/agenten/commit.sh "pruefen.sh: Tests von board" pruefen.sh` committen.
+49. Bedarf aus lia/unterricht an shared/webapp (14.12.2026, Jan): neue Art „Stundenentwurf“ (Text beginnt mit
+    „Stundenentwurf:“, Entwurf für Lia plus Arbeitsblatt, Einzelheiten lia/unterricht/STATUS.md). In der Web-App
+    fehlt die Kachel (logik.py, Arten um Zeile 900), am besten direkt an einer Stunde („Stunde planen“), damit ort
+    die Stunden-id trägt. Dazu Lücke 2 der Auswertung Dezember: Ergebnisse aus Gesprächen in Reihe und Stunde
+    übernehmen; die Reihe Strafe hat Jan am 14.12. von Hand aus Lias Chats in reihen.toml nachgetragen.
 
 ## Gelernte Regeln
 - (noch keine)
