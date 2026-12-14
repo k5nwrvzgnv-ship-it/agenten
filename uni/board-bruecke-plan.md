@@ -1,6 +1,6 @@
 # Bauplan: Brücke zwischen Jans Board (jan.meldro.de) und der Zentrale
 
-Stand 14.12.2026, nichts gebaut. Grundlage: Board-Quelle 25b51df (/srv/git/board-quelle.git, docs/plugins.md), die
+Stand 14.12.2026, von Jan freigegeben (14.12.), nichts gebaut. Grundlage: Board-Quelle 25b51df (/srv/git/board-quelle.git, docs/plugins.md), die
 Rüdiger-Brücke auf enginirs (gruppe.py und docs/board-profis-vorschlag.md Abschnitt 5 im Repo fehlstellenscan
 drüben, Stand 66abece), agentkit.meldungen und auftraege, telegram/logik.py agenten_finden.
 
@@ -59,7 +59,7 @@ Beide Richtungen mit Kopfzeile `X-Zentrale-Schluessel` (gemeinsamer Schlüssel).
   die Aufgabe bekommt den Vertrag oben und verweist auf docs/plugins.md.
 
 ## Reihenfolge
-1. Jan: Okay zu diesem Plan, zum neuen Agenten `board` und zum Dienst board.service (CLAUDE.md: vorher fragen).
+1. Erledigt 14.12.: Jans Okay zu diesem Plan, zum neuen Agenten `board` und zum Dienst board.service.
 2. Hauptordner-Chat: CLAUDE.md um Agent `board` ergänzen (zusammen mit dem offenen Nachtrag fleet/fleet-agent).
 3. Chat in `board/`: Teil 1 bauen, Tests, Dienst einrichten, Schlüssel erzeugen und in board/.env legen.
 4. Jan: Aufgabe für Teil 2 im Board anlegen (Text unten), prüfen, mergen, Plugin einschalten, Schlüssel eintragen.
