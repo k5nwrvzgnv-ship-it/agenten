@@ -1,4 +1,4 @@
-# Eigenes Board für Jan unter jan.meldro.de (installiert 14.12.2026, Projekte noch offen)
+# Eigenes Board für Jan unter jan.meldro.de (läuft seit 14.12.2026)
 
 Stand 14.12.2026. Jan will seine privaten Projekte (Uni, Lia, Geschäft usw.) in einem Board sehen, das Henri und Felix
 nicht erreichen. Auf enginirs (board.meldro.de) geht das nicht: Admins sehen alles, Agenten laufen dort ohne Rückfrage
@@ -40,8 +40,10 @@ greifen für diese Änderungen nicht.
 3. Erledigt 14.12.: installieren.sh im zweiten Lauf durchgelaufen (Caddy 2.11.9, Node 22.24.0). Geprüft: jan 200,
    lia und uni 401, kcal 404, Dienste fleet, caddy und kcalbot aktiv, sudo für fleet-agent wirkt. Die alte
    Node-Paketquelle liegt in /root/board-jan/nodesource.sources.vorher (sie kollidierte mit der des Installers).
-4. Offen, Jan: Einrichtungscode eingeben, Passkey anlegen, Claude-Abo anmelden.
-5. Offen, Claude über Chrome: fünf Projekte aus /srv/git/<name>.git anlegen, Autopilot aus, ein Probelauf.
+4. Erledigt 14.12.: Jan ist mit Passkey angemeldet, zwei Claude-Konten verbunden (Jan A, Jan B).
+5. Erledigt 14.12.: Projekte uni, lia, geschaeft, kreta-haus und server angelegt (Vorlage Other), Autopilot aus.
+   Probelauf in „Server“ ohne Änderungen: Regeln gelesen, sudo -u agent wirkt, Dienste aktiv.
+6. Offen, nach Wunsch: eigener Telegram-Bot fürs Board (neuer Token, Gruppe nur mit Jan), Settings, Board, Telegram.
 
 ## Danach beachten
 - `fleet address` und ein neuer Lauf des Installers überschreiben die Caddyfile wieder.
