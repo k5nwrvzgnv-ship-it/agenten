@@ -62,12 +62,35 @@ archiviert = "2026-10-30"
 [[reihe]]
 id = "ethik-8-straftheorien"
 klasse = "ethik-8"
-titel = "Straftheorien"
-stand = "geplant"
-notizen = """Nächste Reihe: Straftheorien (Vergeltung, Besserung, Prävention), stark vereinfacht, am liebsten am \
-Thema Gefängnisstrafe. Positionen (Lia, 24.10.2026): erst Kant (absolute Straftheorie, \
-Vergeltung), dann von Liszt als Gegenposition (relative Straftheorie). Welche Strafzwecke bei von Liszt im \
-Vordergrund stehen (etwa Besserung, Abschreckung), ist noch offen. Die Reihenfrage steht noch nicht fest, Lia sucht noch nach einer guten."""
+titel = "Recht und Gerechtigkeit"
+reihenfrage = "Warum sollten Menschen, die Unrecht getan haben, bestraft werden?"
+stand = "laufend"
+notizen = """Stand nach Lias Chats bis 28.11.2026 (Jan 14.12.2026, noch nicht mit Lia abgeglichen). RLP Ethik Berlin, \
+Themenfeld Gerechtigkeit und Strafe; Kompetenzbereich Argumentieren und urteilen, Standard Urteilen (Stufe D, E für \
+Stärkere). Lia unterrichtet 60-Minuten-Stunden. Zwei Positionen: Besserung (Jugendrichter Edwin Pütz, aus drei \
+Zeitungsinterviews SZ, WZ, RP, gekürzt und als abgeleitet gekennzeichnet) und Vergeltung (Kant). Liszt, Bauer, \
+Radbruch und Feuerbach hat Lia verworfen. \
+Pütz: Ziel: Die Person sieht ihr Unrecht ein und tut es nicht wieder. Kriterium 1: Die Strafe passt zur Person \
+(geht darauf ein, wie die Person über die Tat denkt). Kriterium 2: Die Strafe passt zur Tat (hat inhaltlich mit dem \
+zu tun, was die Person getan hat; Inhalt, nicht Maß oder Schwere). „Konsequent“ und „frühzeitig“ bewusst weggelassen. \
+Kant (abgeleitet, Lias Plan): Bestraft wird nur, weil jemand Unrecht getan hat, nie um einen Zweck zu erreichen \
+(auch nicht Abschreckung oder Besserung), sonst wird der Mensch bloß als Mittel benutzt. Die Strafe entspricht der Tat: \
+Wer dasselbe getan hat, bekommt dieselbe Strafe. Kants Todesstrafe-Beispiele nicht verwenden. Erarbeitung über einen \
+Abschreckungsfall (eine Strafe wird härter gemacht, damit andere es nicht tun), Anwendung: gleiche Tat, verschiedene \
+Täter (Lias Entwurf: Leon 15, zum ersten Mal, meldet sich selbst, „Das war dumm, es tut mir leid“; Marc 16, schon \
+einmal Ladendiebstahl, „Das war doch nur Spaß“; beide haben eine öffentliche Toilette zerstört). Lias \
+Schülertext-Entwurf zu Kant: „Immanuel Kant war ein Philosoph. Er sagt: Wer etwas Falsches getan hat, muss bestraft \
+werden. Das ist der Grund. Die Strafe soll nichts erreichen. Sie soll den Täter nicht ändern. Die Strafe muss zur Tat \
+passen. Wer dasselbe getan hat, bekommt dieselbe Strafe.“ \
+Examensstunde 30.11. (Pütz anwenden): Fall Marko (14, Schlägerei auf dem Schulhof, sagt „Der hat mich provoziert. \
+Der hat das verdient.“), Strafen a) Müll sammeln in der Schule, b) 50 Euro Schmerzensgeld, c) Anti-Aggressions-\
+Training; Raster Ja/Nein je Kriterium, Begründung mit Satzanfängen, Arbeitsblatt 3 einfach und schwer, Hilfen zum \
+Umknicken. Ausblick am Ende: „Marko bekommt ein Anti-Aggressions-Training. Der Mitschüler mit der blutenden Nase \
+bekommt nichts. Ist das gerecht?“ Daran setzt Kant an. \
+Ursprünglicher Plan: 17.11. Einstieg, 24.11. Pütz erarbeiten, 30.11. Pütz anwenden (Examen), 08.12. Kant erarbeiten \
+und anwenden, 15.12. Podium (Kant als Kritiker, Pütz erwidert), 22.12. Urteilsbildung (Erörterung, JGG kurz). \
+Nach Jan (14.12.) war die Examensstunde die letzte richtige Stunde; die Kant-Stunde kommt am 15.12., am 22.12. \
+(letzter Tag vor den Ferien) bleibt eine Stunde für Podium und Urteil."""
 behandelt = ["Peter Singer", "Aristoteles", "Kant", "Jeremy Bentham", "John Rawls", "John Stuart Mill"]
 bisherige_reihen = [
     "Klasse 7, Lüge und Wahrheit: Sollte ich lügen, um einen Freund zu schützen?",
@@ -83,9 +106,24 @@ schulde ich ihm mehr als einem Fremden. Das gilt besonders, wenn er viel Gutes f
 
 [[reihe.stunde]]
 id = "s-ipwgdc"
+thema = "Einstieg: Welche Strafe passt? (17.11.)"
 
 [[reihe.stunde]]
 id = "s-9smjkb"
+thema = "Pütz erarbeiten: Ziel und zwei Kriterien (24.11.)"
+
+[[reihe.stunde]]
+id = "s-m7kq4x"
+thema = "Pütz anwenden: Fall Marko (Examensstunde 30.11.)"
+marke = "Prüfung"
+
+[[reihe.stunde]]
+id = "s-v3tn8r"
+thema = "Kant erarbeiten: Darf man härter bestrafen, um andere abzuschrecken? (15.12.)"
+
+[[reihe.stunde]]
+id = "s-h5wb2e"
+thema = "Podium und Urteil zur Reihenfrage (22.12.)"
 
 # Aus bisherige_reihen der Straftheorien (Lias Angaben 23. und 24.10.2026), eigene Reihe seit Jan 03.11.2026 (F10).
 [[reihe]]
