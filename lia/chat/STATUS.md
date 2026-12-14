@@ -7,6 +7,28 @@ Jans Okay 10.11.2026): mehrere Gespräche, je an einer Klasse, Reihe oder Stunde
 läuft die alte Spalte „Fragen“ weiter, bis die Web-App umgeschaltet hat. Startet nie einen Auftrag und handelt nie
 nach außen; „Daraus Auftrag machen“ macht die Web-App. Plan der Fragen: plan.md (Jan 30.10.2026).
 
+## Word-Dateien im Gespräch (14.12.2026, Plan plan-word-im-gespraech.md, Schritt 2)
+- worddateien.py (nur Bordmittel): Hat Lia im Gespräch eine .docx geschickt, bekommt Claude bei jeder Nachricht die
+  Liste der Word-Dateien mit ihren Fassungen und die Anleitung. Will Lia eine Änderung, hängt Claude einen Block
+  ```` ```aenderung ```` mit `{"datei", "wunsch"}` an (oder `{"datei", "zurueck_zu": k}`). Python nimmt ihn aus der
+  Antwort (Lia sieht ihn nicht), legt eine Fassung an und gibt den Wunsch an lia/schnell (Wunsch-Art worddatei).
+  Ungültige Blöcke oder fremde Dateinamen: ein Satz unter der Antwort, nichts geändert.
+- Fassungen je Datei: 0 = hochgeladen, dann je Änderung eine. Je Datei läuft ein Wunsch, weitere warten und bauen
+  auf dem Ergebnis auf. „Zurück“ kopiert eine frühere Fassung als neue, ohne Lauf. Die Datei kommt ins Gespräch
+  (data/gespraeche/<id>/fassungen/<Name ohne Endung>/<n>/ mit PDF und Seitenbildern), sobald `gespraech()` oder
+  die nächste Nachricht sie abholt; gelöscht mit dem Gespräch. Lias hochgeladene Datei bleibt unverändert.
+- Echt 14.12.2026 (Kopie von Arbeitsblatt_4.docx, Gespräch in einem Temp-Ordner, Konto token, mit Lias Wissen):
+  Frage „passt Aufgabe 2 zum Text?“: Claude fand die vertauschten Buchstaben und einen Tippfehler, fragte nach,
+  kein Block. „Ja, mach das“: Block mit den Zeilen wörtlich, schnell änderte genau diese Absätze (24 s). Aufgabe 4
+  angefügt, „nimm das zurück“ (sofort), Aufgabe 4 wieder (fett wie die anderen, nach einer Korrektur in
+  worddatei.py: Feld `wie`). Farbe und Schriftgröße: zuerst schickte Claude den Wunsch trotzdem (schnell lehnte
+  richtig ab), seit dem geschärften Prompt sagt Claude selbst, dass das nicht geht, und schickt nur den machbaren
+  Teil. Gesprächsnachricht 9–17 s, 0,14–0,24 USD (Lias Wissen, steigt mit dem Verlauf); Änderung in schnell
+  21–25 s, meist 0,05–0,06 USD. Probe-Sitzungen gelöscht.
+- Grenze: Claude sieht im Gespräch nur den Text der Datei (textfassung), nicht fett oder kursiv. In der Probe glaubte
+  es die Annahme „Aufgabe 1 ist nicht fett“ und ließ sie fett setzen, obwohl sie es schon war (harmlos).
+- Die Web-App zeigt die Fassungen noch nicht (Schritt 3, Chat von shared/webapp).
+
 ## Aus der Untersuchung 11/2026 (16.11.2026, Hauptordner-Chat mit Jans Okay)
 - systemd/lia-chat-aufraeumen.service hat MemoryMax=300M. Die installierte Unit ist noch die alte, bis Jan das
   Kopieren und daemon-reload freigibt.
@@ -72,7 +94,8 @@ nach außen; „Daraus Auftrag machen“ macht die Web-App. Plan der Fragen: pla
 
 ## Aufbau
 - Code: agent.py (Einstieg, Warteschlange data/fragen/, alte Fragen, Aufräumen), gespraechlauf.py (Gespräche
-  beantworten, Ablage, Sonderläufe, Aufräumen der Gespräche), wissen.py (Lese-Ordner und Übersicht über Lias Wissen;
+  beantworten, Ablage, Sonderläufe, Aufräumen der Gespräche), worddateien.py (Word-Dateien im Gespräch, Fassungen,
+  Wünsche an lia/schnell; nur Bordmittel, lädt lia/schnell/schnittstelle.py unter eigenem Namen), wissen.py (Lese-Ordner und Übersicht über Lias Wissen;
   rein, Grundlagen-Liste KERN von Hand gepflegt), gespraechablage.py (Gespräch als Datei, Sperre; nur
   Bordmittel), kontext.py (Ort über agentkit.struktur, Prompts; rein), chatverlauf.py (Verlauf der alten Spalte),
   schnittstelle.py (für die Web-App, nur Bordmittel), tests/.
@@ -102,11 +125,19 @@ nach außen; „Daraus Auftrag machen“ macht die Web-App. Plan der Fragen: pla
   "neu" (Antwort, die Lia noch nicht gesehen hat), "vorschau" (letzter Eintrag, bis 160 Zeichen, ein Absatz)}`.
   Neue Gespräche ohne Nachricht heißen in der Liste „Neues Gespräch“.
 - `gespraech(id) -> dict | None`: `{"id", "name", "name_vorschlag", "ort", "angelegt", "zuletzt", "gesehen" (Zahl
-  gesehener Antworten), "laeuft", "eintraege": [...]}`, Einträge älteste zuerst:
+  gesehener Antworten), "laeuft", "eintraege": [...], "word": [...] (nur, wenn Lia eine .docx geschickt hat)}`.
+  Holt dabei fertige Änderungen aus lia/schnell ab (unter der Sperre). Solange eine Fassung "wartet" oder "laeuft",
+  bitte wie bei Antworten alle 2 s neu lesen. `word`: je Datei `{"name", "fassungen": [{"n", "art": "hochgeladen"|
+  "aenderung"|"zurueck", "nachricht" (id der Nachricht), "zeit", "stand": "fertig"|"wartet"|"laeuft"|"zu_gross"
+  (nichts geändert)|"fehler", "wunsch", "zurueck_zu", "text" (Satz für Lia, was geändert ist bzw. warum nicht),
+  "datei", "pdf", "vorschau" (Liste), "seiten" ([vorher, nachher] oder None)}]}`; Pfade relativ zu
+  `data/gespraeche/<id>/`. Die jüngste fertige Fassung ist die aktuelle.
+  Einträge älteste zuerst:
   - Lia: `{"id": nachricht_id, "rolle": "lia", "zeit", "text", "fotos": [Namen], "dateien": [Namen],
     "gruendlich", "netz", "stand": "wartet"|"fertig"|"fehler", "fehler": None|Fehlerart}`
   - Claude: `{"id": nachricht_id (dieselbe wie Lias Nachricht), "rolle": "claude", "zeit", "text", "gruendlich",
-    "netz"}`. Nur erfolgreiche Antworten stehen hier; Fehlertexte nur in der Antwort (antwort_holen).
+    "netz", "fassungen": [{"datei", "n"}]}` (fassungen: die mit dieser Antwort angestoßenen, unter der Antwort zu
+    zeigen; fehlt bei alten Einträgen). Nur erfolgreiche Antworten stehen hier; Fehlertexte nur in der Antwort (antwort_holen).
   - Anhänge liegen in `data/gespraeche/<id>/<nachricht_id>/<Name>` (für Anzeige und Download der Web-App).
 - `umbenennen(id, name)`, `umhaengen(id, ort)` (Claude bekommt den neuen Ort mit der nächsten Nachricht),
   `gesehen(id)` (setzt „neu“ zurück), `loeschen(id) -> bool` (Gespräch und Dateien sofort, die claude-Sitzung beim
@@ -123,7 +154,8 @@ nach außen; „Daraus Auftrag machen“ macht die Web-App. Plan der Fragen: pla
   den Verlauf als Text, ihre Antwort kommt nicht ins Gespräch. Gespräch ohne Antwort: GespraechFehler.
 - `antwort_holen(nachricht_id) -> dict | None` (None = noch nicht fertig; Vorschlag: alle 2 s):
   `{"id", "gespraech", "art": "nachricht"|"bisher"|"auftrag", "zeit", "ok", "text", "fehler", "wieder_frei",
-  "chip" ("Ethik › 8 › Straftheorien › Stunde 2"), "gruendlich", "netz"}`. `fehler`: None, "limit" (`wieder_frei`
+  "chip" ("Ethik › 8 › Straftheorien › Stunde 2"), "gruendlich", "netz"}`, bei erfolgreichen Nachrichten dazu
+  "fassungen" wie im Claude-Eintrag. `fehler`: None, "limit" (`wieder_frei`
   z. B. "31.10. 14:30"), "belegt", "zeit", "technik" (Jan hat eine Meldung), "ungueltig" (Gespräch gelöscht). Bei
   Fehlern steht in `text` ein Satz für Lia, Lias Eintrag hat dann `stand` "fehler" und sie kann neu schicken.
 - Antworttext ist Markdown: Überschriften (##, ###), Listen, Tabellen, **fett**, Links, mit Netz „Quellen:“ als
@@ -196,6 +228,10 @@ nach außen; „Daraus Auftrag machen“ macht die Web-App. Plan der Fragen: pla
   Dateien einer Frage zusammen höchstens 60.000 Zeichen.
 
 ## Offene Punkte
+00. Word im Gespräch: Schritt 3 (Anzeige der Fassungen in der Web-App, Chat von shared/webapp, vorher Skizze für
+   Jan), Schritt 4 (Probe mit Lia). Offen für Jan: Entscheidung 1 im Plan (neueste Fassung zusätzlich in „Deine
+   Dateien“ am Ort ablegen, damit sie die 30 Tage überlebt; heute nur im Gespräch). Fall 4 des Plans (neues
+   Dokument aus dem Gespräch) ist nicht gebaut.
 0. Kosten mit Lias Wissen (erste Nachricht ca. 0,16–0,29 USD, Folgenachrichten steigen mit dem Gelesenen) nach
    zwei Wochen ansehen. Beobachten: Claude hält Katalog-Zeilen „nur Dateinamen“ manchmal noch für unlesbar.
 1. Kosten: Nachrichten nach einer Websuche sind teurer (Webinhalte im Verlauf). Nach zwei Wochen ansehen.

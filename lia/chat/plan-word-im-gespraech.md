@@ -1,6 +1,8 @@
 # Plan: Word-Dateien direkt im Gespräch (Lia)
 
-Stand 14.12.2026. Schritt 1 gebaut und an 10 Kopien echt geprüft (lia/schnell/STATUS.md): der Weg trägt. Betrifft lia/schnell, lia/chat und shared/webapp.
+Stand 14.12.2026. Schritt 1 und 2 gebaut und an Kopien echt geprüft (lia/schnell/STATUS.md, lia/chat/STATUS.md).
+Offen: Schritt 3 (Anzeige in der Web-App), Schritt 4 (Probe mit Lia), Fall 4 in Abschnitt 2 (neues Dokument aus dem
+Gespräch) und Entscheidung 1 in Abschnitt 6. Betrifft lia/schnell, lia/chat und shared/webapp.
 
 ## 1. Anlass
 Dritter Durchgang der Auswertung (lia/auswertung/STATUS.md): Von 629 Runden in claude.ai seit dem 09.11. hängen 113
@@ -63,7 +65,9 @@ Grundsatz bleibt: Claude denkt, Python handelt. Das Gespräch bekommt kein Schre
 Je Schritt Tests ohne Netz und ein Commit, erst nach Jans Okay.
 1. **lia/schnell (erledigt 14.12.):** eigene Word-Datei lesen, ändern, prüfen. Danach echte Läufe an Kopien von 10 ihrer Dateien:
    Zeit, Kosten, stimmt das Ergebnis. **Hier entscheidet sich, ob der Weg trägt.** Wenn nicht, halten wir an.
-2. **lia/chat:** Block im Prompt, Wunsch ablegen, Fassungen je Gespräch, „nimm das zurück“.
+2. **lia/chat (erledigt 14.12.):** Block im Prompt, Wunsch ablegen, Fassungen je Gespräch, „nimm das zurück“.
+   Echt an einer Kopie in einem Gespräch mit 6 Nachrichten geprüft. Kosten höher als geschätzt: je Änderung
+   0,05–0,06 USD (Sonnet) statt 0,01, die Läufe in Schritt 1 waren Haiku (Sparstufe).
 3. **shared/webapp:** Anzeige der Datei im Gespräch. Vorher eine Skizze für Jan. Neustart mit Jans Okay.
 4. **Probe mit Lia:** eine echte Aufgabe aus ihrer Woche, Jan schaut zu. Danach nachbessern.
 

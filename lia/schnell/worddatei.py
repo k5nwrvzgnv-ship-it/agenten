@@ -10,6 +10,7 @@ Antwort von Claude: genau ein JSON-Objekt.
   {"ersetzen": n, "text": "…"}            ganzer neuer Text von Absatz n
   {"loeschen": n}                          Absatz n entfernen
   {"einfuegen_nach": n, "text": "…"}      neuer Absatz nach n, mit dem Format von n
+                                           (mit "wie": m stattdessen mit dem Format von m, nicht in Textkästen)
   {"zeile_einfuegen_nach": n, "zellen": ["…", …]}   neue Tabellenzeile nach der Zeile von n, Format dieser Zeile
   {"zeile_loeschen": n}                    Tabellenzeile von n entfernen
   Nummern beziehen sich immer auf den gezeigten Text, die Reihenfolge der Änderungen ist gleichgültig.
@@ -228,7 +229,9 @@ class Worddatei:
             for ziel in [a.el] + a.zwillinge:
                 cursor = ziel
                 for o in eintraege:
-                    neu = _neuer_absatz(ziel, o["text"])
+                    neu = _neuer_absatz(self.nach_nr[o["wie"]].el if o.get("wie") else ziel, o["text"])
+                    if o.get("wie"):
+                        _rahmen_von(neu, ziel)
                     cursor.addnext(neu)
                     cursor = neu
         for nr, eintraege in _gruppiert(ops, "zeile_einfuegen_nach").items():
@@ -305,6 +308,15 @@ class Worddatei:
             if not isinstance(a.get("text"), str):
                 raise AenderungFehler(f"{art} {nr}: text fehlt")
             o["text"] = a["text"]
+        if "wie" in a:
+            wie = a["wie"]
+            if art != "einfuegen_nach":
+                raise AenderungFehler(f"{art} {nr}: wie gibt es nur bei einfuegen_nach")
+            if not isinstance(wie, int) or isinstance(wie, bool) or wie not in self.nach_nr:
+                raise AenderungFehler(f"einfuegen_nach {nr}: wie {wie!r} gibt es nicht")
+            if ab.zwillinge or self.nach_nr[wie].zwillinge:
+                raise AenderungFehler(f"einfuegen_nach {nr}: wie geht nicht in Textkästen")
+            o["wie"] = wie
         if art in ("ersetzen", "loeschen") and ab.fest:
             raise AenderungFehler(f"Absatz {nr} enthält ein {ab.fest} und lässt sich nicht ändern")
         if art == "loeschen" and any(not _ist_textlauf(r) for r in _laeufe(ab.el)):
@@ -550,6 +562,34 @@ def _neuer_absatz(vorlage, text: str):
     return p
 
 
+# Kinder von w:pPr, die im Schema nach w:pBdr kommen (CT_PPrBase, dann rPr, sectPr, pPrChange)
+_NACH_RAHMEN = ("shd", "tabs", "suppressAutoHyphens", "kinsoku", "wordWrap", "overflowPunct", "topLinePunct",
+                "autoSpaceDE", "autoSpaceDN", "bidi", "adjustRightInd", "snapToGrid", "spacing", "ind",
+                "contextualSpacing", "mirrorIndents", "suppressOverlap", "jc", "textDirection", "textAlignment",
+                "textboxTightWrap", "outlineLvl", "divId", "cnfStyle", "rPr", "sectPr", "pPrChange")
+
+
+def _rahmen_von(p, ort) -> None:
+    """Absatzrahmen (w:pBdr) von ort statt des eigenen. Word zeichnet Folgeabsätze mit gleichem Rahmen als einen
+    Block: Ein neuer Absatz mit dem Format eines anderen (wie) bleibt so im Block der Einfügestelle (z. B. eine
+    Trennlinie unter dem Aufgabenteil wandert ans Ende statt über den neuen Absatz)."""
+    ppr = p.find(W + "pPr")
+    if ppr is None:
+        ppr = etree.SubElement(p, W + "pPr")
+        p.insert(0, ppr)
+    for alt in ppr.findall(W + "pBdr"):
+        ppr.remove(alt)
+    ort_ppr = ort.find(W + "pPr")
+    rahmen = ort_ppr.find(W + "pBdr") if ort_ppr is not None else None
+    if rahmen is None:
+        return
+    danach = next((k for k in ppr if etree.QName(k).localname in _NACH_RAHMEN), None)
+    if danach is None:
+        ppr.append(copy.deepcopy(rahmen))
+    else:
+        danach.addprevious(copy.deepcopy(rahmen))
+
+
 def _neue_zeile(vorlage_tr, zellen: list[str]):
     tr = copy.deepcopy(vorlage_tr)
     _ohne_ids(tr)
@@ -587,8 +627,10 @@ ANTWORT_FORM = """Antworte mit genau einem JSON-Objekt, ohne Text davor oder dan
                                                 Text je Spalte, sieht aus wie diese Zeile
    {"zeile_loeschen": n}                        die Tabellenzeile von Absatz n entfernen
    Nummern beziehen sich immer auf den Text oben, nicht auf den nach deinen Änderungen. Mehrere einfuegen_nach
-   mit derselben Nummer erscheinen in deiner Reihenfolge. Ein neuer Absatz übernimmt das Format seines Vorbilds:
-   Wähle als n einen Absatz der gleichen Art (eine neue Aufgabe nach einer Aufgabe, nicht nach einer Überschrift).
+   mit derselben Nummer erscheinen in deiner Reihenfolge. Ein neuer Absatz übernimmt das Format von Absatz n. Soll
+   er aussehen wie ein anderer Absatz m, gib "wie": m dazu (außer in Textkästen). Beispiel: eine neue Aufgabe nach
+   den Schreiblinien der letzten Aufgabe, aussehen wie deren Aufgabentext:
+   {"einfuegen_nach": 40, "wie": 35, "text": "4. …"}, dann {"einfuegen_nach": 40, "text": "____…"}.
    Achte darauf, in welchem Teil des Blatts du einfügst: Eine neue Aufgabe gehört zu den Aufgaben, nicht zu Hinweisen,
    Tipps oder Lösungen weiter unten. Ein einzelnes p, o, q oder ¨ am Anfang eines Absatzes ist ein Ankreuzkästchen
    in Symbolschrift: Schreib es in neuen Punkten derselben Art genauso mit (z. B. „p Neuer Punkt“). Neue

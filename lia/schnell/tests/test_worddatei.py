@@ -118,6 +118,29 @@ class Aendern(Basis):
         self.assertEqual(texte[:4], ["Aufgabe 1", "Aufgabe 2", "Aufgabe 3", texte[3]])
         self.assertEqual(d.nach_nr[2].stil, "Heading 1")
 
+    def test_einfuegen_wie_anderer_absatz(self):
+        d0 = wd.Worddatei(self.alt)
+        d = self.aendern([{"einfuegen_nach": 2, "wie": 1, "text": "Aufgabe 2"},
+                          {"einfuegen_nach": 2, "text": "Schreib hier."}])
+        self.assertEqual([wd.klartext(a.el) for a in d.absaetze][1:4], [wd.klartext(d0.nach_nr[2].el), "Aufgabe 2",
+                                                                         "Schreib hier."])
+        self.assertEqual((d.nach_nr[3].stil, d.nach_nr[4].stil), ("Heading 1", ""))
+
+    def test_wie_mit_rahmen_der_einfuegestelle(self):
+        d0 = wd.Worddatei(self.alt)
+        ppr = d0.nach_nr[2].el.find(wd.W + "pPr")
+        if ppr is None:
+            ppr = etree.SubElement(d0.nach_nr[2].el, wd.W + "pPr")
+            d0.nach_nr[2].el.insert(0, ppr)
+        rahmen = etree.SubElement(ppr, wd.W + "pBdr")
+        etree.SubElement(rahmen, wd.W + "bottom").set(wd.W + "val", "single")
+        d0.speichern(self.alt)
+        d = self.aendern([{"einfuegen_nach": 2, "wie": 1, "text": "Aufgabe 2"}])
+        ppr = d.nach_nr[3].el.find(wd.W + "pPr")
+        self.assertEqual([etree.QName(k).localname for k in ppr], ["pStyle", "pBdr"])  # Schema-Reihenfolge
+        self.assertEqual(ppr.find(wd.W + "pBdr/" + wd.W + "bottom").get(wd.W + "val"), "single")
+        self.assertIsNone(d.nach_nr[1].el.find(wd.W + "pPr/" + wd.W + "pBdr"))  # Vorbild bleibt ohne Rahmen
+
     def test_nach_absatz_mit_textkasten(self):
         d0 = wd.Worddatei(self.alt)
         d = self.aendern([{"einfuegen_nach": self.nr(d0, "Kasten:"), "text": "Danach"}])
@@ -183,6 +206,13 @@ class Ablehnen(Basis):
         with self.assertRaises(AenderungFehler) as f:
             wd.Worddatei(self.alt).anwenden(aenderungen)
         return str(f.exception)
+
+    def test_wie_falsch(self):
+        d0 = wd.Worddatei(self.alt)
+        kasten = self.nr(d0, "Merksatz alt")
+        self.assertIn("wie 99 gibt es nicht", self.fehler([{"einfuegen_nach": 1, "wie": 99, "text": "x"}]))
+        self.assertIn("nicht in Textkästen", self.fehler([{"einfuegen_nach": 1, "wie": kasten, "text": "x"}]))
+        self.assertIn("nur bei einfuegen_nach", self.fehler([{"ersetzen": 1, "wie": 2, "text": "x"}]))
 
     def test_alle_fehler_auf_einmal(self):
         t = self.fehler([{"ersetzen": 99, "text": "x"}, {"loeschen": 1, "ersetzen": 1}, {"ersetzen": 2}])

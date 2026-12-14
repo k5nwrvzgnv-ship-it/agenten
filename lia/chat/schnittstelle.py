@@ -18,6 +18,7 @@ from pathlib import Path
 
 import chatverlauf as _verlauf
 import gespraechablage as _g
+import worddateien as _word
 from gespraechablage import OHNE_ORT, GespraechFehler  # noqa: F401 - für die Web-App
 
 ORDNER = Path(__file__).resolve().parent / "data"
@@ -188,8 +189,13 @@ def gespraeche(ort: dict | str | None = None, ordner: Path = ORDNER) -> list[dic
 
 
 def gespraech(gid: str, ordner: Path = ORDNER) -> dict | None:
-    """Das ganze Gespräch (mit eintraege, laeuft) oder None."""
+    """Das ganze Gespräch (mit eintraege, laeuft, word) oder None. Holt fertige Änderungen an Word-Dateien ab."""
     g = _g.lesen(gid, ordner)
+    if g is not None and _word.offen(g):
+        with _g.sperre(ordner):
+            g = _g.lesen(gid, ordner)
+            if g is not None and _word.abholen(g, _g.dateien_ordner(gid, ordner)):
+                _g.schreiben(g, ordner)
     if g is None:
         return None
     return {**{k: v for k, v in g.items() if k not in ("sitzung", "kontext")}, "laeuft": _g.laeuft(g)}

@@ -1,6 +1,6 @@
 """Schnittstelle der Web-App zum Agenten schnell (nur Python-Bordmittel, zum Importieren aus shared/webapp).
 
-aendern() und dokument() legen einen Wunsch nach data/wuensche/<id>.json (über data/tmp, atomar). systemd
+aendern(), dokument() und worddatei() legen einen Wunsch nach data/wuensche/<id>.json (über data/tmp, atomar). systemd
 (lia-schnell.path) startet daraufhin lia-schnell.service, der Agent schreibt data/antworten/<id>.json und löscht den
 Wunsch. Die Web-App fragt mit antwort_holen(id) nach, bis die Antwort da ist (Vorschlag: alle 2 s).
 Format: STATUS.md, Abschnitt „Schnittstelle“.
@@ -21,6 +21,7 @@ ID_MUSTER = re.compile(r"^[0-9a-f]{12}$")
 AUFTRAG_MUSTER = re.compile(r"^\d{8}-\d{6}-[a-z]+-[0-9a-f]{6}$")  # wie agentkit._ablage.ID_MUSTER
 ORT_MUSTER = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")  # wie agentkit.auftraege (ort=)
 MAX_ZEICHEN = 4000
+WORD_ZEICHEN = 12_000  # Wunsch an Lias eigene Word-Datei (aus dem Gespräch, mit Formulierungen wörtlich)
 ENDUNGEN = (".pdf", ".docx", ".pptx", ".xlsx", ".jpg", ".jpeg", ".png")
 FOTO_ENDUNGEN = (".jpg", ".jpeg", ".png")
 MAX_DATEIEN = 5
@@ -43,11 +44,11 @@ def dateiname(name: str) -> str:
     return (stamm[:120 - len(endung)].strip() or "datei") + endung.lower()
 
 
-def _text_pruefen(text) -> str:
+def _text_pruefen(text, grenze: int = MAX_ZEICHEN) -> str:
     if not isinstance(text, str) or not text.strip():
         raise WunschFehler("Schreib bitte kurz, was du möchtest.")
-    if len(text) > MAX_ZEICHEN:
-        raise WunschFehler(f"Der Text ist zu lang (höchstens {MAX_ZEICHEN} Zeichen).")
+    if len(text) > grenze:
+        raise WunschFehler(f"Der Text ist zu lang (höchstens {grenze} Zeichen).")
     return text.strip()
 
 
@@ -63,6 +64,12 @@ def wunsch_pruefen(w) -> dict:
     """Prüft eine Wunsch-Datei (auch im Agenten). Gibt den bereinigten Wunsch zurück oder wirft WunschFehler."""
     if not isinstance(w, dict) or not isinstance(w.get("id"), str) or not ID_MUSTER.match(w["id"]):
         raise WunschFehler("Wunsch ohne gültige id")
+    if w.get("art") == "worddatei":
+        name = w.get("datei")
+        if not isinstance(name, str) or name != dateiname(name) or not name.endswith(".docx"):
+            raise WunschFehler("Es geht nur eine Word-Datei (.docx).")
+        return {"id": w["id"], "zeit": str(w.get("zeit") or ""), "art": "worddatei", "datei": name,
+                "text": _text_pruefen(w.get("text"), WORD_ZEICHEN)}
     basis = {"id": w["id"], "zeit": str(w.get("zeit") or ""), "text": _text_pruefen(w.get("text"))}
     if w.get("art") == "aenderung":
         if not isinstance(w.get("bezug"), str) or not AUFTRAG_MUSTER.match(w["bezug"]):
@@ -130,6 +137,22 @@ def dokument(text: str, ort: str | None = None, dateien: list[tuple[str, Path]] 
         ziel = dateien_ordner(w["id"], ordner)
         ziel.mkdir(parents=True, exist_ok=True)
         shutil.move(str(quelle), ziel / name)
+    _schreiben(Path(ordner) / "wuensche" / f"{w['id']}.json", w)
+    return w["id"]
+
+
+def worddatei(text: str, name: str, pfad: Path, ordner: Path = ORDNER) -> str:
+    """Lias eigene Word-Datei ändern (aus dem Gespräch, lia/chat). pfad wird kopiert, nicht verschoben (die Fassung
+    im Gespräch bleibt). Ergebnis in der Antwort: datei, vorschau, seiten (STATUS.md, Schnittstelle)."""
+    w = wunsch_pruefen({"id": uuid.uuid4().hex[:12], "zeit": jetzt(), "art": "worddatei", "text": text,
+                        "datei": dateiname(name)})
+    if not Path(pfad).is_file():
+        raise WunschFehler("Die Datei ist nicht mehr da.")
+    if Path(pfad).stat().st_size > MAX_BYTES:
+        raise WunschFehler("Die Datei ist zu groß (höchstens 20 MB).")
+    ziel = dateien_ordner(w["id"], ordner)
+    ziel.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(pfad, ziel / w["datei"])
     _schreiben(Path(ordner) / "wuensche" / f"{w['id']}.json", w)
     return w["id"]
 

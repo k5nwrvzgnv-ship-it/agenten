@@ -7,7 +7,8 @@ wissen“), dort auch Glob und Grep (suchen), die Übersicht dazu geht in den Pr
 (lese_ordner läuft immer in data/nur_lesen/), muss jeder Lauf eines Gesprächs dieselbe Art haben, sonst ginge
 Fortsetzen nicht; wie viele Lese-Ordner es sind, ändert daran nichts. Fotos aus
 Lias Ablage am Ort werden dafür in den Gesprächsordner kopiert (ablage/<ort-id>/). Sonderläufe „bisher“ und „auftrag“ laufen ohne
-Sitzung über den Verlauf als Text, ihre Antwort kommt nicht ins Gespräch.
+Sitzung über den Verlauf als Text, ihre Antwort kommt nicht ins Gespräch. Word-Dateien des Gesprächs ändert
+lia/schnell auf einen Block in Claudes Antwort hin (worddateien.py), Python legt den Wunsch ab.
 """
 
 import copy
@@ -21,6 +22,7 @@ import gespraechablage as ga
 import kontext
 import schnittstelle
 import wissen
+import worddateien
 from agentkit import claude_lauf, einstellungen, struktur, textfassung, verbrauch
 
 AGENT = "chat"
@@ -234,6 +236,13 @@ def wissen_teil(lia: Path | None, daten: Path, gid: str, gordner: Path, erste: b
     return wissen.prompt_teil(wissen.neu_in_karte(alt, karte), neu=False), karte
 
 
+def _word_hochgeladen(g: dict) -> None:
+    """Word-Dateien aus Lias Nachrichten (außer fehlgeschlagenen) als Fassung eintragen (doppelt schadet nicht)."""
+    for e in g.get("eintraege", []):
+        if e.get("rolle") == "lia" and e.get("stand") != "fehler" and e.get("dateien"):
+            worddateien.hochgeladen(g, e["id"], e["dateien"])
+
+
 def nachricht_beantworten(job: dict, instanz: Path, daten: Path, sitzungen: Path, claude=claude_gespraech,
                           melden=print, sitzung_loeschen=None, netz_an=netz_moeglich,
                           lia: Path | None = None) -> dict:
@@ -241,7 +250,10 @@ def nachricht_beantworten(job: dict, instanz: Path, daten: Path, sitzungen: Path
     lia: Lias Ordner (wissen.LIA); dann darf Claude dort lesen und bekommt die Übersicht. None: nur der
     Gesprächsordner (Fotos)."""
     gid, nid = job["gespraech"], job["id"]
-    g = ga.lesen(gid, daten)
+    with ga.sperre(daten):  # fertige Änderungen an Word-Dateien zuerst abholen, damit Claude den Stand kennt
+        g = ga.lesen(gid, daten)
+        if g is not None and worddateien.offen(g) and worddateien.abholen(g, ga.dateien_ordner(gid, daten)):
+            ga.schreiben(g, daten)
     eintrag = next((e for e in (g or {}).get("eintraege", []) if e["id"] == nid and e["rolle"] == "lia"), None)
     if g is None or eintrag is None or eintrag.get("stand") != "wartet":
         return _antwort(job, False, TEXTE["weg"], "ungueltig")
@@ -259,6 +271,9 @@ def nachricht_beantworten(job: dict, instanz: Path, daten: Path, sitzungen: Path
     fotos = [gordner / nid / n for n in eintrag["fotos"]]
     dtext = dateien_text([gordner / nid / n for n in eintrag["dateien"]]) if eintrag["dateien"] else ""
     vorher_netz = any(e.get("netz") for e in davor if e.get("rolle") == "lia")
+    word_stand = {"word": copy.deepcopy(g.get("word", [])), "eintraege": g["eintraege"]}
+    _word_hochgeladen(word_stand)
+    word = worddateien.prompt_teil(word_stand["word"])
 
     karten = {}
 
@@ -269,7 +284,7 @@ def nachricht_beantworten(job: dict, instanz: Path, daten: Path, sitzungen: Path
         ort_neu = not erste_ and ort_text != g.get("kontext", {}).get("ort")
         ohne = len(kontext.gespraech_prompt(eintrag["text"], erste=erste_, gruendlich=gruendlich, netz=netz,
                                             vorher_netz=vorher_netz, ort_text=ort_text, ort_neu=ort_neu,
-                                            fotos=[str(p) for p in fotos]).encode()) + 200
+                                            fotos=[str(p) for p in fotos], word=word).encode()) + 200
         rest = PROMPT_BYTES - ohne
         for k in ("verlauf", "wissen", "ablage", "dateien"):  # zuerst Verlauf, dann Übersicht, Ablage, Dateien
             andere = sum(len(v.encode()) for kk, v in teile.items() if kk != k)
@@ -280,7 +295,7 @@ def nachricht_beantworten(job: dict, instanz: Path, daten: Path, sitzungen: Path
                                         ort_neu=ort_neu,
                                         ablage=teile["ablage"], dateien=teile["dateien"],
                                         fotos=[str(p) for p in fotos], verlauf=teile["verlauf"],
-                                        wissen=teile["wissen"])
+                                        wissen=teile["wissen"], word=word)
 
     alle_fotos = len(fotos) + len(ablage_fotos)
 
@@ -307,7 +322,7 @@ def nachricht_beantworten(job: dict, instanz: Path, daten: Path, sitzungen: Path
                 e.dauer_s, e.usd)
     if e.verweigert:
         logger.info("Nachricht %s: %d Werkzeug-Aufrufe abgelehnt", nid, len(e.verweigert))
-    a = _antwort(job, True, e.text.strip(), chip=chip, gruendlich=gruendlich, netz=netz)
+    text, bloecke, kaputt = worddateien.bloecke_heraus(e.text.strip())
     with ga.sperre(daten):
         g = ga.lesen(gid, daten)
         if g is None:  # während des Laufs gelöscht: neue Sitzung gleich mit weg
@@ -317,8 +332,19 @@ def nachricht_beantworten(job: dict, instanz: Path, daten: Path, sitzungen: Path
         for x in g["eintraege"]:
             if x["id"] == nid and x["rolle"] == "lia":
                 x.update(stand="fertig", fehler=None)
+        _word_hochgeladen(g)
+        neu, saetze = worddateien.bloecke_eintragen(g, nid, bloecke)
+        if kaputt:
+            logger.warning("Nachricht %s: %d ungültige Änderungsblöcke", nid, kaputt)
+            saetze.append(worddateien.TEXTE["kaputt"])
+        if neu:
+            worddateien.abholen(g, gordner)
+            logger.info("Nachricht %s: %d Änderungen an Word-Dateien angestoßen", nid, len(neu))
+        text = "\n\n".join(t for t in (text or ("Ich ändere die Datei." if neu else ""), " ".join(saetze)) if t)
+        a = _antwort(job, True, text, chip=chip, gruendlich=gruendlich, netz=netz)
+        a["fassungen"] = neu
         g["eintraege"].append({"id": nid, "rolle": "claude", "zeit": a["zeit"], "text": a["text"],
-                               "gruendlich": gruendlich, "netz": netz})
+                               "gruendlich": gruendlich, "netz": netz, "fassungen": neu})
         g["sitzung"] = e.sitzung
         g["kontext"] = {"ort": ort_text, "ablage": gesendet + ablage_neu}
         g["zuletzt"] = a["zeit"]

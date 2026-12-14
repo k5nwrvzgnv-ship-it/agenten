@@ -38,13 +38,18 @@ nach außen.
 - pruefen: Datei frisch lesen, kein Teil fehlt, Bilder/Tabellen/Textkästen/Abschnitte gleich viele, Absatztexte
   genau wie aus den Nummern berechnet, beide Formen der Textkästen gleich.
 - agent.worddatei_aendern(quelle, wunsch, ziel, u, lauf_id, name): ein Lauf, eine Korrektur in derselben Sitzung,
-  Seitenzahl vorher/nachher (LibreOffice), Hinweis an Lia, wenn das Blatt länger wird. **Noch nicht an der
-  Warteschlange und nicht an der Schnittstelle** (Schritt 2, lia/chat).
+  Seitenzahl vorher/nachher (LibreOffice), Hinweis an Lia, wenn das Blatt länger wird. Über die Warteschlange als
+  Wunsch-Art worddatei (schnittstelle.worddatei, nur aus dem Gespräch in lia/chat; Schritt 2, 14.12.2026).
+- Einfügen mit `"wie": m`: neuer Absatz nach n im Format von m (z. B. neue Aufgabe nach den Schreiblinien, fett wie
+  der Aufgabentext darüber), den Absatzrahmen bekommt er von n (Word zeichnet Folgeabsätze mit gleichem Rahmen als
+  einen Block; sonst stand eine Trennlinie plötzlich über der neuen Aufgabe). Nicht in Textkästen.
 - Ohne Claude an Kopien aller 113 Word-Dateien Lias (je 3 ersetzen, einfügen, löschen, Tabellenzeile): 112 bestehen
   die Prüfung, 1 richtig abgelehnt (Absatz mit Bild löschen).
-- Echt an Kopien von 10 ihrer Dateien (14.12., Konto token, Sonnet): 9 Änderungen fertig, 1 Layout-Wunsch richtig
+- Echt an Kopien von 10 ihrer Dateien (14.12., Konto token): 9 Änderungen fertig, 1 Layout-Wunsch richtig
   „zu groß“ mit Angebot zum Neubau. Keine Korrekturrunde. Gesamt 18–48 s, davon claude 7–38 s; der Rest ist Start
-  von claude und zweimal LibreOffice für die Seitenzahl (je 3–4 s). 0,003–0,008 USD je Änderung. Inhaltlich
+  von claude und zweimal LibreOffice für die Seitenzahl (je 3–4 s). Diese Läufe liefen mit Haiku (Sparstufe, das
+  Kontingent stand bei 82 %), 0,003–0,008 USD. Mit Sonnet (Schritt 2, 6 Läufe): 21–25 s, meist 0,05–0,06 USD je
+  Änderung (ca. 15.000 Tokens, Prompt-Cache selten warm), einmal 0,01 USD. Inhaltlich
   passend (Ankreuzoption, Checklistenpunkt, Kant-Text vereinfacht, Fragen einfacher, Tabellenblock und
   Tabellenzeile auf Türkisch, Niveaus markiert). Gefunden und behoben: neuer Punkt im Textkasten unsichtbar (feste
   Höhe), Kästchen fehlte, neue Aufgabe in den Hinweisen statt bei den Aufgaben, Absatznummern und
@@ -62,9 +67,10 @@ nach außen.
   .venv von lia/unterricht, Jan 10.11.2026).
 - Dienste (Vorlagen in systemd/): lia-schnell.path (startet, sobald data/wuensche/ nicht leer ist),
   lia-schnell.service (oneshot, AGENTKIT_INSTANZ=lia/instanz, MemoryMax=600M, OnFailure=ausfall@). Kein Timer:
-  Aufräumen am Anfang jedes Laufs (Antworten nach 30 Tagen, liegengebliebene Arbeitsordner und Uploads nach 1 Tag).
+  Aufräumen am Anfang jedes Laufs (Antworten und worddateien/ nach 30 Tagen, liegengebliebene Arbeitsordner und
+  Uploads nach 1 Tag).
 - Laufzeitdaten data/: wuensche/, antworten/, dateien/<id>/ (Uploads bis zum Lauf), arbeit/<id>/ (während des
-  Laufs), tmp/, fassungen/<ursprung>/eigene-<n>/ (Beschreibung, Datei und Vorschau jeder schnell geänderten Fassung,
+  Laufs), tmp/, worddateien/<id>/ (geänderte Word-Dateien Lias mit `<stem>-vorschau/`, 30 Tage wie die Antworten), fassungen/<ursprung>/eigene-<n>/ (Beschreibung, Datei und Vorschau jeder schnell geänderten Fassung,
   Grundlage weiterer schneller Änderungen), dokumente/<auftrag>/ (schnelle Dokumente mit <Name>.json daneben),
   eingang/ (Lias Dateien zu schnellen Dokumenten, über agentkit.auftraege). Logs: logs/schnell.log (ohne Lias Texte).
 - claude-Sitzungen: werden nach jedem Wunsch gelöscht (nur die eigenen, per Sitzungs-ID).
@@ -103,6 +109,12 @@ nach außen.
 - `dokument(text, ort=None, dateien=None) -> id`. ort: id aus agentkit.struktur (Fach, Klasse, Reihe, Stunde).
   dateien: `[(Name wie hochgeladen, Pfad)]`, bis 5, .pdf/.docx/.pptx/.xlsx/.jpg/.jpeg/.png je bis 20 MB, werden nach
   data/dateien/<id>/ verschoben (bei WunschFehler bleibt alles liegen).
+- `worddatei(text, name, pfad) -> id`: Lias eigene Word-Datei ändern (nur .docx, text bis 12.000 Zeichen). Ruft
+  lia/chat (worddateien.py) auf, nicht die Web-App. pfad wird nach data/dateien/<id>/ kopiert, nicht verschoben.
+  Antwort wie unten mit `art` "worddatei", `stand` "fertig" | "zu_gross" (Aussehen, nichts geändert) | "fehler"
+  (`fehler` zusätzlich "aenderung": auch nach der Korrektur keine gültige Änderung), dazu `datei` (absoluter Pfad
+  in data/worddateien/<id>/, nur bei fertig), `pdf`, `vorschau` (Liste der PNG), `seiten` ([vorher, nachher]),
+  `geaendert` (Absatznummern).
 - `antwort_holen(id) -> dict | None` (None = noch nicht fertig; Vorschlag: alle 2 s), `wartet(id) -> bool`.
   Antwort: `{"id", "art": "aenderung"|"dokument", "zeit", "ok", "stand", "text", "fehler", "wieder_frei",
   "fassung", "auftrag", "sekunden", "usd"}`.

@@ -1,6 +1,7 @@
 import json
 import shutil
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -313,3 +314,50 @@ class EigeneWorddatei(Basis):
         falsch = json.dumps({"aenderungen": [{"loeschen": 9}]})
         with self.assertRaises(logik.AenderungFehler):
             agent.worddatei_aendern(self.quelle, "x", self.ziel, self.umgebung(Fake(falsch, falsch)), "w4")
+
+
+class WorddateiWunsch(EigeneWorddatei):
+    """Wunsch art worddatei über die Warteschlange (aus dem Gespräch, lia/chat)."""
+
+    def test_ueber_die_warteschlange(self):
+        wid = schnittstelle.worddatei("Aufgabe 2 kürzer", "Lias Blatt.docx", self.quelle, ordner=self.daten)
+        self.assertTrue(self.quelle.exists())  # kopiert, nicht verschoben
+        fake = Fake(json.dumps({"aenderungen": [{"ersetzen": 2, "text": "Aufgabe 2: Beurteile die Strafe."}],
+                                "antwort": "Aufgabe 2 gekürzt."}))
+        self.assertEqual(agent.abarbeiten(self.umgebung(fake)), 1)
+        a = schnittstelle.antwort_holen(wid, self.daten)
+        self.assertEqual((a["ok"], a["stand"], a["art"], a["text"], a["seiten"]),
+                         (True, "fertig", "worddatei", "Aufgabe 2 gekürzt.", [1, 1]))
+        self.assertEqual(Path(a["datei"]), self.daten / "worddateien" / wid / "Lias Blatt.docx")
+        self.assertTrue(Path(a["datei"]).is_file())
+        self.assertFalse(schnittstelle.dateien_ordner(wid, self.daten).exists())
+        self.assertEqual(self.geloescht, ["s1"])
+
+    def test_zu_gross_und_falsch(self):
+        wid = schnittstelle.worddatei("zweispaltig", "Lias Blatt.docx", self.quelle, ordner=self.daten)
+        agent.abarbeiten(self.umgebung(Fake(json.dumps({"zu_gross": "Das ist Layout."}))))
+        a = schnittstelle.antwort_holen(wid, self.daten)
+        self.assertEqual((a["ok"], a["stand"], a["datei"], a["vorschau"]), (True, "zu_gross", None, []))
+        falsch = json.dumps({"aenderungen": [{"loeschen": 9}]})
+        wid = schnittstelle.worddatei("x", "Lias Blatt.docx", self.quelle, ordner=self.daten)
+        agent.abarbeiten(self.umgebung(Fake(falsch, falsch)))
+        a = schnittstelle.antwort_holen(wid, self.daten)
+        self.assertEqual((a["ok"], a["fehler"]), (False, "aenderung"))
+        self.assertEqual(self.meldungen, [])
+
+    def test_ungueltig(self):
+        with self.assertRaises(schnittstelle.WunschFehler):
+            schnittstelle.worddatei("x", "Blatt.pdf", self.quelle, ordner=self.daten)
+        with self.assertRaises(schnittstelle.WunschFehler):
+            schnittstelle.worddatei("x" * 12_001, "Blatt.docx", self.quelle, ordner=self.daten)
+        with self.assertRaises(schnittstelle.WunschFehler):
+            schnittstelle.worddatei("x", "Blatt.docx", self.quelle.with_name("fehlt.docx"), ordner=self.daten)
+        self.assertEqual(list((self.daten / "wuensche").glob("*")) if (self.daten / "wuensche").exists() else [], [])
+
+    def test_aufraeumen_nach_30_tagen(self):
+        alt = self.daten / "worddateien" / "aaaaaaaaaaaa"
+        alt.mkdir(parents=True)
+        (alt / "x.docx").write_text("x")
+        self.assertEqual(agent.aufraeumen(self.daten, jetzt=time.time() + 29 * 86400), 0)
+        self.assertEqual(agent.aufraeumen(self.daten, jetzt=time.time() + 31 * 86400), 1)
+        self.assertFalse(alt.exists())

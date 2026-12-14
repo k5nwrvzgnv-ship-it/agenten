@@ -5,8 +5,8 @@ dann der Renderer. Liest data/wuensche/<id>.json (schnittstelle.py) und schreibt
 - aenderung: Beschreibung des Dokuments finden, Claude ändert sie (oder sagt „zu groß“), Python prüft und baut,
   die neue Datei kommt als eigene Fassung in dieselbe Kette (agentkit.fassungen). Zu groß: gründliche
   Nachbesserung an unterricht bzw. theater (auftraege.weitergeben).
-- Lias eigene Word-Datei (worddatei_aendern, noch nicht an der Warteschlange): Claude nennt Änderungen an
-  nummerierten Absätzen, Python ändert eine Kopie und prüft sie (worddatei.py).
+- worddatei (aus dem Gespräch, lia/chat): Lias eigene Word-Datei. Claude nennt Änderungen an nummerierten Absätzen,
+  Python ändert eine Kopie nach data/worddateien/<id>/ und prüft sie (worddatei.py).
 - dokument: Claude wählt Arbeitsblatt, Folien oder Arbeitsmappe; das Ergebnis ist ein erledigter Auftrag des
   Agenten schnell mit dem Hinweis „schnell erstellt, ohne Quellenprüfung“.
 Danach geht der Wunsch zum Lernen an den Feedback-Dienst (nur lernen), sobald [weitergabe] schnell das erlaubt.
@@ -55,6 +55,7 @@ TEXTE = {
     "gruendlich": "Das ist eine größere Änderung. Sie läuft jetzt gründlich und dauert länger.",
     "zu_gross": "Das ist für eine schnelle Änderung zu groß. Leg dafür bitte unter „Neu“ einen Auftrag an.",
     "geaendert": "Geändert.",
+    "word_falsch": "Diese Änderung konnte ich an deiner Datei nicht sauber machen. Sag es bitte noch einmal anders.",
 }
 
 
@@ -390,6 +391,28 @@ def worddatei_aendern(quelle: Path, wunsch: str, ziel: Path, u: Umgebung, lauf_i
             "seiten": [vorher, nachher]}
 
 
+def worddatei_wunsch(w: dict, u: Umgebung) -> dict:
+    """Wunsch art worddatei: Datei aus data/dateien/<id>/, Ergebnis nach data/worddateien/<id>/ (bleibt wie die
+    Antworten 30 Tage; lia/chat kopiert es ins Gespräch)."""
+    quelle = schnittstelle.dateien_ordner(w["id"], u.daten) / w["datei"]
+    if not quelle.is_file():
+        return antwort(w, False, "Die Datei ist nicht mehr da.", "fehler", "ungueltig")
+    ziel = u.daten / "worddateien" / w["id"] / w["datei"]
+    try:
+        r = worddatei_aendern(quelle, w["text"], ziel, u, w["id"], name=w["datei"])
+    except logik.AenderungFehler as f:
+        logger.warning("Wunsch %s: Änderung auch nach Korrektur falsch: %s", w["id"], f)
+        return antwort(w, False, TEXTE["word_falsch"], "fehler", "aenderung")
+    a = antwort(w, True, r["text"], r["stand"])
+    vorschau = ziel.parent / f"{ziel.stem}-vorschau"
+    fertig = r["stand"] == "fertig"
+    pdf = vorschau / f"{ziel.stem}.pdf"
+    a.update(datei=str(ziel) if fertig else None, pdf=str(pdf) if fertig and pdf.is_file() else None,
+             vorschau=[str(p) for p in sorted(vorschau.glob("*.png"))] if fertig else [], seiten=r["seiten"],
+             geaendert=r["geaendert"])
+    return a
+
+
 # --- b) Schnelles Dokument ---------------------------------------------------------------------------------------
 
 def ort_text(ort: str | None, u: Umgebung) -> str:
@@ -476,7 +499,7 @@ def bearbeiten(w: dict, u: Umgebung) -> dict:
     """Ein geprüfter Wunsch. Gibt immer eine Antwort zurück (bei Fehlern mit Satz für Lia)."""
     start, u.laeufe = time.monotonic(), []
     try:
-        a = aenderung(w, u) if w["art"] == "aenderung" else dokument(w, u)
+        a = {"aenderung": aenderung, "worddatei": worddatei_wunsch, "dokument": dokument}[w["art"]](w, u)
     except Abbruch as f:
         logger.warning("Wunsch %s: %s", w["id"], f.fehler)
         if f.fehler == "technik":
@@ -532,12 +555,17 @@ def abarbeiten(u: Umgebung | None = None) -> int:
 
 
 def aufraeumen(daten: Path = DATEN, tage: int = AUFBEWAHREN_TAGE, jetzt: float | None = None) -> int:
-    """Antworten älter als tage, liegengebliebene Arbeitsordner und Uploads älter als 1 Tag."""
+    """Antworten und geänderte Word-Dateien älter als tage, liegengebliebene Arbeitsordner und Uploads älter als
+    1 Tag."""
     jetzt = jetzt or time.time()
     weg = 0
     for p in (daten / "antworten").glob("*.json"):
         if jetzt - p.stat().st_mtime > tage * 86400:
             p.unlink(missing_ok=True)
+            weg += 1
+    for p in (daten / "worddateien").glob("*"):
+        if jetzt - p.stat().st_mtime > tage * 86400:
+            shutil.rmtree(p, ignore_errors=True)
             weg += 1
     for name in ("arbeit", "dateien", "tmp"):
         for p in (daten / name).glob("*"):
