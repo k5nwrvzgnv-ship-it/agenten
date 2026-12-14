@@ -99,6 +99,11 @@ Woche und Frage sind noch Platzhalter („kommt bald“, ohne Claude).
   Folien nur bei Bedarf. Medien nur, wenn belegt, sonst „Fehlt noch“. Stunde über ort (Stunden-id) wählen,
   Lias Planung steht in den Notizen der Reihe. Web-App kennt die Art noch nicht (Haupt-STATUS Punkt 49), über
   Telegram geht sie schon (Text mit „Stundenentwurf:“ beginnen).
+- Erster echter Stundenentwurf (14.12.2026): Kant-Stunde 15.12., Probelauf direkt mit material.bearbeiten (2 Läufe,
+  3,77 USD), Ordner data/arbeit/20261214-160500-unterricht-st1512/ (Entwurf 7 S., Arbeitsblatt 4 normal und einfach,
+  13 Folien). Auf Jans Okay als Auftrag 20261214-160838-unterricht-2c9bd7 (quelle jan) an Lia, Zentrale hat gesendet.
+  Schwächen: Spalte Zeit im Verlaufsplan zu breit, Entwurf länger als „knapp“. Der von Hand geschriebene
+  Begleittext war der Sprachprüfung der Zentrale zu lang (770 statt 600 Zeichen, Satz mit 20 Wörtern).
 - Anhänge müssen unter lia/unterricht liegen (anhaenge_vorbereiten rechnet relativ), sonst ValueError; für
   Probeläufe vorher nach data/eingang/<id>/ kopieren.
 - Arten (Schnittstelle Web-App): Text beginnt mit „Reihenentwurf:“ bzw. „Lernerfolgskontrolle:“; beide werden
