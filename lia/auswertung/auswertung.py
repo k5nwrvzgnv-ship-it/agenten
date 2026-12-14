@@ -21,6 +21,10 @@ Zweiter Durchgang (Export vom 09.11.2026, Frage: was fehlt der Web-App), alles u
                    genannte Chats weglassen (ohne neue Namenssuche)
   luecken-roh      nur aufbereiten, ohne Namen zu ersetzen -> data/luecken/eingabe.json (Jans Entscheidung 09.11.)
   luecken-lauf     Läufe (Opus) über eingabe.json: je Paket Aufgaben, dann Lücken -> data/luecken/ergebnis.json, bericht.md
+Dritter Durchgang (Export vom 13.12.2026, Stand nach dem Examen), alles unter data/dezember/:
+  dezember-anonym  Namen ersetzen, schon ausgewertete Runden weglassen, lange Chats teilen -> eingabe.json
+  dezember-lauf [--konto token|login]  Läufe (Opus): Aufgaben, Lücken, Regelvorschläge -> ergebnis.json, bericht.md;
+                   --konto gilt nur für diesen Aufruf (sonst [konto] aus einstellungen.toml)
 Ohne Befehl wird nur data/ angelegt. Plan und weitere Schritte in STATUS.md.
 """
 
@@ -40,11 +44,13 @@ import pruefsatz
 import pruefung
 import rangliste
 import statistik
+import verlauf
 
 HIER = ablage.HIER
 EXPORT = ablage.DATEN / "export"
 LIA = ablage.DATEN / "lia"
 LUECKEN = ablage.DATEN / "luecken"
+DEZEMBER = ablage.DATEN / "dezember"
 
 
 def main(argumente: list[str]) -> int:
@@ -114,6 +120,10 @@ def main(argumente: list[str]) -> int:
         return 0
     if befehl == "luecken-lauf":
         return luecken_lauf_befehl()
+    if befehl == "dezember-anonym":
+        return dezember_anonym_befehl()
+    if befehl == "dezember-lauf" and argumente[1:2] in ([], ["--konto"]):
+        return dezember_lauf_befehl(argumente[2] if len(argumente) == 3 else None)
     if befehl == "luecken-filtern":
         return filtern_befehl([], LUECKEN / "chatliste.tsv", LUECKEN)
     if befehl:
@@ -153,20 +163,25 @@ def luecken_anonym_befehl(weglassen: list[str]) -> int:
     return 1 if reste else 0
 
 
-def luecken_lauf_befehl() -> int:
-    """Stufe 1 je Paket ein Lauf (Aufgaben), Stufe 2 ein Lauf (Lücken). Je Lauf art anspruchsvoll (Opus) und
-    bei Fehlern eine Nachbesserung mit der Fehlerliste. Fertige Pakete (data/luecken/paket-n.json) werden übersprungen.
+def _lauf_mit_nachbesserung(ordner: Path, kosten: list[float], konto: str | None = None):
+    """lauf(name, text, schluessel, pruefen): ein Opus-Lauf, bei Fehlern eine Nachbesserung. Zählt in kosten[0].
+    konto: "token" oder "login" nur für diese Läufe, sonst [konto] aus einstellungen.toml."""
+    from agentkit import claude_lauf, einstellungen  # erst hier: braucht die Instanz aus der Umgebung
 
-    Aufruf mit AGENTKIT_INSTANZ=/home/agent/agenten/lia/instanz, damit der Verbrauch bei Lia zählt.
-    """
-    from agentkit import claude_lauf  # erst hier: braucht die Instanz aus der Umgebung
+    cfg = None
+    if konto is not None:
+        if konto not in ("token", "login"):
+            raise ValueError(f"--konto token oder login, nicht {konto!r}")
+        cfg = einstellungen.lade()
+        cfg["konto"] = {**cfg.get("konto", {}), "quelle": konto}
 
     def lauf(name: str, text: str, schluessel: str, pruefen) -> list | None:
         anfang = text
         for versuch in (1, 2):
-            e = claude_lauf.laufen("auswertung", HIER, text, art="anspruchsvoll", auftrag_id=f"{name}-{versuch}")
+            e = claude_lauf.laufen("auswertung", HIER, text, art="anspruchsvoll", auftrag_id=f"{name}-{versuch}",
+                                  cfg=cfg)
             kosten[0] += e.usd
-            ablage.schreiben(LUECKEN / f"antwort-{name}-{versuch}.txt", e.text)
+            ablage.schreiben(ordner / f"antwort-{name}-{versuch}.txt", e.text)
             try:
                 daten = luecken.lesen(e.text, schluessel)
                 fehler = pruefen(daten)
@@ -180,7 +195,17 @@ def luecken_lauf_befehl() -> int:
         print("Auch nach der Nachbesserung fehlerhaft:", *fehler[:20], sep="\n- ")
         return None
 
+    return lauf
+
+
+def luecken_lauf_befehl() -> int:
+    """Stufe 1 je Paket ein Lauf (Aufgaben), Stufe 2 ein Lauf (Lücken). Je Lauf art anspruchsvoll (Opus) und
+    bei Fehlern eine Nachbesserung mit der Fehlerliste. Fertige Pakete (data/luecken/paket-n.json) werden übersprungen.
+
+    Aufruf mit AGENTKIT_INSTANZ=/home/agent/agenten/lia/instanz, damit der Verbrauch bei Lia zählt.
+    """
     kosten = [0.0]
+    lauf = _lauf_mit_nachbesserung(LUECKEN, kosten)
     chats = json.loads((LUECKEN / "eingabe.json").read_text(encoding="utf-8"))
     aufgaben = []
     for i, paket in enumerate(luecken.pakete(chats), 1):
@@ -199,6 +224,70 @@ def luecken_lauf_befehl() -> int:
     ablage.schreiben(LUECKEN / "ergebnis.json", json.dumps(daten, ensure_ascii=False, indent=1))
     ablage.schreiben(LUECKEN / "bericht.md", luecken.bericht(daten, chats))
     print(f"Fertig, {kosten[0]:.2f} USD in diesem Aufruf. Bericht: {LUECKEN / 'bericht.md'}")
+    return 0
+
+
+def dezember_anonym_befehl() -> int:
+    """data/dezember/chats.json mit Namensersetzung nach eingabe.json, ohne die Runden aus data/luecken/."""
+    namen = json.loads((ablage.DATEN / "namen.json").read_text(encoding="utf-8"))
+    chats = anonym.aufbereiten(json.loads((DEZEMBER / "chats.json").read_text(encoding="utf-8")))
+    ergebnis = anonym.Ersetzer(namen).alles(chats)
+    reste = anonym.reste(ergebnis, namen)
+    if reste:
+        print("Abbruch, Reste aus der Namensliste:", reste)
+        return 1
+    frueher = json.loads((LUECKEN / "eingabe.json").read_text(encoding="utf-8"))
+    fertig = {c["uuid"]: len(verlauf.runden(c)) for c in frueher}
+    teile = [t for c in ergebnis for t in luecken.zerteilen(c, fertig.get(c["uuid"], 0) + 1)]
+    ablage.schreiben(DEZEMBER / "eingabe.json", json.dumps(teile, ensure_ascii=False, indent=1))
+    print(f"{len(chats)} Chats, {len(teile)} Abschnitte, {sum(len(verlauf.runden(t)) for t in teile)} Runden, "
+          f"{len(luecken.pakete(teile))} Pakete")
+    return 0
+
+
+def vorhandene_regeln() -> str:
+    """Abschnitte „Regeln“ bzw. „Gelernte Regeln“, die Lias Agenten heute bekommen."""
+    aus = []
+    for datei, kopf in (("instanz/regeln.md", "## Regeln"), ("unterricht/STATUS.md", "## Gelernte Regeln"),
+                        ("theater/STATUS.md", "## Gelernte Regeln")):
+        text = (HIER.parent / datei).read_text(encoding="utf-8")
+        aus.append(f"{datei}:\n" + text.split(f"\n{kopf}\n", 1)[1].split("\n## ", 1)[0].strip())
+    return "\n\n".join(aus)
+
+
+def dezember_lauf_befehl(konto: str | None = None) -> int:
+    """Wie luecken-lauf mit heutigem Stand der Web-App, dazu Regelvorschläge aus Lias Korrekturen. Fertige Stufen
+    (paket-n.json, luecken.json, regeln.json) werden übersprungen. Aufruf mit AGENTKIT_INSTANZ wie luecken-lauf."""
+    kosten = [0.0]
+    lauf = _lauf_mit_nachbesserung(DEZEMBER, kosten, konto)
+
+    def stufe(name: str, text: str, schluessel: str, pruefen) -> list | None:
+        datei = DEZEMBER / f"{name}.json"
+        if not datei.exists():
+            daten = lauf(name, text, schluessel, pruefen)
+            if daten is None:
+                return None
+            ablage.schreiben(datei, json.dumps(daten, ensure_ascii=False, indent=1))
+        return json.loads(datei.read_text(encoding="utf-8"))
+
+    chats = json.loads((DEZEMBER / "eingabe.json").read_text(encoding="utf-8"))
+    aufgaben = []
+    for i, paket in enumerate(luecken.pakete(chats), 1):
+        teil = stufe(f"paket-{i}", luecken.prompt(paket, luecken.WEBAPP_DEZEMBER, luecken.DAUERHAFT_ZUSATZ), "aufgaben",
+                     lambda d, p=paket: luecken.pruefen(d, p, luecken.PFLICHT_DEZEMBER))
+        if teil is None:
+            return 1
+        aufgaben += teil
+    liste = stufe("luecken", luecken.prompt_luecken(aufgaben, chats, luecken.WEBAPP_DEZEMBER), "luecken",
+                  lambda d: luecken.pruefen_luecken(d, aufgaben))
+    regeln = stufe("regeln", luecken.prompt_regeln(aufgaben, vorhandene_regeln()), "regeln",
+                   lambda d: luecken.pruefen_regeln(d, aufgaben))
+    if liste is None or regeln is None:
+        return 1
+    daten = {"aufgaben": aufgaben, "luecken": liste, "regeln": regeln}
+    ablage.schreiben(DEZEMBER / "ergebnis.json", json.dumps(daten, ensure_ascii=False, indent=1))
+    ablage.schreiben(DEZEMBER / "bericht.md", luecken.bericht(daten, chats, "09.11.2026"))
+    print(f"Fertig, {kosten[0]:.2f} USD in diesem Aufruf. Bericht: {DEZEMBER / 'bericht.md'}")
     return 0
 
 

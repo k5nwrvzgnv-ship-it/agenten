@@ -195,6 +195,43 @@ Ginge heute in der Web-App: ja 15, teilweise 152, nein 21 Runden. Hin und Her wa
 Kurz: Lia will einen richtigen Chat (breit, langes Gedächtnis, mehrere Gespräche, Fotos, langer Text), kein
 Auftragsformular. Bedarf als Punkt 36 in der Haupt-STATUS.
 
+## Dritter Durchgang „dezember“: Stand nach dem Examen (seit 14.12.2026)
+Anlass (Jan 13.12.): Examen vorbei, Lias Agenten sollen auf einen neuen Stand. Bis dahin hat sie claude.ai genutzt.
+- Lias Okay über Jan am 13.12.2026 (einwilligung.md), gleiche Regeln und Löschtermine.
+- Export vom 13.12. entpackt (235 Chats ab 15.09., 25 Projekte), beide ZIPs auf dem Server gelöscht. „Lia Schule“ ist
+  seit April unverändert, Projekte werden also nicht gebraucht.
+- 88 Chats seit 09.11. geändert, 16 von Lia (Jan 14.12. nach Titeln bestätigt, data/dezember/chatliste.tsv). Nur diese
+  liegen noch in data/dezember/chats.json, alle übrigen Chats und die Projekte des Exports sind gelöscht.
+- Namen werden ersetzt wie im ersten Durchgang; data/namen.json um 14 Namen ergänzt (Kurs DS, Noten).
+- Befehle dezember-anonym und dezember-lauf (auswertung.py): schon ausgewertete Runden aus data/luecken/ fallen weg,
+  lange Chats werden geteilt, Felder dauerhaft und korrekturen kommen dazu, am Ende Regelvorschläge. Vergleich mit
+  dem Stand der Web-App vom 14.12. (luecken.WEBAPP_DEZEMBER, aus shared/webapp, lia/chat und lia/schnell gelesen).
+- Lauf 14.12. erledigt (Opus, Agenten-Konto über `--konto token`, Jan 14.12.: Token, nicht Login): 6 Pakete, Lücken,
+  Regeln, 7,02 USD. Ergebnis data/dezember/ergebnis.json und bericht.md (mit Zitaten, nicht im Repo).
+  Grenze: Einschätzung von Claude nach der Beschreibung der Web-App, nicht mit Lia abgeglichen, nicht ausprobiert.
+- Befund nebenbei: In den Gesprächen der Web-App (umgebaut 10.11.) gibt es laut lia/chat/logs/chat.log seit dem
+  10.11. keine einzige Nachricht.
+
+### Ergebnis (152 Aufgaben, 629 Runden)
+Ginge heute in der Web-App: ja 441, teilweise 177, nein 11 Runden. Auch nach dem Examen wiederkehrend: 432 Runden.
+Hin und Her wichtig: 509. Lücken (Runden, überschneiden sich):
+| Lücke | Runden |
+|---|---|
+| Eigene Word-Datei im Gespräch ändern | 81 |
+| Ergebnis aus dem Gespräch in Reihe und Stunde übernehmen | 56 |
+| Datei direkt aus dem Gespräch erzeugen | 53 (mit der ersten zusammen 113) |
+| Mehrere Fassungen gleichzeitig ändern oder vergleichen | 30 |
+| Sichtbar, welche Unterlagen ein Gespräch kennt | 27 |
+| Mehr Anhänge (10 Dateien, 50 Fotos) | 26 |
+| Feste Vorgaben und Bezugsunterlagen je Klasse oder Reihe | 26 |
+| Listen aus Fotos in Tabellen | 17 |
+| Planungsstand an der Stunde | 14 |
+| Lange Gespräche fortsetzen | 12 |
+| Noten und Mitarbeit ausrechnen | 11 |
+Kleiner: Übergang zum Auftrag (9), frühere Gespräche durchsuchen (3), HTML als Anhang (2).
+15 Regelvorschläge aus Lias Korrekturen in data/dezember/regeln.json, nicht freigegeben, nirgends eingetragen. Nr. 2
+(nachfragen, wenn unklar) und Nr. 5 (Empfehlung statt Rückfragen) widersprechen sich teilweise: vorher mit Lia klären.
+
 ## Regelvorschläge (aus 284 Korrekturen, noch nicht freigegeben)
 Erst nach Okay von Jan/Lia in lia/instanz/regeln.md (allgemein) oder lia/unterricht/STATUS.md eintragen.
 1. Was einem Philosophen zugeschrieben wird, braucht einen Beleg (Werk, Stelle). Eigene didaktische Vereinfachung
@@ -266,7 +303,7 @@ Erst nach Okay von Jan/Lia in lia/instanz/regeln.md (allgemein) oder lia/unterri
    5 mit fachlicher Korrektheit zuerst und Testfall im Begleittext; 6 vorerst für alle Klassen; 7; 8; 9; 10 mit Paarform in Entwürfen, sonst Sternchen). Offen: 11.
 2. Schritt 8 ausgesetzt (Jan 23.10.). Wieder aufnehmen: Lia bekommt data/pruefung/kodierbogen.html, ihre CSV mit
    `kodierung` auswerten; Blindvergleich, sobald der unterricht-Chat P01–P17 abgelegt hat.
-4. Löschung der Rohdaten spätestens 31.12.2026 (auch wenn Schritt 8 ausfällt): data/lia/chats.json, data/luecken/chats.json, data/namen.json,
+4. Löschung der Rohdaten spätestens 31.12.2026 (auch wenn Schritt 8 ausfällt): data/lia/chats.json, data/luecken/chats.json, data/dezember/chats.json, data/namen.json,
    data/lia/zuordnung.json, data/export/ (users.json), data/chatliste.tsv. Danach nur Anonymisiertes.
 3. Instanz für die claude-Läufe in Schritt 6: Vorschlag AGENTKIT_INSTANZ=lia/instanz (es sind Lias Daten).
 

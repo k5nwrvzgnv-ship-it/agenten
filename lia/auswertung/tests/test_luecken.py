@@ -103,5 +103,49 @@ class LesenUndBericht(unittest.TestCase):
         self.assertIn("Spalte „Fragen“", p)
 
 
+class Dezember(unittest.TestCase):
+    def test_zerteilen_laesst_fertige_runden_weg(self):
+        teile = luecken.zerteilen(CHATS[0], ab_runde=2)
+        self.assertEqual([t["uuid"] for t in teile], ["abcd0-01"])
+        self.assertEqual([r["prompt"] for r in luecken.verlauf.runden(teile[0])],
+                         ["nein, kürzer bitte", "Was sagt Kant zur Strafe?"])
+        self.assertIn("(Runden 2–3)", teile[0]["titel"])
+        self.assertEqual(luecken.zerteilen(CHATS[0], ab_runde=4), [])
+
+    def test_zerteilen_haelt_grenze_und_verliert_nichts(self):
+        c = chat("lang", [f"{i} " + "x" * 300 for i in range(10)])
+        teile = luecken.zerteilen(c, grenze=1000)
+        self.assertGreater(len(teile), 1)
+        self.assertEqual(len({t["uuid"] for t in teile}), len(teile))
+        self.assertEqual([r["prompt"][:1] for t in teile for r in luecken.verlauf.runden(t)], [str(i) for i in range(10)])
+        luecken.pakete(teile, grenze=1000)
+
+    def test_prompt_mit_zusatz(self):
+        p = luecken.prompt(CHATS, luecken.WEBAPP_DEZEMBER, luecken.DAUERHAFT_ZUSATZ)
+        self.assertLess(p.index('"korrekturen"'), p.index("Antworte NUR"))
+        self.assertIn("Stand 14.12.2026", p)
+        self.assertNotIn("korrekturen", luecken.prompt(CHATS))
+
+    def test_zusatzfelder_pflicht(self):
+        d = gut()["aufgaben"]
+        self.assertTrue(any("Felder fehlen" in f for f in luecken.pruefen(d, CHATS, luecken.PFLICHT_DEZEMBER)))
+        for a in d:
+            a.update(dauerhaft=True, korrekturen=["kürzer"])
+        self.assertEqual(luecken.pruefen(d, CHATS, luecken.PFLICHT_DEZEMBER), [])
+        d[0]["dauerhaft"] = "ja"
+        self.assertTrue(any("dauerhaft" in f for f in luecken.pruefen(d, CHATS, luecken.PFLICHT_DEZEMBER)))
+
+    def test_regeln(self):
+        a = [dict(x, dauerhaft=True, korrekturen=["kürzer"]) for x in gut()["aufgaben"]]
+        regel = {"regel": "Kurz antworten.", "gilt_fuer": "alle", "aufgaben": ["abcd0000:1", "abcd0000:3"],
+                 "verhaeltnis": "neu", "vorhandene": ""}
+        self.assertEqual(luecken.pruefen_regeln([regel], a), [])
+        self.assertTrue(luecken.pruefen_regeln([dict(regel, aufgaben=["abcd0000:1"])], a))
+        self.assertTrue(luecken.pruefen_regeln([dict(regel, verhaeltnis="vielleicht")], a))
+        self.assertIn("abcd0000:3 (fachfrage; x): kürzer", luecken.prompt_regeln(a, "- Regel A"))
+        self.assertIn("- Kurz antworten. (gilt für alle, neu, 2 Aufgaben)",
+                      luecken.bericht(dict(gut(), regeln=[regel]), CHATS))
+
+
 if __name__ == "__main__":
     unittest.main()

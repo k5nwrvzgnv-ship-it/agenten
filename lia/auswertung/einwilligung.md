@@ -5,6 +5,9 @@ Zweiter Export (Chats ab 24.10.2026, Frage: was fehlt der Web-App): Lia hat am 0
 zugestimmt (an Jan, von Jan im Chat weitergegeben). Es gelten dieselben Regeln und Löschtermine wie unten, mit einer Ausnahme: Jan hat am 09.11.2026
 entschieden, die Namen in diesem Durchgang nicht zu ersetzen (Aufwand). Claude sieht die Chats also mit Namen.
 
+Dritter Export (Chats ab 09.11.2026, Frage: was braucht Lia jetzt nach dem Examen von ihren Agenten): Lia hat
+zugestimmt (an Jan, von Jan am 13.12.2026 im Chat weitergegeben). Es gelten dieselben Regeln und Löschtermine wie unten.
+
 ## Worum es geht
 Du hast über Jans claude.ai-Konto viele Chats für die Schule geführt. Jan möchte daraus lernen, welche
 Aufgaben bei dir immer wieder vorkommen. Dann bauen eure Agenten genau diese Aufgaben, und zwar
