@@ -1330,6 +1330,8 @@ Offen, wartet auf Jan:
     Spaltenbreiten, uni/protokoll.als_bericht kann also keine mitgeben. Vermutlich Sache des Renderers, im Code nicht
     geprüft. Beispiel: uni/data/besprechungen/20261125-092958-uni-b15713/fassung/.
     Sonst lief die Art protokoll im ersten Lauf und in der Korrektur durch (0,60 und 0,76 USD laut laeufe.jsonl).
+47. Bedarf aus lia/auswertung an lia/schnell, lia/chat und shared/webapp (14.12.2026): Word-Dateien direkt im Gespräch
+    ändern und erzeugen (113 von 629 Runden). Plan: lia/chat/plan-word-im-gespraech.md, wartet auf Jans Okay.
 
 ## Gelernte Regeln
 - (noch keine)
