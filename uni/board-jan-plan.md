@@ -1,6 +1,6 @@
-# Eigenes Board für Jan unter jan.meldro.de (vorbereitet, noch nicht installiert)
+# Eigenes Board für Jan unter jan.meldro.de (installiert 14.12.2026, Projekte noch offen)
 
-Stand 12.12.2026. Jan will seine privaten Projekte (Uni, Lia, Geschäft usw.) in einem Board sehen, das Henri und Felix
+Stand 14.12.2026. Jan will seine privaten Projekte (Uni, Lia, Geschäft usw.) in einem Board sehen, das Henri und Felix
 nicht erreichen. Auf enginirs (board.meldro.de) geht das nicht: Admins sehen alles, Agenten laufen dort ohne Rückfrage
 auf einem gemeinsamen Server. Deshalb ein zweites Board auf Jans altem Server (84.247.188.205), nicht mit enginirs
 verknüpft. Grundlage: Installer gelesen (Stand 25b51df, dieselbe Fassung wie in hoodscape-bestand.md), nicht ausgeführt.
@@ -37,13 +37,11 @@ greifen für diese Änderungen nicht.
 ## Ablauf
 1. Erledigt 12.12.: Snapshot „vor-board-jan-2026-12-12“ im Contabo-Panel (bis 11.01.2027).
 2. Erledigt 12.12.: DNS bei INWX, `jan` und `*.jan`, A und AAAA, TTL 300.
-3. Jan startet uni/board-jan/installieren.sh als root. Das Skript hängt die Blöcke für lia, uni und kcal sofort wieder
-   an und prüft am Ende alle Seiten. Trocken geprüft: Syntax, zusammengesetzte Caddyfile (Caddy 2.6.2).
-   Erster Lauf 12.12. abgebrochen: Node-Paketquelle doppelt (nodesource.sources und nodesource.list), apt gesperrt.
-   Kein Nutzer und kein Dienst angelegt, Seiten unverändert. Das Skript legt die alte Quelle jetzt nach
-   /root/board-jan/nodesource.sources.vorher; zweiter Lauf offen. Er hebt Caddy auf 2.11 an (damit nicht getestet).
-4. Jan: Passkey anlegen, Claude-Abo anmelden.
-5. Claude über Chrome: fünf Projekte aus /srv/git/<name>.git anlegen, Autopilot aus, ein Probelauf.
+3. Erledigt 14.12.: installieren.sh im zweiten Lauf durchgelaufen (Caddy 2.11.9, Node 22.24.0). Geprüft: jan 200,
+   lia und uni 401, kcal 404, Dienste fleet, caddy und kcalbot aktiv, sudo für fleet-agent wirkt. Die alte
+   Node-Paketquelle liegt in /root/board-jan/nodesource.sources.vorher (sie kollidierte mit der des Installers).
+4. Offen, Jan: Einrichtungscode eingeben, Passkey anlegen, Claude-Abo anmelden.
+5. Offen, Claude über Chrome: fünf Projekte aus /srv/git/<name>.git anlegen, Autopilot aus, ein Probelauf.
 
 ## Danach beachten
 - `fleet address` und ein neuer Lauf des Installers überschreiben die Caddyfile wieder.

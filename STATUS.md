@@ -215,8 +215,8 @@ Offen, wartet auf Jan:
 
 ## Offene Punkte
 - Bedarf aus uni (12.12.2026, Jan): eigenes Board unter jan.meldro.de auf diesem Server, Stand und Entscheidungen in
-  uni/board-jan-plan.md. Snapshot und DNS stehen, Installation startet Jan mit uni/board-jan/installieren.sh. Danach haben
-  die Board-Agenten (fleet-agent) volle Rechte auf dem Server (Jan: ohne Einschränkungen). In CLAUDE.md nachziehen:
+  uni/board-jan-plan.md. Installiert am 14.12.2026 (uni/board-jan/installieren.sh), Anmeldung und Projekte noch offen.
+  Caddy ist jetzt 2.11.9. Die Board-Agenten (fleet-agent) haben volle Rechte auf dem Server (Jan: ohne Einschränkungen). In CLAUDE.md nachziehen:
   neuer Nutzer, neuer Dienst fleet, Tabu für kcalbot und Vinted gilt im Board-Projekt Geschäft nicht.
 - Bedarf aus fehlstellenscan (10.12.2026): Fehlstellen-Scan ist auf den Projektserver umgeschaltet
   (/srv/git/fehlstellenscan.git, dort wird gearbeitet). Neurolign läuft nur noch drüben, alter Dienst hier abgeschaltet.
