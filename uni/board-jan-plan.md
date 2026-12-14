@@ -47,14 +47,17 @@ greifen für diese Änderungen nicht.
 
 ## Telegram: Zentrale oder eigener Bot (geprüft 14.12.2026, Quelle 25b51df aus /srv/git/board-quelle.git)
 - Den Token der Zentrale teilen geht nicht: Das Board fragt Telegram selbst ab (lib/inbox-bot.js, ein Abholer je Token).
-- Board -> Zentrale: kein Weg nach außen. Die Liste „Needs you“ (lib/inbox.js) gibt nur /api/inbox heraus, und das
-  nur mit der Sitzung einer Person (requireSession). Webhooks des Boards (lib/webhooks.ts) gehen nur hinein.
-  Eine Brücke müsste eine Personen-Sitzung speichern oder Interna als root lesen, beides bricht bei Updates.
+- Board -> Zentrale geht über ein Plugin (wie die Rüdiger-Brücke auf enginirs, fehlstellenscan/docs/board-profis-vorschlag.md 5):
+  `api.on("task.handback" | "task.merged" | "turn.ended" ...)` fängt Ereignisse ab, `api.fetch` schickt sie an eine
+  freigegebene Adresse, `api.route` bietet eine eigene Adresse mit Schlüssel an (docs/plugins.md, lib/prompts.js:403).
+  /api/inbox selbst braucht eine Personen-Sitzung, Webhooks des Boards gehen nur hinein; beides ist dafür nicht nötig.
 - Zentrale -> Board geht: Ingest-Token oder Projekt-Webhook legen Aufgaben im Backlog an, die auf eine Person warten.
 - Die Telegram-Inbox des Boards ist eine Gruppe: angeheftete Übersicht, eine Nachricht je wartendem Punkt mit
   Knöpfen, Antworten und Sprachnachrichten gehen an den Agenten, Ruhezeiten. Knöpfe nur für Admins der Gruppe.
 - Hermes ist nur für private Chats und erst nach /allow in der Gruppe. Ohne /allow bleibt er aus.
-- Empfehlung: eigener Bot nur für die Board-Gruppe (nur Jan), kein /allow. Zentrale bleibt für die Agenten.
+- Empfehlung (korrigiert 14.12.): Brücke per Plugin. Plugin meldet Ereignisse an einen kleinen Empfänger auf
+  127.0.0.1 (User agent), der sie in shared/meldungen/ legt; die Zentrale schickt sie. Rückweg (antworten, Aufgabe
+  anlegen) über die Plugin-Adresse mit eigenem Schlüssel. Vorlage: Rüdiger-Brücke auf enginirs. Kein eigener Bot.
 
 ## Danach beachten
 - `fleet address` und ein neuer Lauf des Installers überschreiben die Caddyfile wieder.
