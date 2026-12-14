@@ -3,8 +3,8 @@
 ## Zweck
 Material auf Zuruf für Lia (docs/lia-architektur.md, Schritt 1): Lia tippt in ihrer Zentrale „Neues Material“
 oder legt es in der Web-App an, beschreibt ihren Wunsch und bekommt ein Arbeitsblatt (docx), Folien (pptx), eine
-Arbeitsmappe (xlsx, z. B. Notentabelle), einen Reihenentwurf oder eine Lernerfolgskontrolle mit
-Erwartungshorizont in ihrem Stil mit Begleittext, auf Wunsch mit Varianten in einem Lauf.
+Arbeitsmappe (xlsx, z. B. Notentabelle), einen Reihenentwurf, einen Stundenentwurf (mit Arbeitsblatt) oder eine
+Lernerfolgskontrolle mit Erwartungshorizont in ihrem Stil mit Begleittext, auf Wunsch mit Varianten in einem Lauf.
 Woche und Frage sind noch Platzhalter („kommt bald“, ohne Claude).
 
 ## Aus der Untersuchung 11/2026 (16.11.2026, Hauptordner-Chat mit Jans Okay)
@@ -93,6 +93,14 @@ Woche und Frage sind noch Platzhalter („kommt bald“, ohne Claude).
    (eine Kontrollrunde, die neue Vorschau sieht Claude nicht mehr).
 4. Claudes letzte Antwort ist der Begleittext, die Dateien (Hauptdatei zuerst) gehen über
    auftraege.abschliessen(..., dateien=).
+- Stundenentwurf (Jan 14.12.2026, Skill Version 5): Text beginnt mit „Stundenentwurf:“. Hauptdatei = Entwurf für
+  Lia (Ziel, Verlaufsplan mit Minuten, Tafelbild, Erwartungshorizont, Differenzierung, Reserve, Worauf achten),
+  dazu beschreibung-arbeitsblatt.json („Arbeitsblatt <Titel>.docx“, Varianten als arbeitsblatt-einfach usw.),
+  Folien nur bei Bedarf. Medien nur, wenn belegt, sonst „Fehlt noch“. Stunde über ort (Stunden-id) wählen,
+  Lias Planung steht in den Notizen der Reihe. Web-App kennt die Art noch nicht (Haupt-STATUS Punkt 49), über
+  Telegram geht sie schon (Text mit „Stundenentwurf:“ beginnen).
+- Anhänge müssen unter lia/unterricht liegen (anhaenge_vorbereiten rechnet relativ), sonst ValueError; für
+  Probeläufe vorher nach data/eingang/<id>/ kopieren.
 - Arten (Schnittstelle Web-App): Text beginnt mit „Reihenentwurf:“ bzw. „Lernerfolgskontrolle:“; beide werden
   als Arbeitsblatt gebaut (Kopf mit Name/Datum, Bedarf renderer: Art ohne Namensfeld). Zeile „Varianten: …“ oder
   „Auch als: …“ (einfach, Hilfekarten, Level; Unbekanntes setzt Claude sinnvoll um). Varianten zu fertigem

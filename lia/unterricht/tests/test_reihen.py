@@ -88,7 +88,7 @@ class ReihenTest(unittest.TestCase):
     def test_mitgelieferte_datei_ist_gueltig(self):
         s = reihen.laden(HIER.parent / "instanz")
         text = reihen.prompt_reihen(s.reihen, "Ethik")
-        self.assertIn("### Ethik, Klasse 8: Straftheorien", text)
+        self.assertIn("### Ethik, Klasse 8: Recht und Gerechtigkeit", text)
         self.assertIn("### Darstellendes Spiel, Kurs 12: Der nackte Wahnsinn", text)
 
     def test_ohne_datei_und_leer(self):

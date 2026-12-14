@@ -278,6 +278,25 @@ class MaterialTest(unittest.TestCase):
         (ordner / "Lernerfolgskontrolle X.docx").write_bytes(b"x")
         self.assertEqual(material.art_aus_ordner(ordner), "Lernerfolgskontrolle")
 
+    def test_stundenentwurf(self):
+        self.assertEqual(material.wunsch_art("Stundenentwurf: Kant, 15.12."), "Stundenentwurf")
+        self.assertIn("beschreibung-arbeitsblatt.json", material.prompt_wunsch_art("Stundenentwurf: Kant"))
+        entwurf = dict(BLATT, titel="Stundenentwurf: Darf man härter strafen?")
+        self.assertEqual(material.dateiname(entwurf, "", "Stundenentwurf"),
+                         "Stundenentwurf Darf man härter strafen.docx")
+        blatt = dict(BLATT, titel="Darf man härter strafen?")
+        self.assertEqual(material.dateiname(blatt, "arbeitsblatt", "Stundenentwurf"),
+                         "Arbeitsblatt Darf man härter strafen.docx")
+        self.assertEqual(material.dateiname(blatt, "arbeitsblatt-einfach", "Stundenentwurf"),
+                         "Arbeitsblatt Darf man härter strafen (Einfach).docx")
+        self.assertEqual(material.dateiname(FOLIEN, "folien", "Stundenentwurf"), "Folien Kant für Einsteiger.pptx")
+        # Das Arbeitsblatt darf länger sein als der Entwurf, es ist keine Variante
+        self.assertEqual(material.zu_lang([("Stundenentwurf X.docx", 1), ("Arbeitsblatt X.docx", 2)]), [])
+        ordner = self.hier / "stunde"
+        ordner.mkdir()
+        (ordner / "Stundenentwurf X.docx").write_bytes(b"x")
+        self.assertEqual(material.art_aus_ordner(ordner), "Stundenentwurf")
+
     def test_varianten_zu_lang(self):
         self.assertEqual(material.zu_lang([("A.docx", 1)]), [])
         self.assertEqual(material.zu_lang([("A.docx", 1), ("A (Einfach).docx", 2), ("A (Niveau 1).docx", 1),

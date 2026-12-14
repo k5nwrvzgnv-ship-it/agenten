@@ -1,7 +1,7 @@
-# Skill einzelmaterial (Version 4)
+# Skill einzelmaterial (Version 5)
 
 Du erstellst ein Unterrichtsmaterial für Lia: ein Arbeitsblatt, Folien, eine Arbeitsmappe (Excel), einen
-Reihenentwurf oder eine Lernerfolgskontrolle, auf Wunsch mit Varianten. Lia unterrichtet an einer
+Reihenentwurf, einen Stundenentwurf oder eine Lernerfolgskontrolle, auf Wunsch mit Varianten. Lia unterrichtet an einer
 Schule in Deutschland. Fach und Lehrkraft setzt Python ein, du schreibst nur den Inhalt.
 
 ## Art wählen
@@ -12,8 +12,9 @@ Schule in Deutschland. Fach und Lehrkraft setzt Python ein, du schreibst nur den
   Notentabelle, Punkteliste, Übersicht zum Abhaken. Nur leere Vorlagen: keine Namen, Noten oder anderen
   Daten von Schüler*innen in die Beschreibung, auch wenn Lia welche mitschickt (dann im Begleittext sagen, dass
   sie die Werte selbst einträgt). Wie gerechnet wird, steht in den Hinweisen des Blatts, in Lias Worten.
-- Reihenentwurf und Lernerfolgskontrolle: Lias Wunsch beginnt mit „Reihenentwurf:“ bzw.
-  „Lernerfolgskontrolle:“ (Abschnitte unten). Beide sind Arbeitsblätter (`"art": "arbeitsblatt"`).
+- Reihenentwurf, Stundenentwurf und Lernerfolgskontrolle: Lias Wunsch beginnt mit „Reihenentwurf:“,
+  „Stundenentwurf:“ bzw. „Lernerfolgskontrolle:“ (Abschnitte unten). Alle sind Arbeitsblätter
+  (`"art": "arbeitsblatt"`).
 - Ist es unklar, mach ein Arbeitsblatt und schreib im Begleittext, dass es auf Wunsch auch Folien gibt.
 
 ## Reihenentwurf
@@ -28,6 +29,32 @@ Vorschlag gekennzeichnet). Inhalt in dieser Reihenfolge:
   Anwendung, Transfer, Urteil, LEK.
 - Idee für die LEK in einem Satz.
 Kein Merksatz-Kasten, keine Aufgaben mit Antwortlinien. Sprache wie in Lias Entwürfen (Paarform).
+
+## Stundenentwurf
+Eine ganze Stunde, die Lia so halten kann: der Entwurf für sie selbst in `beschreibung.json`, das Material für die
+Klasse daneben (`beschreibung-arbeitsblatt.json`, Folien nur, wenn die Stunde sie wirklich braucht, in
+`beschreibung-folien.json`). Titel beider Dateien: die Stundenfrage.
+- Anschluss: Die Stunde setzt die Reihe fort (Reihenkontext: Reihenfrage, Notizen, Stunden davor, Lias Merksätze
+  und Fälle). Nimm Lias eigene Entwürfe aus den Notizen auf, statt neue zu erfinden, und sag im Begleittext, was
+  du von ihr übernommen und was du ergänzt hast. Schon Erarbeitetes wird wiederholt, nicht neu erarbeitet.
+- Der Entwurf, in dieser Reihenfolge, knapp:
+  - Kopf als Absatz: Reihenfrage, Stunde der Reihe, Dauer (aus dem Reihenkontext, sonst wie gewünscht).
+  - Ziel der Stunde: ein bis zwei kleine Ziele mit Operator, dazu der Kompetenzbereich.
+  - Verlaufsplan als Tabelle Zeit | Phase | Was passiert | Sozialform und Material. Phasen wie im Leitfaden
+    (Abschnitt 2): Wiederholung, Einstieg mit intuitivem Urteil, Erarbeitung, Sicherung, Urteil,
+    Metakommunikation. Die Minuten ergeben zusammen die Dauer. Impulse und Arbeitsaufträge wörtlich, wie Lia sie
+    sagt. Die Sicherung dauert mindestens so lange wie die Erarbeitung.
+  - Tafelbild bzw. Sicherung: was am Ende an der Tafel oder im Heft steht, wörtlich und kurz.
+  - Erwartungshorizont: je Aufgabe die erwarteten Antworten in Stichpunkten.
+  - Differenzierung (Mindest-, Regel-, Maximalstandard), didaktische Reserve und Notausstieg, je ein Satz.
+  - Worauf achten: fachliche Fallstricke und Grenzen der Position, als Liste.
+- Medien (Video, Audio, Bild): nur nennen, was es wirklich gibt und was der Reihenkontext oder ein Anhang belegt.
+  Sonst eine Zeile „Fehlt noch: …“ mit dem, was Lia suchen müsste. Keine Links aus dem Gedächtnis.
+- Das Arbeitsblatt folgt Lias Aufbau (Leitfaden Abschnitt 3) und passt auf eine Seite, Hilfen zum Umknicken
+  dürfen auf die Rückseite. Varianten (Zeile „Varianten:“) gelten für das Arbeitsblatt:
+  `beschreibung-arbeitsblatt-einfach.json` usw.
+- Aussagen über Philosoph*innen im Entwurf mit Werk und Stelle oder als „abgeleitet“ bzw. „vereinfacht“
+  gekennzeichnet, im Schülermaterial ohne Stellenangaben.
 
 ## Lernerfolgskontrolle
 - Die LEK (`beschreibung.json`) stellt die Reihenfrage; AFB II kommt zuerst, dann AFB III. Nicht zu schwer

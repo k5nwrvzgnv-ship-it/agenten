@@ -49,7 +49,7 @@ from renderer import BeschreibungUngueltig
 from renderer import vorschau as renderer_vorschau
 
 SKILL = "einzelmaterial"
-SKILL_VERSION = 4
+SKILL_VERSION = 5
 SKILL_DATEI = Path(__file__).resolve().parent / "skills" / SKILL / "SKILL.md"
 FORMAT_DATEI = Path(__file__).resolve().parents[2] / "shared" / "renderer" / "FORMAT.md"
 ARTEN = {"arbeitsblatt": ".docx", "folien": ".pptx", "arbeitsmappe": ".xlsx"}
@@ -72,7 +72,12 @@ WUNSCH_ARTEN = {
     "Lernerfolgskontrolle": "Lia wünscht eine Lernerfolgskontrolle (Abschnitt „Lernerfolgskontrolle“ im Skill): "
                             "die LEK in beschreibung.json, den Erwartungshorizont immer dazu in "
                             "beschreibung-erwartungshorizont.json.",
+    "Stundenentwurf": "Lia wünscht einen Stundenentwurf (Abschnitt „Stundenentwurf“ im Skill): den Entwurf für "
+                      "sie in beschreibung.json, das Arbeitsblatt für die Klasse in beschreibung-arbeitsblatt.json, "
+                      "Folien nur, wenn die Stunde sie braucht, in beschreibung-folien.json.",
 }
+# Arten, deren Zusatzdateien Material für die Klasse sind: sie heißen nach ihrer eigenen Art („Arbeitsblatt …“)
+MIT_MATERIAL = ("Stundenentwurf",)
 VARIANTEN_ZEILE = re.compile(r"^(?:Varianten|Auch als):\s*(.+)$", re.M | re.I)
 # Bekannte Varianten (Jan 30.10.2026, Türkisch entfällt) -> Dateinamen
 VARIANTEN = {"einfach": ["einfach"], "hilfekarten": ["hilfekarten"], "mit hilfekarten": ["hilfekarten"],
@@ -116,7 +121,7 @@ def format_abschnitte(text: str) -> str:
 
 
 def wunsch_art(text: str) -> str:
-    """„Reihenentwurf“ oder „Lernerfolgskontrolle“, wenn der Wunsch damit beginnt, sonst ""."""
+    """„Reihenentwurf“, „Lernerfolgskontrolle“ oder „Stundenentwurf“, wenn der Wunsch damit beginnt, sonst ""."""
     return next((a for a in WUNSCH_ARTEN if re.match(rf"\s*{a}\s*:", text, re.I)), "")
 
 
@@ -128,8 +133,13 @@ def art_aus_ordner(ordner: Path) -> str:
 def dateiname(beschreibung: dict, zusatz: str = "", art_name: str = "") -> str:
     """z. B. 'Arbeitsblatt Kategorischer Imperativ.docx' (Titel gekürzt, ohne Sonderzeichen), mit zusatz
     (Name einer Zusatzdatei) 'Arbeitsblatt Kategorischer Imperativ (Niveau 1).docx'. art_name ersetzt bei
-    Arbeitsblättern das Wort vorn („Lernerfolgskontrolle …“), steht es schon im Titel, nur einmal."""
+    Arbeitsblättern das Wort vorn („Lernerfolgskontrolle …“), steht es schon im Titel, nur einmal. Beim
+    Stundenentwurf (MIT_MATERIAL) heißen Zusatzdateien nach ihrer Art: beschreibung-arbeitsblatt.json ergibt
+    „Arbeitsblatt Titel.docx“, beschreibung-arbeitsblatt-einfach.json „Arbeitsblatt Titel (Einfach).docx“."""
     art = beschreibung["art"]
+    if zusatz and art_name in MIT_MATERIAL:
+        art_name = ""
+        zusatz = re.sub(rf"^{re.escape(art)}-?", "", zusatz)
     vorn = art_name if art_name and art == "arbeitsblatt" else art.capitalize()
     titel = re.sub(rf"^\s*{re.escape(vorn)}\s*:?\s*", "", beschreibung.get("titel", ""), flags=re.I)
     titel = re.sub(r"[^\w\s-]", "", titel)
@@ -318,8 +328,9 @@ def prompt_korrektur(rel: str, fehler: str) -> str:
 
 def zu_lang(seiten: list[tuple[str, int]]) -> list[str]:
     """Varianten mit mehr Seiten als die Hauptdatei (seiten: (Dateiname, Seitenzahl), Hauptdatei zuerst).
-    Der Erwartungshorizont zählt nicht, er ist keine Variante."""
-    if len(seiten) < 2 or not seiten[0][1]:
+    Der Erwartungshorizont zählt nicht, er ist keine Variante. Beim Stundenentwurf ist die Hauptdatei der Entwurf
+    für Lia, kein Original: dort wird nichts verglichen."""
+    if len(seiten) < 2 or not seiten[0][1] or seiten[0][0].startswith(tuple(f"{a} " for a in MIT_MATERIAL)):
         return []
     return [f"{name} hat {n} Seiten, das Original {seiten[0][1]}" for name, n in seiten[1:]
             if n > seiten[0][1] and "(Erwartungshorizont)" not in name]
