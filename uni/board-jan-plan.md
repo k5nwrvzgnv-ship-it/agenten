@@ -57,7 +57,8 @@ greifen für diese Änderungen nicht.
 - Hermes ist nur für private Chats und erst nach /allow in der Gruppe. Ohne /allow bleibt er aus.
 - Empfehlung (korrigiert 14.12.): Brücke per Plugin. Plugin meldet Ereignisse an einen kleinen Empfänger auf
   127.0.0.1 (User agent), der sie in shared/meldungen/ legt; die Zentrale schickt sie. Rückweg (antworten, Aufgabe
-  anlegen) über die Plugin-Adresse mit eigenem Schlüssel. Vorlage: Rüdiger-Brücke auf enginirs. Kein eigener Bot.
+  anlegen) holt das Plugin per GET beim Empfänger ab. Vorlage: Rüdiger-Brücke auf enginirs. Kein eigener Bot.
+  Bauplan: uni/board-bruecke-plan.md.
 
 ## Danach beachten
 - `fleet address` und ein neuer Lauf des Installers überschreiben die Caddyfile wieder.
