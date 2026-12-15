@@ -153,6 +153,11 @@ thema = "Singer anwenden: Beispiele mit einem BBB-Argument beurteilen"
 id = "s-ij67b3"
 thema = "Aristoteles erarbeiten: Nahestehenden schulde ich mehr (Walzer verworfen)"
 
+[[reihe.stunde]]
+id = "s-2wtkp9"
+thema = "UB 5: Singer und Aristoteles auf den Fall Yasmin anwenden"
+marke = "UB"
+
 [[reihe]]
 id = "darstellendes-spiel-kurs-12-der-nackte-wahnsinn"
 klasse = "darstellendes-spiel-kurs-12"
