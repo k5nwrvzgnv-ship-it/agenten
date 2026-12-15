@@ -162,6 +162,10 @@ marke = "UB"
 id = "s-u6xf3g"
 thema = "Ethische Erörterung üben (Mini-Erörterung zum Social-Media-Verbot)"
 
+[[reihe.stunde]]
+id = "s-y8ivh3"
+thema = "Erörterung zur Reihenfrage schreiben (drei Niveaus)"
+
 [[reihe]]
 id = "darstellendes-spiel-kurs-12-der-nackte-wahnsinn"
 klasse = "darstellendes-spiel-kurs-12"
