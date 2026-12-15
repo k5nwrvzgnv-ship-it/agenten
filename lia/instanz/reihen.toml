@@ -141,6 +141,10 @@ merksaetze = [
 id = "s-8whpia"
 thema = "Einstieg: Reihenfrage am Fall der Flut in Nepal, BBB-Argument wiederholen"
 
+[[reihe.stunde]]
+id = "s-iuvfgy"
+thema = "Singer erarbeiten: Kind im Teich, Regel „Not groß, eigene Kosten klein“"
+
 [[reihe]]
 id = "darstellendes-spiel-kurs-12-der-nackte-wahnsinn"
 klasse = "darstellendes-spiel-kurs-12"
