@@ -167,6 +167,12 @@ id = "s-y8ivh3"
 thema = "Erörterung zur Reihenfrage schreiben (drei Niveaus)"
 
 [[reihe]]
+id = "ethik-8-gefuehl-und-vernunft"
+klasse = "ethik-8"
+titel = "Gefühl und Vernunft"
+stand = "geplant"
+
+[[reihe]]
 id = "darstellendes-spiel-kurs-12-der-nackte-wahnsinn"
 klasse = "darstellendes-spiel-kurs-12"
 titel = "Der nackte Wahnsinn"
