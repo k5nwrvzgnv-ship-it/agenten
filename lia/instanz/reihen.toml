@@ -176,6 +176,12 @@ Gespräch einen Ort hat."""
 archiviert = "2026-12-15"
 
 [[reihe]]
+id = "ethik-8-social-media-verbot"
+klasse = "ethik-8"
+titel = "Social-Media-Verbot"
+stand = "geplant"
+
+[[reihe]]
 id = "darstellendes-spiel-kurs-12-der-nackte-wahnsinn"
 klasse = "darstellendes-spiel-kurs-12"
 titel = "Der nackte Wahnsinn"
