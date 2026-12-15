@@ -183,6 +183,10 @@ id = "s-qai4su"
 thema = "Status zeigen: Hoch- und Tiefstatus mit Körper und Raum"
 
 [[reihe.stunde]]
+id = "s-thumtm"
+thema = "Status mit Stimme, Mini-Improvisation in Paaren"
+
+[[reihe.stunde]]
 id = "s-hgzut7"
 thema = "Statuswechsel: eine Szene mit Statuswechsel gestalten (Examensstunde 30.11.)"
 marke = "Prüfung"
