@@ -185,6 +185,20 @@ und Gerechtigkeit“. Archiviert, damit die Gespräche einen Ort haben."""
 archiviert = "2026-12-15"
 
 [[reihe]]
+id = "ethik-8-projekttag-deeskalation"
+klasse = "ethik-8"
+titel = "Projekttag Deeskalation"
+stand = "abgeschlossen"
+
+[[reihe.stunde]]
+id = "s-f3hy4v"
+thema = "Gefühle erkennen und benennen (Modul 1)"
+
+[[reihe.stunde]]
+id = "s-h7ctxv"
+thema = "Ich-Botschaften (Modul 2)"
+
+[[reihe]]
 id = "darstellendes-spiel-kurs-12-der-nackte-wahnsinn"
 klasse = "darstellendes-spiel-kurs-12"
 titel = "Der nackte Wahnsinn"
