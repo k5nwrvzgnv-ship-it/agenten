@@ -145,6 +145,10 @@ thema = "Einstieg: Reihenfrage am Fall der Flut in Nepal, BBB-Argument wiederhol
 id = "s-iuvfgy"
 thema = "Singer erarbeiten: Kind im Teich, Regel „Not groß, eigene Kosten klein“"
 
+[[reihe.stunde]]
+id = "s-7e26rz"
+thema = "Singer anwenden: Beispiele mit einem BBB-Argument beurteilen"
+
 [[reihe]]
 id = "darstellendes-spiel-kurs-12-der-nackte-wahnsinn"
 klasse = "darstellendes-spiel-kurs-12"
