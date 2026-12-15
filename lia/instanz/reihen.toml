@@ -189,6 +189,8 @@ id = "ethik-8-projekttag-deeskalation"
 klasse = "ethik-8"
 titel = "Projekttag Deeskalation"
 stand = "abgeschlossen"
+notizen = """Zwei Stunden zur Vorbereitung auf den Projekttag mit der Polizei zum deeskalierenden Verhalten (Lias Chat \
+vom 25.–27.10.2026)."""
 
 [[reihe.stunde]]
 id = "s-f3hy4v"
