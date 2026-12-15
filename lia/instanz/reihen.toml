@@ -258,6 +258,20 @@ id = "s-mk38u4"
 thema = "Präsentation und Reflexion nach den Kriterien für einen Statuswechsel (11.12.)"
 
 [[reihe]]
+id = "darstellendes-spiel-kurs-11-chorisches-sprechen"
+klasse = "darstellendes-spiel-kurs-11"
+titel = "Chorisches Sprechen"
+stand = "abgeschlossen"
+
+[[reihe.stunde]]
+id = "s-64rgsz"
+thema = "UB 5: Betonung im chorischen Sprechen"
+
+[[reihe.stunde]]
+id = "s-ubi44m"
+thema = "Lautstärke als chorisches Mittel (flüstern, normal, schreien)"
+
+[[reihe]]
 id = "ethik-7-luege-und-wahrheit"
 klasse = "ethik-7-2025-26"
 titel = "Lüge und Wahrheit"
