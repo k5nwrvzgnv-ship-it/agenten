@@ -176,6 +176,10 @@ agenten = ["theater"]
 id = "s-wmucag"
 thema = "Stückwahl: Stücke vorschlagen und auswählen"
 
+[[reihe.stunde]]
+id = "s-gdnd57"
+thema = "Statusspiel in vier Szenen mit Figuren aus dem Stück"
+
 [[reihe]]
 id = "darstellendes-spiel-kurs-11-spiel-mit-status"
 klasse = "darstellendes-spiel-kurs-11"
