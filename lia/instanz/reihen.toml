@@ -192,6 +192,10 @@ thema = "Schreibübung: Mini-Plots nach Freytags fünf Schritten"
 id = "s-ynmaj4"
 thema = "Konfliktarten: kleine Szenen in vier Gruppen"
 
+[[reihe.stunde]]
+id = "s-3c3vdb"
+thema = "Rollenverteilung (jede Rolle doppelt besetzt)"
+
 [[reihe]]
 id = "darstellendes-spiel-kurs-11-spiel-mit-status"
 klasse = "darstellendes-spiel-kurs-11"
