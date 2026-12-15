@@ -188,6 +188,10 @@ thema = "Figuren kennenlernen, Inhalt des Stücks in drei Gruppen"
 id = "s-e8prrd"
 thema = "Schreibübung: Mini-Plots nach Freytags fünf Schritten"
 
+[[reihe.stunde]]
+id = "s-ynmaj4"
+thema = "Konfliktarten: kleine Szenen in vier Gruppen"
+
 [[reihe]]
 id = "darstellendes-spiel-kurs-11-spiel-mit-status"
 klasse = "darstellendes-spiel-kurs-11"
