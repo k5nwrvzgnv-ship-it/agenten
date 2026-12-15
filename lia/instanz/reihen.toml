@@ -266,6 +266,7 @@ stand = "abgeschlossen"
 [[reihe.stunde]]
 id = "s-64rgsz"
 thema = "UB 5: Betonung im chorischen Sprechen"
+marke = "UB"
 
 [[reihe.stunde]]
 id = "s-ubi44m"
