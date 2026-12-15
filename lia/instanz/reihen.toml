@@ -173,6 +173,7 @@ titel = "Gefühl und Vernunft"
 stand = "geplant"
 notizen = """Idee für den Anfang des Schuljahrs (Lias Chat vom 21.08.2026), nicht umgesetzt. Archiviert, damit das \
 Gespräch einen Ort hat."""
+archiviert = "2026-12-15"
 
 [[reihe]]
 id = "darstellendes-spiel-kurs-12-der-nackte-wahnsinn"
