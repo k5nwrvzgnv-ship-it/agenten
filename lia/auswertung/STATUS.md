@@ -254,7 +254,43 @@ an ihren Orten, um zu sehen, ob der Aufbau Fach → Klasse/Kurs → Reihe → St
   `--screenshot` allein liefert bei langen Gesprächen eine weiße Seite (Grenze des Werkzeugs, nicht der Seite).
   Nicht geprüft: auf Lias Geräten, Weiterschreiben in einem übernommenen Gespräch.
 
+### Stunden und Teile (15.12.2026, Jan: „Stunden anlegen und die Gespräche an die Stunden hängen“)
+- Struktur von Hand aus Lias Chats (strukturpflege, von „Jan, Übernahme aus Lias claude.ai-Chats“, eigene Commits):
+  Helfen 7 Stunden (Einstieg Nepal, Singer erarbeiten, Singer anwenden, Aristoteles statt Walzer, UB 5, Erörterung
+  üben, Erörterung schreiben; Daten nicht sicher, darum ohne), Spiel mit Status 5 Stunden (Examen ist Stunde 3,
+  Reihentabelle laut Lias Entwurf), Der nackte Wahnsinn 6 Stunden (Stückwahl, Statusspiel, Figuren, Freytag,
+  Konfliktarten, Rollenverteilung). Neue Reihen: Ethik 8 „Projekttag Deeskalation“ (2 Stunden), „Gefühl und
+  Vernunft“ und „Social-Media-Verbot“ (verworfene Ideen, archiviert, damit die Gespräche einen Ort haben), DS Kurs 11
+  „Chorisches Sprechen“ (UB 5 DS, Lautstärke). ids in data/uebernahme/neue_ids.json.
+- uebernahme.py kann Teile: zuordnung.json `{"teile": [{"ab": Runde, "ort", "name"} | {"ab", "weg"}]}`. Das ganze
+  Gespräch weicht seinen Teilen (nur, wenn Lia nicht weitergeschrieben hat), Teile haben feste ids (uuid#Runde).
+  Schon übernommene Gespräche werden umgehängt, solange Lia sie nicht selbst umgehängt hat (Feld ort_uebernahme).
+- Ergebnis live 15.12.: 60 Gespräche, 3 lange Chats (255–344 Runden) und 2 mit klarem Themenwechsel in 21 Teile
+  zerlegt (der vierte lange, „Gedicht durch Remixing“, gehört ganz zum UB 5 DS); an Stunden 38, an Reihen 12
+  (Reihenplanung, verworfene Ideen, Deeskalation), an der Klasse 2 (Raumlauf, Standbild), ohne Ort 8 (Verwaltung,
+  Referendariat, Beziehungsszenen). Weggelassen: Teil 5 von „Aristoteles für
+  Ethikunterricht“ (Runden 266–308, Noten einzelner Schülerinnen und Schüler), wie Jans Regel 14.12. für
+  Noten-Chats. Zurückholen geht nur, solange die Rohdaten da sind (bis 31.12.). Rundgang 468 Seiten ohne Fehler.
+  Sicherung der Gespräche vor dem Umbau nur im Scratchpad dieser Sitzung.
+- Offene Fragen an Jan (in data/uebernahme/bericht.md „unsicher“): Kurs der Stückwahl (der Chat nennt die 11.
+  Klasse, angenommen 12); Freytag und Konfliktarten als Stunden der Stück-Reihe oder eigene Reihe; Raumlauf und
+  Standbild (Sept.) in Kurs 11 und ob dazu eine Reihe „Grundlagen Körper“ gehört; Kurs der Beziehungsszenen (12.11.);
+  Rollenverteilung mit 14 SuS in Kurs 12; Daten der Helfen-Stunden.
+
+### Fehlende Dateien nachreichen (15.12.2026, nachreichen.py, Tests tests/test_nachreichen.py)
+- `liste`: data/uebernahme/fehlende.json und fehlende.md (je Ort). Stand 15.12.: 488 Stellen, 41 von Claude
+  erstellte Dateien (31 Namen), 151 von Lia angehängte Dokumente (72 Namen), 296 Fotos; 19 Namen liegen gleichnamig
+  schon in Lias Material auf dem Server. Dazu 3 Artefakt-/Docs-Links aus Jans claude.ai-Konto (von hier nicht
+  lesbar, Jan kann sie im Browser öffnen und als Word laden).
+- `einspielen <zip|ordner> [--probe]`: Zuordnung über den Namen (jüngste Stelle), Ablage am Ort ohne Überschreiben
+  und ohne Grenze zu reißen, Lias Anhänge zusätzlich an ihre Nachricht im Gespräch, Hinweis im Text angepasst.
+  Probe mit Lias Server-Material zeigte: allgemeine Namen (AB_1.docx) treffen fremde Dateien. Darum nicht
+  automatisch vom Server einspielen, nur ZIPs mit Dateien aus diesen Chats.
+- fehlende.json braucht den Export nicht mehr und bleibt nach dem 31.12. (nur Dateinamen und Orte).
+
 ### Befund: was der Aufbau nicht abbildet
+Stand 15.12.: 3 (Themen ohne Reihe) und 4 (lange Gespräche) erledigt, siehe oben. Für 1, 2, 5, 6, 8, 9 und die
+.gitignore-Zeile liegt der Vorschlag in plan-webapp-gleichstand.md (A1–A7) bei Jan, 7 ist nachreichen.py.
 1. Kein Ort für Referendariat und Verwaltung: 6 Gespräche ohne Ort (Bewerbung, Gehalt, Teilzeit, Übernahme,
    Einladung zu UBs, Korrekturlast) und 19 Dokumente ohne Ort (UB-Entwürfe, Feedbacks der Seminarleitungen,
    Fachseminar). Ein fachübergreifender Ort „Referendariat“ würde beides tragen.
@@ -310,6 +346,7 @@ Erst nach Okay von Jan/Lia in lia/instanz/regeln.md (allgemein) oder lia/unterri
 - einordnen.py: Pakete, Prompt, Prüfung, Zusammenführen. statistik.py: Kennzahlen, Korrekturliste.
 - verlauf.py: hauptpfad(), runden(), kompakt(), tokens_geschaetzt().
 - uebernahme.py: Chats als Gespräche nach lia/chat, Dokumente in lia/instanz/ablage (Abschnitt Übernahme).
+- nachreichen.py: fehlende Dateien je Ort auflisten und per ZIP einspielen (Abschnitt Übernahme).
 - anonym.py: aufbereiten() und Ersetzer (Namensliste + Muster), reste() für die Restsuche.
 - auswahl.py: Chatliste data/chatliste.tsv mit Spalte wer (Lia/Jan/privat/leer/unklar), bestaetigte_lia()
   liest sie zurück und bricht ab, solange etwas unklar ist; filtern() behält nur Lias Chats. Stichwortlisten LIA/JAN oben in der Datei.
@@ -349,8 +386,10 @@ Erst nach Okay von Jan/Lia in lia/instanz/regeln.md (allgemein) oder lia/unterri
    5 mit fachlicher Korrektheit zuerst und Testfall im Begleittext; 6 vorerst für alle Klassen; 7; 8; 9; 10 mit Paarform in Entwürfen, sonst Sternchen). Offen: 11.
 2. Schritt 8 ausgesetzt (Jan 23.10.). Wieder aufnehmen: Lia bekommt data/pruefung/kodierbogen.html, ihre CSV mit
    `kodierung` auswerten; Blindvergleich, sobald der unterricht-Chat P01–P17 abgelegt hat.
-5. Übernahme: Lia schaut die Zuordnung an (unsichere: Kurs bei DS, Themen ohne Reihe); umhängen geht in der
-   Web-App. Weiterschreiben in einem übernommenen Gespräch einmal echt ausprobieren.
+5. Übernahme: Jan beantwortet die offenen Fragen (Abschnitt Stunden und Teile) und entscheidet über
+   plan-webapp-gleichstand.md (A Befund, C Gleichstand mit claude.ai, je Punkt, Neustart von webapp.service nur mit
+   seinem Okay). Lia schaut die Zuordnung an; umhängen geht in der Web-App. Weiterschreiben in einem übernommenen
+   Gespräch einmal echt ausprobieren. Fehlende Dateien: Jan bekommt fehlende.md, Lia liefert ein ZIP.
 4. Löschung der Rohdaten spätestens 31.12.2026 (auch wenn Schritt 8 ausfällt): data/lia/chats.json, data/luecken/chats.json, data/dezember/chats.json, data/namen.json,
    data/lia/zuordnung.json, data/export/ (users.json), data/chatliste.tsv. Danach nur Anonymisiertes.
 3. Instanz für die claude-Läufe in Schritt 6: Vorschlag AGENTKIT_INSTANZ=lia/instanz (es sind Lias Daten).

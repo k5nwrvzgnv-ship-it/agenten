@@ -1353,6 +1353,10 @@ Offen, wartet auf Jan:
     was davon gebaut wird; a, b und c sind klein.
     Dazu: lia/instanz/ablage/ ist bisher nur über eine eigene .gitignore im Ordner vom Repo ausgenommen; bei grünem
     shared die Zeile `lia/instanz/ablage/` in die zentrale .gitignore (Abschnitt Lias Instanz).
+    Stand 15.12.2026: Vorschlag mit Empfehlung je Punkt in lia/auswertung/plan-webapp-gleichstand.md (A1–A7 Befund,
+    B/C Gleichstand mit claude.ai: Tabellen und Kopierblöcke, Dateien aus dem Gespräch mit Ablage am Ort, Word-Datei
+    ändern, Opus als Standard, Websuche ohne Häkchen, mehr Anhänge, Rückfragen mit Auswahl). Wartet auf Jans
+    Entscheidung; gebaut wird im lia-Chat bzw. im Chat von shared/webapp.
 
 ## Gelernte Regeln
 - (noch keine)

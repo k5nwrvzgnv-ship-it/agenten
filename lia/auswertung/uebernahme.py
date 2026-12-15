@@ -91,6 +91,24 @@ def _kappen(text: str, grenze: int) -> str:
     return text if len(text) <= grenze else text[:grenze].rstrip() + "\n\n[… gekürzt]"
 
 
+def lia_dateien(roh: dict) -> list[str]:
+    """Namen der Dateien, die Lia in claude.ai angehängt hat (im Export nur der Name)."""
+    return [f.get("file_name") for f in roh.get("files") or [] if f.get("file_name")]
+
+
+def claude_dateien(roh: dict) -> list[str]:
+    """Namen der Dateien, die Claude in claude.ai erstellt und Lia geschickt hat (SendUserFile, present_files)."""
+    dateien = []
+    for b in roh.get("content") or []:
+        feld = DATEI_WERKZEUGE.get(b.get("name")) if b.get("type") == "tool_use" else None
+        werte = (b.get("input") or {}).get(feld) if feld else None
+        for w in (werte if isinstance(werte, list) else [werte] if werte else []):
+            name = str(w).rsplit("/", 1)[-1]
+            if name and name not in dateien:
+                dateien.append(name)
+    return dateien
+
+
 def lia_text(roh: dict) -> str:
     """Lias Nachricht: Text, eingefügte Anhänge (Text aus claude.ai), Dateinamen als Hinweis."""
     teile = [anonym.nachricht_text(roh).strip()]
@@ -98,7 +116,7 @@ def lia_text(roh: dict) -> str:
         inhalt = (a.get("extracted_content") or "").strip()
         if inhalt:
             teile.append(f"[Anhang „{a.get('file_name') or 'Text'}“]\n{_kappen(inhalt, MAX_ANHANG)}")
-    namen = [f.get("file_name") for f in roh.get("files") or [] if f.get("file_name")]
+    namen = lia_dateien(roh)
     if namen:
         teile.append("[In claude.ai angehängt, hier nicht vorhanden: " + ", ".join(namen) + "]")
     return _kappen("\n\n".join(t for t in teile if t), MAX_TEXT)
@@ -108,14 +126,7 @@ def claude_text(roh: dict) -> str:
     """Claudes Antwort: nur Text-Blöcke (kein Denken, keine Werkzeuge), erzeugte Dateien als Hinweis."""
     bloecke = roh.get("content") or []
     texte = [b.get("text") or "" for b in bloecke if b.get("type") == "text"]
-    dateien = []
-    for b in bloecke:
-        feld = DATEI_WERKZEUGE.get(b.get("name")) if b.get("type") == "tool_use" else None
-        werte = (b.get("input") or {}).get(feld) if feld else None
-        for w in (werte if isinstance(werte, list) else [werte] if werte else []):
-            name = str(w).rsplit("/", 1)[-1]
-            if name and name not in dateien:
-                dateien.append(name)
+    dateien = claude_dateien(roh)
     text = "\n\n".join(t.strip() for t in texte if t.strip()) or (roh.get("text") or "")
     text = NICHT_UNTERSTUETZT.sub("", text).strip()
     if dateien:
@@ -123,8 +134,10 @@ def claude_text(roh: dict) -> str:
     return _kappen(text, MAX_TEXT)
 
 
-def gespraech_bauen(chat: dict, ort: dict | None) -> dict:
-    """Chat aus dem Export (Rohformat) -> Gespräch im Format von lia/chat (STATUS.md, Abschnitt Gespräche)."""
+def gespraech_bauen(chat: dict, ort: dict | None, fehlt: list | None = None) -> dict:
+    """Chat aus dem Export (Rohformat) -> Gespräch im Format von lia/chat (STATUS.md, Abschnitt Gespräche).
+    fehlt (Liste): bekommt je in claude.ai angehängter oder erstellter Datei (Eintrag, "lia"|"claude", Name); der
+    Eintrag ist das dict im Gespräch (für nachreichen.py)."""
     roh = {m.get("uuid"): m for m in chat.get("chat_messages") or []}
     pfad, _ = verlauf.hauptpfad(anonym.aufbereiten([chat])[0]["nachrichten"])
     eintraege = []
@@ -134,6 +147,8 @@ def gespraech_bauen(chat: dict, ort: dict | None) -> dict:
             eintraege.append({"id": _kurz_id(n["uuid"]), "rolle": "lia", "zeit": zeit, "text": lia_text(m) or "[ohne Text]",
                               "fotos": [], "dateien": [], "gruendlich": False, "netz": False, "stand": "fertig",
                               "fehler": None})
+            if fehlt is not None:
+                fehlt += [(eintraege[-1], "lia", name) for name in lia_dateien(m)]
             continue
         text = claude_text(m)
         if not text:
@@ -141,6 +156,8 @@ def gespraech_bauen(chat: dict, ort: dict | None) -> dict:
         letzter = eintraege[-1] if eintraege else None
         if letzter and letzter["rolle"] == "claude":  # zwei Antworten hintereinander: zusammen
             letzter["text"] = _kappen(letzter["text"] + "\n\n" + text, MAX_TEXT)
+            if fehlt is not None:
+                fehlt += [(letzter, "claude", name) for name in claude_dateien(m)]
             continue
         if letzter is None:  # Antwort ohne Frage davor
             eintraege.append({"id": _kurz_id(n["uuid"] + ":lia"), "rolle": "lia", "zeit": zeit, "text": "[ohne Text]",
@@ -148,12 +165,61 @@ def gespraech_bauen(chat: dict, ort: dict | None) -> dict:
                               "fehler": None})
         eintraege.append({"id": eintraege[-1]["id"], "rolle": "claude", "zeit": zeit, "text": text,
                           "gruendlich": False, "netz": False, "fassungen": []})
+        if fehlt is not None:
+            fehlt += [(eintraege[-1], "claude", name) for name in claude_dateien(m)]
     name = " ".join((chat.get("name") or "Gespräch aus claude.ai").split())[:80]
     zuletzt = next((e["zeit"] for e in reversed(eintraege) if e["zeit"]), "") or _zeit(chat.get("updated_at"))
     return {"id": gespraech_id(chat["uuid"]), "name": name, "name_vorschlag": False, "ort": ort,
             "angelegt": _zeit(chat.get("created_at")) or zuletzt, "zuletzt": zuletzt, "sitzung": None,
             "kontext": {"ort": "", "ablage": []}, "gesehen": sum(e["rolle"] == "claude" for e in eintraege),
             "eintraege": eintraege, "herkunft": HERKUNFT, "quelle": chat["uuid"]}
+
+
+def runden(g: dict) -> int:
+    return sum(e["rolle"] == "lia" for e in g["eintraege"])
+
+
+def teilen(g: dict, teile: list[dict]) -> tuple[list[dict], list[tuple[str, str]]]:
+    """Ein langes Gespräch nach Lias Runden in Teile zerlegen (Jan 15.12.2026: Gespräche an die Stunden).
+    teile: [{"ab": Runde (1-basiert, die erste 1, aufsteigend), "ort", "name"} oder {"ab", "weg": Grund}].
+    Gibt (Teil-Gespräche, [(Name, Grund)] der weggelassenen Teile). ids aus der uuid und der Runde, also stabil."""
+    abs_ = [t.get("ab") for t in teile]
+    if not teile or abs_[0] != 1 or any(not isinstance(a, int) or isinstance(a, bool) for a in abs_) \
+            or abs_ != sorted(set(abs_)) or abs_[-1] > runden(g):
+        raise ValueError(f"{g['name']}: Teile brauchen ab = 1, aufsteigend, höchstens {runden(g)}")
+    stuecke, r = [[] for _ in teile], 0
+    for e in g["eintraege"]:
+        if e["rolle"] == "lia":
+            r += 1
+        stuecke[sum(a <= r for a in abs_) - 1].append(e)
+    neue, weg = [], []
+    for nr, (t, eintraege) in enumerate(zip(teile, stuecke, strict=True), 1):
+        name = " ".join(str(t.get("name") or f"{g['name']} (Teil {nr})").split())[:80]
+        if "weg" in t:
+            weg.append((name, t["weg"]))
+            continue
+        zeiten = [e["zeit"] for e in eintraege if e["zeit"]]
+        neue.append({**g, "id": gespraech_id(f"{g['quelle']}#{t['ab']}"), "name": name, "ort": t.get("ort"),
+                     "angelegt": zeiten[0] if zeiten else g["angelegt"], "zuletzt": zeiten[-1] if zeiten else g["zuletzt"],
+                     "gesehen": sum(e["rolle"] == "claude" for e in eintraege), "eintraege": eintraege,
+                     "teil": {"nr": nr, "von": len(teile), "ab_runde": t["ab"], "ganz": g["id"]}})
+    return neue, weg
+
+
+def unberuehrt(alt: dict, eintraege: int) -> bool:
+    """Gespräch noch so, wie die Übernahme es geschrieben hat (Lia hat nicht weitergeschrieben)."""
+    return alt.get("sitzung") is None and len(alt.get("eintraege") or []) == eintraege
+
+
+def abgleich(alt: dict | None, neu: dict) -> str:
+    """Was mit einem schon übernommenen Gespräch geschieht: "neu" (anlegen), "gleich", "umhaengen" (Ort nach der
+    Zuordnung) oder "bleibt" (Lia hat es selbst umgehängt: ihr Ort gilt). Den Ort der Übernahme merkt sich das
+    Gespräch in ort_uebernahme; ältere Gespräche ohne das Feld gelten als von der Übernahme gesetzt."""
+    if alt is None:
+        return "neu"
+    if alt.get("ort") == neu["ort"]:
+        return "gleich"
+    return "umhaengen" if alt.get("ort") == alt.get("ort_uebernahme", alt.get("ort")) else "bleibt"
 
 
 def chats_laden(daten: Path = DATEN) -> dict[str, dict]:
@@ -216,8 +282,6 @@ def dateien_planen(rels: list[str], groesse, ablage_mod, vorhanden=lambda ort: s
 def bericht(gespraeche: list[dict], weg: list[tuple[str, str]], ohne: list[tuple[dict, str]], plan: list[dict],
             orte: dict[str, str], grenze: int) -> str:
     z = ["# Übernahme von Lias Bestand in die Web-App", "", f"Stand {datetime.now():%d.%m.%Y %H:%M}", ""]
-    def runden(g):
-        return sum(e["rolle"] == "lia" for e in g["eintraege"])
     je_ort = Counter(g["ort"]["id"] if g["ort"] else "" for g in gespraeche)
     z += ["## Gespräche", f"{len(gespraeche)} übernommen, davon {je_ort['']} ohne Ort; {len(weg)} nicht übernommen.", "",
           "| Ort | Gespräche | Runden |", "|---|---|---|"]
@@ -227,6 +291,11 @@ def bericht(gespraeche: list[dict], weg: list[tuple[str, str]], ohne: list[tuple
     z += ["", "Ohne passenden Ort oder unsicher:"]
     z += [f"- {g['name']} ({orte.get(g['ort']['id'], '') if g['ort'] else 'ohne Ort'}): {notiz}" for g, notiz in ohne]
     z += ["", "Nicht übernommen:"] + [f"- {t}: {grund}" for t, grund in weg]
+    geteilt = [g for g in gespraeche if g.get("teil")]
+    if geteilt:
+        z += ["", "In Teile zerlegt (an die Stunden):"]
+        z += [f"- {g['name']} (Runden ab {g['teil']['ab_runde']}, {runden(g)} Runden): "
+              f"{orte.get(g['ort']['id'], g['ort']['id']) if g['ort'] else 'ohne Ort'}" for g in geteilt]
     lang = [g for g in gespraeche if runden(g) > 100]
     z += ["", "Sehr lange Gespräche (über 100 Runden, beim Weiterschreiben kennt Claude nur das Ende als Text):"]
     z += [f"- {g['name']}: {runden(g)} Runden" for g in lang]
@@ -287,34 +356,60 @@ def main(befehl: str) -> int:
     if fehlt:
         print(f"Ohne Zuordnung: {len(fehlt)} Chats, erst zuordnung.json ergänzen", file=sys.stderr)
         return 1
-    gespraeche, weg, ohne = [], [], []
+    gespraeche, weg, ohne, ganze = [], [], [], {}
     for uuid, c in sorted(chats.items(), key=lambda x: x[1].get("created_at") or ""):
         z = zuordnung[uuid]
         if "weg" in z:
             weg.append((c.get("name") or "(ohne Titel)", z["weg"]))
             continue
-        if z["ort"] and z["ort"]["id"] not in orte:
-            print(f"Unbekannter Ort {z['ort']['id']}", file=sys.stderr)
-            return 1
-        g = gespraech_bauen(c, ga.ort_pruefen(z["ort"]))
-        gespraeche.append(g)
-        if z.get("notiz") and (not z["ort"] or "unsicher" in z["notiz"] or "keine Reihe" in z["notiz"]
-                               or "kein Ort" in z["notiz"] or "unklar" in z["notiz"]):
-            ohne.append((g, z["notiz"]))
+        teile = z.get("teile") or [{"ab": 1, "ort": z.get("ort")}]
+        for t in teile:
+            if t.get("ort") and t["ort"]["id"] not in orte:
+                print(f"Unbekannter Ort {t['ort']['id']}", file=sys.stderr)
+                return 1
+            if "ort" in t:
+                t["ort"] = ga.ort_pruefen(t["ort"])
+        g = gespraech_bauen(c, teile[0].get("ort"))
+        if "teile" in z:
+            ganze[g["id"]] = len(g["eintraege"])
+            stuecke, w = teilen(g, teile)
+            weg += [(n, grund) for n, grund in w]
+        else:
+            stuecke = [g]
+        gespraeche += stuecke
+        notiz = z.get("notiz") or ""
+        if notiz and (any(not s["ort"] for s in stuecke)
+                      or any(k in notiz for k in ("unsicher", "keine Reihe", "kein Ort", "unklar"))):
+            ohne += [(s, notiz) for s in stuecke]
     plan = dateien_planen(dateien_finden(), lambda rel: (LIA / rel).stat().st_size, ablage,
                           lambda ort: {d["name"] for d in ablage.liste(instanz, ort)})
     if befehl == "ausfuehren":
-        neu = 0
+        zaehler = Counter()
         with ga.sperre(chat_daten):
+            for gid, eintraege in ganze.items():  # das ungeteilte Gespräch weicht seinen Teilen
+                alt = ga.lesen(gid, chat_daten)
+                if alt is None:
+                    continue
+                if unberuehrt(alt, eintraege):
+                    ga.loeschen(gid, chat_daten)
+                    zaehler["ganz gelöscht"] += 1
+                else:
+                    print(f"Nicht geteilt, Lia hat weitergeschrieben: {alt['name']}", file=sys.stderr)
             for g in gespraeche:
-                if ga.lesen(g["id"], chat_daten) is None:
-                    ga.schreiben(g, chat_daten)
-                    neu += 1
+                alt = ga.lesen(g["id"], chat_daten)
+                was = abgleich(alt, g)
+                if g.get("teil") and was == "neu" and ga.lesen(g["teil"]["ganz"], chat_daten) is not None:
+                    continue  # Ganzes blieb stehen (siehe oben)
+                if was == "neu":
+                    ga.schreiben({**g, "ort_uebernahme": g["ort"]}, chat_daten)
+                elif was == "umhaengen":
+                    ga.schreiben({**alt, "ort": g["ort"], "ort_uebernahme": g["ort"]}, chat_daten)
+                zaehler[was] += 1
         for p in plan:
             if not p["grund"]:
                 with (LIA / p["quelle"]).open("rb") as f:
                     ablage.ablegen(instanz, p["ort"], p["name"], f)
-        print(f"{neu} Gespräche neu, {sum(not p['grund'] for p in plan)} Dateien abgelegt")
+        print(f"Gespräche: {dict(zaehler)}; {sum(not p['grund'] for p in plan)} Dateien abgelegt")
     text = bericht(gespraeche, weg, ohne, plan, orte, ablage.MAX_JE_ORT)
     ZIEL.mkdir(mode=0o700, exist_ok=True)
     (ZIEL / "bericht.md").write_text(text, encoding="utf-8")

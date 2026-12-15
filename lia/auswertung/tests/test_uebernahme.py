@@ -94,6 +94,57 @@ class TestGespraech(unittest.TestCase):
         self.assertFalse(ga.kurz(g)["neu"])
 
 
+class TestTeilen(unittest.TestCase):
+    def setUp(self):
+        n, vorher = [], WURZEL
+        for i in range(1, 5):  # vier Runden, je Frage und Antwort, je ein Tag
+            n += [nachricht(f"f{i}", vorher, "human", f"Frage {i}", zeit=f"2026-11-0{i}T10:00:00Z"),
+                  nachricht(f"a{i}", f"f{i}", "assistant", f"Antwort {i}", zeit=f"2026-11-0{i}T10:01:00Z")]
+            vorher = f"a{i}"
+        self.g = u.gespraech_bauen(chat(n), None)
+        self.s1, self.s2 = {"ebene": "stunde", "id": "s-1"}, {"ebene": "stunde", "id": "s-2"}
+
+    def test_teile_nach_runden(self):
+        teile, weg = u.teilen(self.g, [{"ab": 1, "ort": self.s1, "name": "Teil A"}, {"ab": 3, "ort": self.s2},
+                                       {"ab": 4, "weg": "Noten"}])
+        self.assertEqual([[e["text"] for e in t["eintraege"]] for t in teile],
+                         [["Frage 1", "Antwort 1", "Frage 2", "Antwort 2"], ["Frage 3", "Antwort 3"]])
+        self.assertEqual([t["ort"] for t in teile], [self.s1, self.s2])
+        self.assertEqual(teile[0]["name"], "Teil A")
+        self.assertEqual(teile[1]["name"], "Definition Statuswechsel (Teil 2)")
+        self.assertEqual(weg, [("Definition Statuswechsel (Teil 3)", "Noten")])
+        self.assertEqual([t["gesehen"] for t in teile], [2, 1])
+        self.assertTrue(teile[1]["angelegt"].startswith("2026-11-03"))
+        self.assertTrue(teile[1]["zuletzt"].startswith("2026-11-03"))
+        self.assertEqual(teile[1]["teil"], {"nr": 2, "von": 3, "ab_runde": 3, "ganz": self.g["id"]})
+        self.assertEqual(len({t["id"] for t in teile} | {self.g["id"]}), 3)
+
+    def test_ids_stabil(self):
+        a = u.teilen(self.g, [{"ab": 1}, {"ab": 2}])[0]
+        b = u.teilen(self.g, [{"ab": 1}, {"ab": 2}])[0]
+        self.assertEqual([t["id"] for t in a], [t["id"] for t in b])
+        self.assertRegex(a[0]["id"], r"^[0-9a-f]{12}$")
+
+    def test_ungueltige_teile(self):
+        for teile in ([], [{"ab": 2}], [{"ab": 1}, {"ab": 1}], [{"ab": 1}, {"ab": 3}, {"ab": 2}], [{"ab": 1}, {"ab": 5}],
+                      [{"ab": 1}, {"ab": True}]):
+            with self.assertRaises(ValueError):
+                u.teilen(self.g, teile)
+
+    def test_unberuehrt(self):
+        self.assertTrue(u.unberuehrt(self.g, 8))
+        self.assertFalse(u.unberuehrt(self.g, 6))  # Lia hat weitergeschrieben
+        self.assertFalse(u.unberuehrt({**self.g, "sitzung": "x"}, 8))
+
+    def test_abgleich(self):
+        neu = {"ort": self.s2}
+        self.assertEqual(u.abgleich(None, neu), "neu")
+        self.assertEqual(u.abgleich({"ort": self.s2}, neu), "gleich")
+        self.assertEqual(u.abgleich({"ort": self.s1}, neu), "umhaengen")  # altes Gespräch ohne ort_uebernahme
+        self.assertEqual(u.abgleich({"ort": self.s1, "ort_uebernahme": self.s1}, neu), "umhaengen")
+        self.assertEqual(u.abgleich({"ort": self.s1, "ort_uebernahme": None}, neu), "bleibt")  # Lia hat umgehängt
+
+
 class TestDokumente(unittest.TestCase):
     def test_ort_laengster_ordner_und_direkt(self):
         self.assertEqual(u.ort_fuer(f"{u.E}/Ethik/8. Klasse/Helfen_Fremde_ Familie/ABs/AB1.docx"), "ethik-8-helfen")
