@@ -180,6 +180,10 @@ thema = "Stückwahl: Stücke vorschlagen und auswählen"
 id = "s-gdnd57"
 thema = "Statusspiel in vier Szenen mit Figuren aus dem Stück"
 
+[[reihe.stunde]]
+id = "s-p2q4vg"
+thema = "Figuren kennenlernen, Inhalt des Stücks in drei Gruppen"
+
 [[reihe]]
 id = "darstellendes-spiel-kurs-11-spiel-mit-status"
 klasse = "darstellendes-spiel-kurs-11"
