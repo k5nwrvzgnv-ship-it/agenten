@@ -180,6 +180,8 @@ id = "ethik-8-social-media-verbot"
 klasse = "ethik-8"
 titel = "Social-Media-Verbot"
 stand = "geplant"
+notizen = """Idee für die Examensreihe (Lias Chats vom 01. und 08.09.2026), nicht umgesetzt; das Examen lief in „Recht \
+und Gerechtigkeit“. Archiviert, damit die Gespräche einen Ort haben."""
 
 [[reihe]]
 id = "darstellendes-spiel-kurs-12-der-nackte-wahnsinn"
