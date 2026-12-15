@@ -172,6 +172,10 @@ klasse = "darstellendes-spiel-kurs-12"
 titel = "Der nackte Wahnsinn"
 agenten = ["theater"]
 
+[[reihe.stunde]]
+id = "s-wmucag"
+thema = "Stückwahl: Stücke vorschlagen und auswählen"
+
 [[reihe]]
 id = "darstellendes-spiel-kurs-11-spiel-mit-status"
 klasse = "darstellendes-spiel-kurs-11"
