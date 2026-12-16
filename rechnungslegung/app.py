@@ -24,7 +24,7 @@ except ImportError as fehler:
 HIER = Path(__file__).resolve().parent
 EINSTELLUNGEN = Path.home() / ".rl_jb_abhaken.json"
 
-zustand = {"export": None, "sicherung": None, "ping": time.time()}
+zustand = {"exporte": [], "sicherung": None, "ping": time.time()}
 
 
 def einstellungen():
@@ -121,12 +121,17 @@ class Handler(BaseHTTPRequestHandler):
         return self.api_stand(url)
 
     def api_export(self, url):
-        name = unquote(parse_qs(url.query).get("name", ["export.csv"])[0])
-        zustand["export"] = kern.Export(self.koerper(), name)
-        return {"name": name}
+        """Ein Export (z. B. TC). Mit ?dazu=1 kommt er zu den schon geladenen (z. B. CC), sonst ersetzt er sie."""
+        q = parse_qs(url.query)
+        name = unquote(q.get("name", ["export.csv"])[0])
+        export = kern.Export(self.koerper(), name)
+        if q.get("dazu", ["0"])[0] != "1":
+            zustand["exporte"] = []
+        zustand["exporte"] = [e for e in zustand["exporte"] if e.dateiname != name] + [export]
+        return {"namen": [e.dateiname for e in zustand["exporte"]]}
 
     def abgleich(self, daten):
-        if not zustand["export"]:
+        if not zustand["exporte"]:
             raise Antwort(409, "Noch kein Export geladen.")
         liste = liste_laden()
         if not liste:
@@ -134,18 +139,20 @@ class Handler(BaseHTTPRequestHandler):
         spalten = daten.get("spalten")
         if spalten:
             spalten = {k: (int(v) if v not in (None, "") else None) for k, v in spalten.items()}
-        return liste, kern.abgleichen(zustand["export"], liste, int(daten.get("jahr") or date.today().year), spalten)
+        sorten = daten.get("sorten")
+        return liste, kern.abgleichen(zustand["exporte"], liste, int(daten.get("jahr") or date.today().year), spalten,
+                                      set(sorten) if sorten is not None else None)
 
     def api_analyse(self, url):
         liste, ergebnis = self.abgleich(json.loads(self.koerper() or b"{}"))
-        ergebnis["export"] = zustand["export"].dateiname
+        ergebnis["exporte"] = [e.dateiname for e in zustand["exporte"]]
         ergebnis["liste_offen"] = kern.excel_offen(liste.pfad)
         return ergebnis
 
     def api_abhaken(self, url):
         daten = json.loads(self.koerper() or b"{}")
         liste, ergebnis = self.abgleich(daten)
-        anzahl, sicherung = kern.eintragen(liste, ergebnis, daten.get("ausgelassen", []))
+        anzahl, sicherung = kern.eintragen(liste, ergebnis, [tuple(a) for a in daten.get("ausgelassen", [])])
         if sicherung:
             zustand["sicherung"] = (str(sicherung), str(liste.pfad))
         return {"anzahl": anzahl}
