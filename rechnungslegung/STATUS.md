@@ -8,14 +8,18 @@ Kein Agent: läuft ohne Claude als kleine Maske im Browser auf Jans Mac.
 ## Stand (16.12.2026)
 - Fertig und getestet (tests/, 9 Tests, Linter grün): Spaltenerkennung am Inhalt, Abgleich, Eintragen mit
   Sicherungskopie, Rückgängig. Auf Jans Mac noch nicht gelaufen, mit einem echten Butler-Export noch nicht getestet.
-- Maske gebaut im Chat außerhalb des Frameworks (datenpflege/buerokalender), dabei war Jans UI-Stil nicht bekannt.
-  Jan 16.12.2026: Optik passt nicht zu seinen anderen Programmen, siehe Offene Punkte 1.
+- Maske 16.12.2026 an den Arbeitsplatz angeglichen (ruhig.css: Inter eingebettet, Weiß/Grau, Blau nur für den
+  Hauptknopf und was er einträgt, Rot nur für „bitte prüfen“). Titel mit Hauptknopf (Symbol + Anzahl) und „···“,
+  darunter leise Zeile Jahr · Liste · Export, Tabelle ohne Karten, Klappen wie „Ohne Ordner“. Bilder in ansicht-neu/
+  (erfundene Testdaten). Wartet auf Jans Freigabe.
 
 ## Aufbau
 - kern.py: Logik ohne Netz (Export lesen, Spalten erkennen, Abgleich, eintragen). Regeln oben unter EINSTELLUNGEN.
 - app.py: lokaler HTTP-Server auf 127.0.0.1 (Zufallsport), öffnet den Browser, beendet sich 60 s nach Schließen
   des Fensters. Dateiauswahl der Mandantenliste über den Finder (osascript), Pfad in ~/.rl_jb_abhaken.json.
-- maske.html: die Oberfläche (ohne externe Dateien).
+- maske.html: die Oberfläche (ohne externe Dateien, Schrift Inter als data-URL eingebettet, Lizenz LIZENZ-OFL.txt).
+  Zeichen: blau gefüllt = wird eingetragen, gestrichelt leer = ausgelassen, grau = steht schon drin,
+  gestrichelter Kreis = nur Entwurf, roter Punkt vor der Zeile = bitte prüfen (Grund im Tooltip).
 - "RL-JB abhaken.command": Start per Doppelklick auf dem Mac (sucht ein Python mit openpyxl, z. B. Anaconda).
 - .venv nur für die Tests; requirements.txt: openpyxl.
 - Sicherungen: Ordner "Sicherungen" neben der Mandantenliste, vor jedem Eintragen eine Kopie.
@@ -34,8 +38,7 @@ Kein Agent: läuft ohne Claude als kleine Maske im Browser auf Jans Mac.
 - 16.12.2026: Testdaten nur mit erfundenen Namen, echte Mandanten nie ins Repo.
 
 ## Offene Punkte
-1. Maske an Jans bestehende Oberflächen angleichen (shared/arbeitsplatz, shared/webapp, ruhig.css,
-   docs/befund-ux.md). Bedienung bleibt: Export reinziehen, Vorschau, ein Knopf, Rückgängig.
+1. Jans Freigabe der neuen Maske (Bilder ansicht-neu/); danach ansicht-neu/ löschen.
 2. Erster Lauf auf Jans Mac mit echtem Butler-Export und echter Mandantenliste.
 3. Vorschläge aus der Prüfung, nicht umgesetzt: Auswahl der Statuswerte, die als erledigt zählen; Berichtsjahr aus
    dem Export vorbelegen; ○ für fällige, noch offene RL laut Monat RL.
