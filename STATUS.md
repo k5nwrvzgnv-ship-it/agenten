@@ -2,6 +2,11 @@
 
 Aktueller Stand, kein Verlauf. Wie es dazu kam: `git log`. Architektur und Konventionen: CLAUDE.md.
 
+## rechnungslegung (Stand 16.12.2026)
+Neuer Ordner rechnungslegung/ (Jans Okay 16.12.2026): Maske auf Jans Mac, hakt RL/JB in der Mandantenliste aus dem
+Butler-Export ab, ohne Claude. In pruefen.sh eingetragen. Gebaut außerhalb des Frameworks, darum offen: Maske an
+Jans Oberflächen angleichen, im Chat `~/agenten/rechnungslegung`. Übergabe: rechnungslegung/STATUS.md.
+
 ## Umsetzung der Untersuchung 11/2026 (Stand 16.11.2026)
 Bericht: docs/untersuchung-2026-11.md (B1 bis B23). Umgesetzt und committet, pruefen.sh grün:
 - B2, B4: pruefen.sh setzt AGENTKIT_CLAUDE_BIN auf einen Ersatz, der scheitert und eine Spur hinterlässt (ein Test,
