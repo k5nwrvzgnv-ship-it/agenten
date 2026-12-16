@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RL/JB abhaken</title>
+<style>
+  :root {
+    --grund: #f4f3ef;
+    --flaeche: #ffffff;
+    --linie: #dedbd3;
+    --text: #1f2a33;
+    --leise: #5d6670;
+    --kopf: #1e3342;
+    --kopf-text: #e9eef2;
+    --kopf-leise: #a9b8c4;
+    --gruen: #2e7a4f;
+    --gruen-hell: #e3f1e8;
+    --gelb: #9a6200;
+    --gelb-hell: #fbf0d9;
+    --rot: #a8322d;
+    --fokus: #2f6fb0;
+    --radius: 6px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    font-size: 15px;
+    color: var(--text);
+    background: var(--grund);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; }
+  ::selection { background: #cfe3d6; }
+  :focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; }
+  svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75;
+          stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* Kopfleiste */
+  .kopf { background: var(--kopf); color: var(--kopf-text); display: flex; align-items: center;
+          gap: 16px; padding: 10px 20px; position: sticky; top: 0; z-index: 5; }
+  .kopf h1 { font-size: 1rem; font-weight: 600; margin: 0; letter-spacing: .01em; white-space: nowrap; }
+  .werkzeuge { margin-left: auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .ikon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px;
+          border: 0; border-radius: var(--radius); background: transparent; color: inherit; cursor: pointer; }
+  .kopf .ikon:hover, .liste:hover { background: rgba(255,255,255,.1); }
+  .ikon:disabled { opacity: .4; cursor: default; }
+  .jahr { display: flex; align-items: center; border: 1px solid rgba(255,255,255,.18); border-radius: var(--radius); }
+  .jahr output { min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .jahr .ikon { width: 30px; height: 32px; }
+  .liste { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 340px; height: 36px; padding: 0 10px;
+           border: 0; border-radius: var(--radius); background: transparent; color: var(--kopf-leise);
+           font: inherit; cursor: pointer; }
+  .liste .warn { color: #f2c46b; }
+  .liste span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--kopf-text); }
+
+  /* Menü */
+  .menue-rahmen { position: relative; }
+  .menue { position: absolute; right: 0; top: calc(100% + 6px); min-width: 250px; padding: 6px; white-space: nowrap;
+           background: var(--flaeche); color: var(--text); border: 1px solid var(--linie); border-radius: 8px;
+           box-shadow: 0 8px 24px rgba(20,30,40,.16); }
+  .menue[hidden] { display: none; }
+  .menue button { display: flex; width: 100%; align-items: center; gap: 10px; padding: 8px 10px; border: 0;
+                  background: none; font: inherit; color: inherit; text-align: left; border-radius: 5px; cursor: pointer; }
+  .menue button:hover, .menue button:focus-visible { background: var(--grund); outline: none; }
+  .menue svg.i { color: var(--leise); width: 18px; height: 18px; }
+
+  main { max-width: 860px; margin: 0 auto; padding: 24px 20px 120px; }
+
+  /* Ablage / Leerzustände */
+  .ablage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+            min-height: 300px; border: 2px dashed #c3bfb4; border-radius: 10px; background: var(--flaeche);
+            color: var(--leise); cursor: pointer; text-align: center; padding: 24px; transition: border-color .15s, background .15s; }
+  .ablage:hover, .ablage.ueber { border-color: var(--gruen); background: var(--gruen-hell); color: var(--gruen); }
+  .ablage svg.i { width: 40px; height: 40px; stroke-width: 1.5; }
+  .ablage strong { color: var(--text); font-weight: 600; font-size: 1.05rem; }
+  .ablage.ueber strong { color: var(--gruen); }
+  [hidden] { display: none !important; }
+
+  /* Ergebnis */
+  .leiste { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; color: var(--leise); }
+  .leiste .datei { border: 0; background: none; font: inherit; padding: 4px 6px; margin-left: -6px; border-radius: var(--radius); cursor: pointer;
+                   display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text); font-weight: 600; }
+  .leiste .datei:hover { background: #e9e6df; }
+  .leiste .datei span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .zaehler { margin-left: auto; display: flex; gap: 14px; font-variant-numeric: tabular-nums; }
+  .zaehler span { display: inline-flex; align-items: center; gap: 6px; }
+
+  .spalten { background: var(--flaeche); border: 1px solid var(--linie); border-radius: 8px; padding: 14px 16px;
+             margin-bottom: 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 16px; position: relative; }
+  .spalten label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--leise); }
+  .spalten select { font: inherit; padding: 6px 8px; border: 1px solid var(--linie); border-radius: 5px; background: #fff; color: var(--text); }
+  .spalten .zu { position: absolute; right: 6px; top: 6px; width: 30px; height: 30px; color: var(--leise); }
+  .spalten .zu:hover { background: var(--grund); }
+
+  table { width: 100%; border-collapse: collapse; background: var(--flaeche); border: 1px solid var(--linie);
+          border-radius: 8px; overflow: hidden; }
+  th, td { padding: 9px 14px; text-align: left; border-bottom: 1px solid #ece9e2; }
+  th { font-size: .8rem; font-weight: 600; color: var(--leise); background: #faf9f6; letter-spacing: .03em; }
+  th.feld, td.feld { width: 150px; }
+  tr:last-child td { border-bottom: 0; }
+  td.name { font-weight: 500; }
+  td.name small { color: var(--leise); font-weight: 400; font-variant-numeric: tabular-nums; margin-left: 6px; }
+  .zelle { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+
+  /* Markierungen: gezeichnet statt beschrieben */
+  .mark { width: 22px; height: 22px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center;
+          border: 0; padding: 0; flex: none; background: none; }
+  .mark svg { width: 15px; height: 15px; stroke-width: 2.6; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+  button.mark { cursor: pointer; }
+  .mark.neu { background: var(--gruen); color: #fff; }
+  .mark.neu:hover { background: #24633f; }
+  .mark.aus { border: 1.5px dashed #7d858d; color: transparent; }
+  .mark.aus + .datum { text-decoration: line-through; color: #565f68; }
+  .mark.alt { border: 1.5px solid #b9bfc5; color: #8b939b; }
+  .mark.alt + .datum { color: var(--leise); }
+  .mark.entwurf { border: 1.5px dashed var(--gelb); border-radius: 50%; }
+  .warn { color: var(--gelb); width: 18px; height: 18px; }
+  .zaehler .mark { width: 16px; height: 16px; }
+  .zaehler .mark svg { width: 11px; height: 11px; }
+  .zaehler .warn { width: 16px; height: 16px; }
+
+  details { margin-top: 16px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 8px; padding: 10px 14px; }
+  summary { cursor: pointer; color: var(--leise); }
+  details ul { margin: 10px 0 2px; padding-left: 18px; }
+  details li { margin: 4px 0; }
+  details li small { display: block; color: var(--leise); }
+  details li .grund { color: var(--gelb); margin-left: 6px; font-size: .85rem; }
+  .leer-hinweis { padding: 28px; text-align: center; color: var(--leise); background: var(--flaeche);
+                  border: 1px solid var(--linie); border-radius: 8px; }
+
+  /* Hauptknopf */
+  .haupt { position: fixed; right: 28px; bottom: 28px; width: 60px; height: 60px; border-radius: 14px; border: 0;
+           background: var(--gruen); color: #fff; display: flex; align-items: center; justify-content: center;
+           box-shadow: 0 6px 18px rgba(30,70,45,.3); cursor: pointer; transition: transform .15s, background .15s; }
+  .haupt:hover { background: #24633f; transform: translateY(-1px); }
+  .haupt:disabled { background: #b5bcb7; box-shadow: none; cursor: default; transform: none; }
+  .haupt svg.i { width: 28px; height: 28px; stroke-width: 2.2; }
+  .haupt .anzahl { position: absolute; top: -7px; right: -7px; min-width: 24px; height: 24px; padding: 0 6px;
+                   border-radius: 12px; background: var(--kopf); color: #fff; font-size: .8rem; font-weight: 700;
+                   display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+  .haupt:disabled .anzahl { display: none; }
+
+  /* Meldung */
+  .meldung { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%); display: flex; align-items: center;
+             gap: 12px; padding: 8px 8px 8px 16px; background: var(--kopf); color: #fff; border-radius: 8px;
+             box-shadow: 0 8px 24px rgba(20,30,40,.25); max-width: calc(100vw - 140px); }
+  .meldung.fehler { background: var(--rot); padding-right: 16px; }
+  .meldung .ikon:hover { background: rgba(255,255,255,.14); }
+
+  .ziehen { position: fixed; inset: 0; background: rgba(46,122,79,.12); border: 3px dashed var(--gruen);
+            pointer-events: none; z-index: 20; }
+
+  @media (max-width: 640px) {
+    .kopf { padding: 8px 12px; gap: 8px; }
+    .kopf h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .werkzeuge { margin-left: 0; width: 100%; }
+    .liste { flex: 1; max-width: none; }
+    main { padding: 16px 12px 110px; }
+    th, td { padding: 8px 8px; }
+    th.feld, td.feld { width: 92px; }
+    td.name small { display: block; margin: 0; }
+    .zaehler { margin-left: 0; }
+    .haupt { right: 16px; bottom: 16px; width: 52px; height: 52px; }
+    .meldung { left: 12px; transform: none; max-width: calc(100vw - 100px); bottom: 24px; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+  <symbol id="i-tabelle" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h8M12 11v8"/></symbol>
+  <symbol id="i-datei" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></symbol>
+  <symbol id="i-mehr" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+  <symbol id="i-haken" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-haken2" viewBox="0 0 24 24"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></symbol>
+  <symbol id="i-zurueck" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-spalten" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/></symbol>
+  <symbol id="i-ordner" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-links" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-rechts" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+</svg>
+
+<header class="kopf">
+  <h1>RL/JB abhaken</h1>
+  <div class="werkzeuge">
+    <div class="jahr" role="group" aria-label="Berichtsjahr" title="Berichtsjahr">
+      <button class="ikon" id="jahrMinus" title="Vorjahr" aria-label="Vorjahr"><svg class="i"><use href="#i-links"/></svg></button>
+      <output id="jahr" aria-live="polite"></output>
+      <button class="ikon" id="jahrPlus" title="Folgejahr" aria-label="Folgejahr"><svg class="i"><use href="#i-rechts"/></svg></button>
+    </div>
+    <button class="liste" id="listeKnopf" title="Mandantenliste wechseln" aria-label="Mandantenliste wechseln">
+      <svg class="i"><use href="#i-tabelle"/></svg><span id="listeName">–</span><span id="listeWarn" hidden></span>
+    </button>
+    <div class="menue-rahmen">
+      <button class="ikon" id="menueKnopf" title="Mehr" aria-label="Mehr" aria-haspopup="menu" aria-expanded="false">
+        <svg class="i"><use href="#i-mehr"/></svg></button>
+      <div class="menue" id="menue" role="menu" hidden>
+        <button role="menuitem" data-tun="spalten"><svg class="i"><use href="#i-spalten"/></svg>Spalten zuordnen</button>
+        <button role="menuitem" data-tun="sicherungen"><svg class="i"><use href="#i-ordner"/></svg>Sicherungen öffnen</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <button class="ablage" id="ohneListe" hidden>
+    <svg class="i"><use href="#i-tabelle"/></svg>
+    <strong>Mandantenliste wählen</strong>
+    <span>Excel mit Betreuung, RL und JB</span>
+  </button>
+
+  <label class="ablage" id="ablage" hidden>
+    <svg class="i"><use href="#i-upload"/></svg>
+    <strong>Butler-Export hierher ziehen</strong>
+    <span>CSV oder Excel</span>
+    <input type="file" id="datei" accept=".csv,.txt,.xlsx,.xlsm,.xls" hidden>
+  </label>
+
+  <section id="ergebnis" hidden>
+    <div class="leiste">
+      <button class="datei" id="exportKnopf" title="Anderen Export laden" aria-label="Anderen Export laden"><svg class="i"><use href="#i-datei"/></svg><span id="exportName"></span></button>
+      <div class="zaehler" id="zaehler"></div>
+    </div>
+
+    <form class="spalten" id="spalten" hidden>
+      <button type="button" class="ikon zu" id="spaltenZu" title="Schließen" aria-label="Schließen"><svg class="i"><use href="#i-x"/></svg></button>
+    </form>
+
+    <div id="tabelle"></div>
+
+    <details id="unbekannt" hidden>
+      <summary></summary>
+      <ul></ul>
+    </details>
+    <details id="uebersprungen" hidden>
+      <summary></summary>
+      <ul></ul>
+    </details>
+  </section>
+</main>
+
+<button class="haupt" id="abhaken" title="In Mandantenliste eintragen" aria-label="In Mandantenliste eintragen" hidden disabled>
+  <svg class="i"><use href="#i-haken2"/></svg><span class="anzahl" id="anzahl"></span>
+</button>
+
+<div class="meldung" id="meldung" role="status" hidden>
+  <span id="meldungText"></span>
+  <button class="ikon" id="rueckgaengig" title="Rückgängig" aria-label="Rückgängig" hidden><svg class="i"><use href="#i-zurueck"/></svg></button>
+</div>
+<div class="ziehen" id="ziehen" hidden></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const zustand = { jahr: new Date().getFullYear(), liste: null, analyse: null, spalten: null, aus: new Set() };
+const ROLLEN = [["mandant", "Betreuung"], ["dokument", "Dokument"], ["status", "Status"],
+                ["versand", "Versanddatum"], ["versand2", "Datum, falls leer"]];
+
+async function api(weg, daten, roh) {
+  const r = await fetch("/api/" + weg, {
+    method: "POST",
+    headers: roh ? {} : { "Content-Type": "application/json" },
+    body: roh || JSON.stringify(daten || {}),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.fehler || "Fehler " + r.status), { status: r.status });
+  return j;
+}
+
+let meldungUhr;
+function melden(text, fehler = false, rueck = false) {
+  $("#meldungText").textContent = text;
+  $("#meldung").classList.toggle("fehler", fehler);
+  $("#rueckgaengig").hidden = !rueck;
+  $("#meldung").hidden = false;
+  clearTimeout(meldungUhr);
+  if (!rueck) meldungUhr = setTimeout(() => ($("#meldung").hidden = true), 6000);
+}
+
+const svg = (id, kl = "i") => `<svg class="${kl}"><use href="#i-${id}"/></svg>`;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function zeigen() {
+  $("#jahr").textContent = zustand.jahr;
+  $("#listeName").textContent = zustand.liste ? zustand.liste.name : "Mandantenliste wählen";
+  const offen = zustand.analyse ? zustand.analyse.liste_offen : zustand.liste?.offen;
+  $("#listeKnopf").title = !zustand.liste ? "Mandantenliste wählen"
+    : offen ? "In Excel geöffnet – vor dem Abhaken dort schließen" : zustand.liste.pfad;
+  $("#listeWarn").hidden = !offen;
+  $("#listeWarn").innerHTML = svg("warn", "i warn");
+  const a = zustand.analyse;
+  $("#ohneListe").hidden = !!zustand.liste;
+  $("#ablage").hidden = !zustand.liste || !!a;
+  $("#ergebnis").hidden = !a;
+  $("#abhaken").hidden = !a;
+  if (!a) return;
+
+  $("#exportName").textContent = a.export;
+  let neu = 0, pruefen = 0, entwurf = 0;
+  const zeilen = a.zeilen.map(z => {
+    const zelle = art => {
+      const f = z[art];
+      if (!f) return "";
+      const schluessel = z.zeile + "|" + art;
+      if (f.zustand === "neu") {
+        const aus = zustand.aus.has(schluessel);
+        if (!aus) neu++;
+        if (f.pruefen) pruefen++;
+        return `<div class="zelle"><button class="mark ${aus ? "aus" : "neu"}" data-k="${schluessel}" aria-pressed="${!aus}"
+                  title="${esc(f.dokument)}" aria-label="${art} ${esc(z.betreuung)} ${aus ? "auslassen" : "eintragen"}">${svg("haken", "")}</button>
+                <span class="datum">${esc(f.wert)}</span>${f.pruefen ? `<span title="${esc(f.pruefen)}" role="img" aria-label="${esc(f.pruefen)}" style="display:inline-flex">${svg("warn", "i warn")}</span>` : ""}</div>`;
+      }
+      if (f.zustand === "vorhanden")
+        return `<div class="zelle"><span class="mark alt" title="schon eingetragen">${svg("haken", "")}</span><span class="datum">${esc(f.wert)}</span></div>`;
+      entwurf++;
+      return `<div class="zelle"><span class="mark entwurf" title="Entwurf: ${esc(f.dokument)}" role="img" aria-label="Entwurf"></span></div>`;
+    };
+    const m = z.betreuung.match(/^(.*?)\s*(\d{1,2}\.\d{1,2}\.\d{2,4})?\s*$/);
+    return `<tr><td class="name">${esc(m[1])}${m[2] ? `<small>${m[2]}</small>` : ""}</td>
+            <td class="feld">${zelle("RL")}</td><td class="feld">${zelle("JB")}</td></tr>`;
+  });
+  $("#tabelle").innerHTML = zeilen.length
+    ? `<table><thead><tr><th>Betreuung</th><th class="feld">RL</th><th class="feld">JB</th></tr></thead><tbody>${zeilen.join("")}</tbody></table>`
+    : `<div class="leer-hinweis">Keine versendeten Rechnungslegungen oder Berichte für ${zustand.jahr} gefunden.</div>`;
+
+  $("#zaehler").innerHTML =
+    (pruefen ? `<span title="bitte prüfen">${svg("warn", "i warn")}${pruefen}</span>` : "") +
+    (entwurf ? `<span title="nur Entwurf"><span class="mark entwurf"></span>${entwurf}</span>` : "") +
+ "";
+
+  $("#anzahl").textContent = neu;
+  $("#abhaken").disabled = neu === 0;
+  $("#abhaken").title = $("#abhaken").ariaLabel = `${neu} in Mandantenliste eintragen`;
+
+  const u = $("#unbekannt");
+  u.hidden = !a.unbekannt.length;
+  u.querySelector("summary").textContent = `Nicht in der Mandantenliste (${a.unbekannt.length})`;
+  u.querySelector("ul").innerHTML = a.unbekannt.map(x =>
+    `<li>${esc(x.mandant)}<small>${x.dokumente.map(esc).join("<br>")}</small></li>`).join("");
+
+  const ue = $("#uebersprungen");
+  ue.hidden = !a.uebersprungen.length;
+  ue.querySelector("summary").textContent = `Übersprungen (${a.uebersprungen.length})`;
+  ue.querySelector("ul").innerHTML = a.uebersprungen.map(x =>
+    `<li>${esc(x.mandant)}<span class="grund">${esc(x.grund)}</span><small>${esc(x.dokument)}</small></li>`).join("");
+  if (["mandant", "dokument"].some(k => a.spalten[k] == null)) $("#spalten").hidden = false;
+
+  // Spaltenzuordnung
+  const f = $("#spalten");
+  f.querySelectorAll("label").forEach(l => l.remove());
+  for (const [rolle, titel] of ROLLEN) {
+    const opt = ['<option value="">–</option>'].concat(a.koepfe.map((k, i) =>
+      `<option value="${i}" ${a.spalten[rolle] === i ? "selected" : ""}>${esc(k.name)}${k.beispiel ? " · " + esc(k.beispiel) : ""}</option>`));
+    f.insertAdjacentHTML("beforeend", `<label>${titel}<select name="${rolle}">${opt.join("")}</select></label>`);
+  }
+}
+
+async function analysieren() {
+  try {
+    zustand.analyse = await api("analyse", { jahr: zustand.jahr, spalten: zustand.spalten });
+  } catch (e) { zustand.analyse = null; melden(e.message, true); }
+  zeigen();
+}
+
+async function exportLaden(datei) {
+  if (!datei) return;
+  try {
+    await api("export?name=" + encodeURIComponent(datei.name), null, await datei.arrayBuffer());
+    zustand.spalten = null; zustand.aus.clear();
+    await analysieren();
+  } catch (e) { melden(e.message, true); }
+}
+
+async function listeWaehlen() {
+  try {
+    const s = await api("liste", {});
+    zustand.liste = s.liste;
+  } catch (e) {
+    if (e.status !== 501) return melden(e.message, true);
+    const pfad = prompt("Pfad der Mandantenliste");
+    if (!pfad) return;
+    try { zustand.liste = (await api("liste", { pfad })).liste; } catch (e2) { return melden(e2.message, true); }
+  }
+  if (zustand.analyse) await analysieren(); else zeigen();
+}
+
+// ---------------------------------------------------------------- Ereignisse
+$("#jahrMinus").onclick = () => { zustand.jahr--; zustand.aus.clear(); zustand.analyse ? analysieren() : zeigen(); };
+$("#jahrPlus").onclick = () => { zustand.jahr++; zustand.aus.clear(); zustand.analyse ? analysieren() : zeigen(); };
+$("#listeKnopf").onclick = listeWaehlen;
+$("#exportKnopf").onclick = () => $("#datei").click();
+document.addEventListener("click", e => { if (!e.target.closest("#meldung") && e.target.closest("button,label")) $("#meldung").hidden = true; }, true);
+$("#ohneListe").onclick = listeWaehlen;
+$("#datei").onchange = e => { exportLaden(e.target.files[0]); e.target.value = ""; };
+
+$("#tabelle").onclick = e => {
+  const b = e.target.closest("button.mark");
+  if (!b) return;
+  zustand.aus.has(b.dataset.k) ? zustand.aus.delete(b.dataset.k) : zustand.aus.add(b.dataset.k);
+  zeigen();
+  document.querySelector(`button.mark[data-k="${b.dataset.k}"]`)?.focus();
+};
+
+$("#spalten").onchange = () => {
+  zustand.spalten = Object.fromEntries([...new FormData($("#spalten"))]);
+  zustand.aus.clear();
+  analysieren();
+};
+$("#spaltenZu").onclick = () => ($("#spalten").hidden = true);
+
+$("#abhaken").onclick = async () => {
+  $("#abhaken").disabled = true;
+  try {
+    const r = await api("abhaken", { jahr: zustand.jahr, spalten: zustand.spalten,
+                                     ausgelassen: [...zustand.aus].map(k => { const [z, a] = k.split("|"); return [+z, a]; }) });
+    await analysieren();
+    melden(`${r.anzahl} eingetragen`, false, r.anzahl > 0);
+  } catch (e) { melden(e.message, true); zeigen(); }
+};
+$("#rueckgaengig").onclick = async () => {
+  try { await api("rueckgaengig"); await analysieren(); melden("Rückgängig gemacht"); }
+  catch (e) { melden(e.message, true); }
+};
+
+// Menü
+const menue = $("#menue"), mk = $("#menueKnopf");
+function menueZu() { menue.hidden = true; mk.setAttribute("aria-expanded", "false"); }
+mk.onclick = e => {
+  e.stopPropagation();
+  menue.hidden = !menue.hidden; mk.setAttribute("aria-expanded", String(!menue.hidden));
+  if (!menue.hidden) menue.querySelector("button").focus();
+};
+document.addEventListener("click", e => { if (!menue.contains(e.target)) menueZu(); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !menue.hidden) { menueZu(); mk.focus(); }
+  if (!menue.hidden && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+    const k = [...menue.querySelectorAll("button")], i = k.indexOf(document.activeElement);
+    k[(i + (e.key === "ArrowDown" ? 1 : k.length - 1)) % k.length].focus(); e.preventDefault();
+  }
+});
+menue.onclick = async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  menueZu();
+  const tun = b.dataset.tun;
+  if (tun === "spalten") {
+    if (!zustand.analyse) return melden("Erst einen Export laden.", true);
+    $("#spalten").hidden = false; $("#spalten select").focus();
+  }
+  if (tun === "sicherungen") api("sicherungen").catch(x => melden(x.message, true));
+};
+
+// Ziehen & Ablegen im ganzen Fenster
+let tiefe = 0;
+const zieht = e => [...(e.dataTransfer?.types || [])].includes("Files");
+addEventListener("dragenter", e => { if (!zieht(e) || !zustand.liste) return; tiefe++; $("#ziehen").hidden = false; $("#ablage").classList.add("ueber"); });
+addEventListener("dragleave", () => { if (--tiefe <= 0) { tiefe = 0; $("#ziehen").hidden = true; $("#ablage").classList.remove("ueber"); } });
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", e => {
+  e.preventDefault(); tiefe = 0; $("#ziehen").hidden = true; $("#ablage").classList.remove("ueber");
+  if (zustand.liste) exportLaden(e.dataTransfer.files[0]);
+});
+
+// Start
+api("stand").then(s => { zustand.liste = s.liste; zeigen(); }).catch(e => melden(e.message, true));
+setInterval(() => api("ping").catch(() => {}), 10000);
+api("ping").catch(() => {});
+zeigen();
+</script>
+</body>
+</html>

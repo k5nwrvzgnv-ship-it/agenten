@@ -1,0 +1,45 @@
+# Status: rechnungslegung (RL/JB abhaken)
+
+## Zweck
+Hakt in Jans Mandantenliste (Excel: Betreuung | Monat RL | Wohnform | TG | SV-Erkl. | RL | JB | Amtsgericht | Notiz)
+die Spalten RL und JB ab, sobald der Butler-Export eine versendete Rechnungslegung bzw. einen Bericht zeigt.
+Kein Agent: läuft ohne Claude als kleine Maske im Browser auf Jans Mac.
+
+## Stand (16.12.2026)
+- Fertig und getestet (tests/, 9 Tests, Linter grün): Spaltenerkennung am Inhalt, Abgleich, Eintragen mit
+  Sicherungskopie, Rückgängig. Auf Jans Mac noch nicht gelaufen, mit einem echten Butler-Export noch nicht getestet.
+- Maske gebaut im Chat außerhalb des Frameworks (datenpflege/buerokalender), dabei war Jans UI-Stil nicht bekannt.
+  Jan 16.12.2026: Optik passt nicht zu seinen anderen Programmen, siehe Offene Punkte 1.
+
+## Aufbau
+- kern.py: Logik ohne Netz (Export lesen, Spalten erkennen, Abgleich, eintragen). Regeln oben unter EINSTELLUNGEN.
+- app.py: lokaler HTTP-Server auf 127.0.0.1 (Zufallsport), öffnet den Browser, beendet sich 60 s nach Schließen
+  des Fensters. Dateiauswahl der Mandantenliste über den Finder (osascript), Pfad in ~/.rl_jb_abhaken.json.
+- maske.html: die Oberfläche (ohne externe Dateien).
+- "RL-JB abhaken.command": Start per Doppelklick auf dem Mac (sucht ein Python mit openpyxl, z. B. Anaconda).
+- .venv nur für die Tests; requirements.txt: openpyxl.
+- Sicherungen: Ordner "Sicherungen" neben der Mandantenliste, vor jedem Eintragen eine Kopie.
+
+## Regeln (kern.py)
+- Zuordnung: Spalte mit Namen + Geburtsdatum, die zur Spalte Betreuung passt (Reihenfolge, Leerzeichen, Akzente egal).
+- Zählt nur mit Status versendet/zugegangen. RL: Rechnungslegung, Schlussrechnung, Vermögensverzeichnis.
+  JB: Jahres-, Anfangs-, Schlussbericht.
+- Berichtsjahr: Ende des Zeitraums im Dokumentnamen ("bis 10.07.2026"), sonst Versanddatum.
+- Eintrag: Versanddatum ("gesendet am", sonst Briefdatum). Gefüllte Zellen werden nie überschrieben.
+- Ist die Liste in Excel offen (~$-Datei), wird nicht geschrieben.
+
+## Entscheidungen
+- 16.12.2026: Anschreiben "anbei: Jahresbericht ..." versendet, Bericht selbst Entwurf: wird abgehakt, mit ⚠
+  "Entwurf" in der Vorschau (Jan kann es per Klick auslassen).
+- 16.12.2026: Testdaten nur mit erfundenen Namen, echte Mandanten nie ins Repo.
+
+## Offene Punkte
+1. Maske an Jans bestehende Oberflächen angleichen (shared/arbeitsplatz, shared/webapp, ruhig.css,
+   docs/befund-ux.md). Bedienung bleibt: Export reinziehen, Vorschau, ein Knopf, Rückgängig.
+2. Erster Lauf auf Jans Mac mit echtem Butler-Export und echter Mandantenliste.
+3. Vorschläge aus der Prüfung, nicht umgesetzt: Auswahl der Statuswerte, die als erledigt zählen; Berichtsjahr aus
+   dem Export vorbelegen; ○ für fällige, noch offene RL laut Monat RL.
+4. Windows: braucht .bat-Start, Windows-Dateidialog und Explorer statt `open` (Jan: erstmal nur Mac).
+
+## Gelernte Regeln
+- (noch keine)
