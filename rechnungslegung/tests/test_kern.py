@@ -72,7 +72,7 @@ class Grundlage(unittest.TestCase):
 class TestErkennung(Grundlage):
     ERWARTET = {
         "Muster": {"RL": ("neu", "26.11.26"), "JB": ("neu", "13.12.26")},
-        "Beispiel": {"RL": None, "JB": ("vorhanden", "13.12.26")},
+        "Beispiel": {"RL": None, "JB": ("neu", "13.12.26")},  # „x“ = angefangen, wird ersetzt
         "Probe": {"RL": ("neu", "10.12.26"), "JB": ("neu", "10.12.26")},
     }
 
@@ -106,7 +106,10 @@ class TestErkennung(Grundlage):
         self.assertEqual(jb["anzahl"], 5)
 
     def test_anderes_jahr(self):
+        # 2025 gesendet, Zeitraum bis 31.12.2024: zählt für 2024, nicht für 2025
         _, e = self.ergebnis(als_xlsx(export_zeilen()), "export.xlsx", jahr=2025)
+        self.assertEqual(self.kurz(e), {})
+        _, e = self.ergebnis(als_xlsx(export_zeilen()), "export.xlsx", jahr=2024)
         self.assertEqual(self.kurz(e), {"Test": {"RL": None, "JB": ("neu", "10.02.25")}})
 
     def test_eigene_regel(self):
@@ -115,18 +118,73 @@ class TestErkennung(Grundlage):
         self.assertEqual(self.kurz(e), {"Muster": {"RL": ("neu", "26.11.26"), "JB": None}})
 
 
+class TestZeitraumUndNotiz(Grundlage):
+    ZEILEN = [
+        # gesendet 2026, Bericht für den Zeitraum bis Oktober 2025: zählt nicht für 2026
+        ("Jahresbericht vom 15.10.2024 bis 14.10.2025", "Probe Karl 05.06.1945", "versendet", "03.02.26", "03.02.26"),
+        ("Schlussbericht vom 15.09.2025 bis 03.05.2026", "Test Erna 07.08.1938", "versendet", "20.05.26", "20.05.26"),
+        ("Schlussrechnung vom 15.09.2025 bis 03.05.2026", "Test Erna 07.08.1938", "Entwurf", "21.05.26", ""),
+    ]
+
+    def export(self):
+        return als_xlsx([KOPF] + [[n, n + ".pdf", "", "", f, s, b, b, g] for n, f, s, b, g in self.ZEILEN])
+
+    def test_jahr_aus_zeitraum(self):
+        self.assertEqual(kern.zeitraum_ende("Jahresbericht vom 15.10.2024 bis 14.10.2025"), kern.date(2025, 10, 14))
+        self.assertIsNone(kern.zeitraum_ende("Vollmacht Bank", None))
+        _, e = self.ergebnis(self.export(), "export.xlsx")
+        self.assertNotIn("Probe", self.kurz(e))
+        _, e = self.ergebnis(self.export(), "export.xlsx", jahr=2025)
+        self.assertEqual(self.kurz(e)["Probe"], {"RL": None, "JB": ("neu", "03.02.26")})
+
+    def test_schlussbericht_schreibt_notiz(self):
+        liste, e = self.ergebnis(self.export(), "export.xlsx")
+        erna = next(z for z in e["zeilen"] if z["betreuung"].startswith("Test"))
+        self.assertEqual(erna["JB"]["notiz"], "Schlussbericht zum 03.05.2026")
+        self.assertEqual(erna["RL"]["notiz"], "Schlussrechnung zum 03.05.2026")
+        kern.eintragen(liste, e)
+        notiz = openpyxl.load_workbook(self.pfad).active.cell(2, 9).value
+        self.assertEqual(notiz, "1. RL/JB ab 26.01.27; Schlussbericht zum 03.05.2026")
+        _, e = self.ergebnis(self.export(), "export.xlsx")  # zweiter Lauf: nichts doppelt
+        self.assertEqual([z for z in e["zeilen"] if z["betreuung"].startswith("Test")][0]["JB"]["zustand"], "vorhanden")
+
+
+class TestAufnehmen(Grundlage):
+    def test_fehlender_name_wird_angelegt(self):
+        export = als_xlsx(export_zeilen())
+        liste, e = self.ergebnis(export, "export.xlsx")
+        fremd = e["unbekannt"][0]
+        self.assertEqual((fremd["mandant"], fremd["aufnehmbar"], fremd["blatt"]), ("Fremd Max 01.01.1950", True, 0))
+        liste, e = self.ergebnis(export, "export.xlsx", aufnehmen={"Fremd Max 01.01.1950": 0})
+        neu = next(z for z in e["zeilen"] if z.get("neu_anlegen"))
+        self.assertEqual((neu["betreuung"], neu["RL"]["zustand"], neu["JB"]), ("Fremd Max 01.01.1950", "neu", None))
+        kern.eintragen(liste, e)
+        ws = openpyxl.load_workbook(self.pfad).active
+        self.assertEqual([c.value for c in ws[6]][:7], ["Fremd Max 01.01.1950", None, None, None, None, "✓", None])
+        _, e = self.ergebnis(export, "export.xlsx")  # jetzt bekannt
+        self.assertEqual(e["unbekannt"], [])
+        fremd = next(z for z in e["zeilen"] if z["betreuung"].startswith("Fremd"))
+        self.assertEqual(fremd["RL"]["zustand"], "vorhanden")
+
+    def test_auslassen_legt_nichts_an(self):
+        liste, e = self.ergebnis(als_xlsx(export_zeilen()), "export.xlsx", aufnehmen={"Fremd Max 01.01.1950": 0})
+        neu = next(z for z in e["zeilen"] if z.get("neu_anlegen"))
+        kern.eintragen(liste, e, [(neu["zeile"], "RL")])
+        self.assertEqual(openpyxl.load_workbook(self.pfad).active.max_row, 5)
+
+
 class TestEintragen(Grundlage):
     def test_eintragen_mit_sicherung_und_auslassen(self):
         liste, e = self.ergebnis(als_xlsx(export_zeilen()), "export.xlsx")
         probe = next(z for z in e["zeilen"] if z["betreuung"].startswith("Probe"))
         anzahl, sicherung = kern.eintragen(liste, e, [(probe["zeile"], "RL")])
-        self.assertEqual(anzahl, 3)
+        self.assertEqual(anzahl, 4)
         self.assertTrue(sicherung.exists())
         ws = openpyxl.load_workbook(self.pfad).active
         werte = {r[0].split()[0]: (r[5], r[6]) for r in ws.iter_rows(min_row=2, values_only=True)}
-        self.assertEqual(werte["Probe"], (None, "x"))
-        self.assertEqual(werte["Muster"], ("x", "x"))
-        self.assertEqual(werte["Beispiel"], (None, "x"))
+        self.assertEqual(werte["Probe"], (None, "✓"))
+        self.assertEqual(werte["Muster"], ("✓", "✓"))
+        self.assertEqual(werte["Beispiel"], (None, "✓"))
         alt = openpyxl.load_workbook(sicherung).active
         self.assertIsNone(alt.cell(5, 6).value)
 
@@ -192,7 +250,7 @@ class TestBlaetter(unittest.TestCase):
         self.assertTrue(neu["RL"]["status_offen"])  # Entwurf: nur markiert, trotzdem abgehakt
         self.assertEqual(kern.eintragen(liste, e)[0], 4)
         cc = openpyxl.load_workbook(self.pfad)["Übersicht CC"]
-        self.assertEqual((cc.cell(3, 3).value, cc.cell(4, 3).value, cc.cell(4, 4).value), ("x", "x", "x"))
+        self.assertEqual((cc.cell(3, 3).value, cc.cell(4, 3).value, cc.cell(4, 4).value), ("✓", "✓", "✓"))
 
     def test_falsch_zugeordnet_und_nicht_verwenden(self):
         liste = kern.Mandantenliste(self.pfad)

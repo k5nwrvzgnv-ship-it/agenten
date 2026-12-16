@@ -144,7 +144,7 @@ class Handler(BaseHTTPRequestHandler):
             einstellung_speichern(**merken)
         e = einstellungen()
         return liste, kern.abgleichen(zustand["exporte"], liste, int(daten.get("jahr") or date.today().year),
-                                      e.get("regeln"), e.get("zuordnung"), e.get("spalten"))
+                                      e.get("regeln"), e.get("zuordnung"), e.get("spalten"), daten.get("aufnehmen"))
 
     def api_analyse(self, url):
         liste, ergebnis = self.abgleich(json.loads(self.koerper() or b"{}"))

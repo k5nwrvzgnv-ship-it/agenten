@@ -10,6 +10,7 @@ import csv
 import io
 import re
 import shutil
+from copy import copy
 import unicodedata
 from datetime import date, datetime
 from pathlib import Path
@@ -20,7 +21,8 @@ import openpyxl
 # Regeln beim ersten Start: (Text, Zielspalte). Die Spalte ist die Dokumentspalte (bevorzugt „Dateiname“).
 STANDARD_REGELN = [("Rechnungslegung", "RL"), ("Schlussrechnung", "RL"), ("Vermögensverzeichnis", "RL"),
                    ("Jahresbericht", "JB"), ("Anfangsbericht", "JB"), ("Schlussbericht", "JB")]
-EINTRAG = "x"  # was in die Zelle der Mandantenliste geschrieben wird
+EINTRAG = "✓"  # was in die Zelle der Mandantenliste geschrieben wird
+ANGEFANGEN = ["x"]  # Zellwerte für „angefangen“: werden durch EINTRAG ersetzt, alles andere bleibt stehen
 STATUS_ERLEDIGT = ["versendet", "zugegangen", "verschickt", "gesendet"]  # alles andere bekommt eine Markierung
 STATUS_WOERTER = STATUS_ERLEDIGT + ["entwurf", "aktiv", "erledigt", "offen", "archiv"]
 # Kopf-Stichwörter für die Erkennung (Reihenfolge = Vorrang)
@@ -32,6 +34,9 @@ KOPF_HINWEISE = {
     "datum2": ["briefdatum", "datum"],
 }
 ZIEL_SPALTEN = {"betreuung": ["betreuung"], "RL": ["rl"], "JB": ["jb"]}
+NOTIZ_SPALTE = ["notiz", "notizen", "bemerkung", "bemerkungen"]  # Spalte der Mandantenliste für Notizen
+# Dokumente, die beim Eintragen eine Notiz bekommen („Schlussbericht zum 03.05.2026“, Datum = Ende des Zeitraums)
+NOTIZ_BEI = ["Schlussbericht", "Schlussrechnung"]
 ALLGEMEINE_WOERTER = {"ubersicht", "uebersicht", "tabelle", "blatt", "export", "liste", "butler", "mandanten",
                       "mandantenliste", "dokumente", "dokumentenliste", "csv", "xlsx"}
 # ------------------------------------------------------------------------------
@@ -71,6 +76,18 @@ def als_datum(wert):
         return date(j, mo, t)
     except ValueError:
         return None
+
+
+def zeitraum_ende(*texte):
+    """Letztes Datum im ersten Text, der eines enthält („… vom 15.10.2024 bis 14.10.2025“ -> 14.10.2025), sonst None.
+    Daraus kommt das Berichtsjahr: ein 2026 gesendeter Bericht für einen Zeitraum bis 2025 zählt für 2025."""
+    for t in texte:
+        if isinstance(t, (date, datetime)) or not t:
+            continue
+        daten = [d for d in (als_datum(x) for x in re.findall(DATUM_RE, str(t))) if d]
+        if daten:
+            return max(daten)
+    return None
 
 
 def kurzdatum(d):
@@ -277,6 +294,9 @@ class Mandantenliste:
                             sp[k] = i
                             break
                 if len(sp) == 3:
+                    notiz = [i for i, kopf in enumerate(koepfe) if kopf in NOTIZ_SPALTE]
+                    if notiz:
+                        sp["notiz"] = notiz[0]
                     gefunden.append((ws, zeile[0].row, sp))
                     break
         return gefunden
@@ -292,6 +312,23 @@ class Mandantenliste:
 
     def wert(self, schluessel, art):
         return self.zelle(schluessel, art).value
+
+    def hat_notiz(self, schluessel):
+        return "notiz" in self.blaetter[int(str(schluessel).split(":")[0].lstrip("+"))][2]
+
+    def anlegen(self, b, name):
+        """Neue Zeile unter der letzten belegten des Blatts b, Format von der Zeile darüber. Gibt den Schlüssel zurück."""
+        ws, kopf, sp = self.blaetter[b]
+        r = max([kopf] + [int(k.split(":")[1]) for k in self.zeilen if k.startswith(f"{b}:")]) + 1
+        if r - 1 > kopf:
+            for c in range(1, ws.max_column + 1):
+                oben, neu = ws.cell(r - 1, c), ws.cell(r, c)
+                if oben.has_style:
+                    neu._style = copy(oben._style)
+        ws.cell(r, sp["betreuung"] + 1).value = name
+        k = f"{b}:{r}"
+        self.zeilen[k], self.blatt_von[k] = name, ws.title
+        return k
 
 
 # -------------------------------------------------------------------- Abgleich
@@ -311,9 +348,11 @@ def zuordnung_vorschlagen(blatt_name, listentitel):
     return passend[0] if len(passend) == 1 else -1
 
 
-def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung=None, spalten=None):
+def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung=None, spalten=None, aufnehmen=None):
     """exporte: ein Export oder eine Liste. regeln: [{spalte, text, ziel}]. zuordnung: {Blattname: Index der
-    Mandantenliste, -1 = alle Blätter, None = nicht verwenden}. spalten: {rolle: Kopfname} von Hand, sonst erkannt."""
+    Mandantenliste, -1 = alle Blätter, None = nicht verwenden}. spalten: {rolle: Kopfname} von Hand, sonst erkannt.
+    aufnehmen: {Mandant aus dem Export: Blattindex}: fehlt der Name in der Liste, wird er dort angelegt (Zeile „+b:Name“)."""
+    aufnehmen = {m: b for m, b in (aufnehmen or {}).items() if isinstance(b, int) and 0 <= b < len(liste.blaetter)}
     exporte = exporte if isinstance(exporte, (list, tuple)) else [exporte]
     blaetter = [b for e in exporte for b in e.blaetter]
     regeln = [r for r in (regeln if regeln is not None else standard_regeln(blaetter))
@@ -350,35 +389,51 @@ def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung
                 if ri is None or not text or text not in vergleichstext(z[ri]):
                     continue
                 schluessel = index.finden(mandant) if mandant else None
-                im_jahr = bool(datum and datum.year == jahr)
+                bis = zeitraum_ende(z[ri], feld("dokument"))
+                bezug = bis or datum
+                im_jahr = bool(bezug and bezug.year == jahr)
                 treffer_je_regel[n].append({
                     "blatt": blatt.name, "mandant": mandant or "(ohne Namen)", "dokument": str(z[ri]).strip(),
-                    "datum": kurzdatum(datum), "status": status, "im_jahr": im_jahr,
+                    "datum": kurzdatum(datum), "bis": kurzdatum(bis), "status": status, "im_jahr": im_jahr,
                     "gefunden": schluessel is not None})
                 if not im_jahr:
                     continue
                 if schluessel is None:
-                    ds = unbekannt.setdefault(mandant or "(ohne Namen)", [])
-                    if str(z[ri]).strip() not in ds:
-                        ds.append(str(z[ri]).strip())
-                    continue
+                    u = unbekannt.setdefault(mandant or "(ohne Namen)", {
+                        "mandant": mandant or "(ohne Namen)", "dokumente": [], "aufnehmbar": bool(mandant),
+                        "blatt": ziel_blatt if ziel_blatt >= 0 else None, "aufnehmen": aufnehmen.get(mandant)})
+                    if str(z[ri]).strip() not in u["dokumente"]:
+                        u["dokumente"].append(str(z[ri]).strip())
+                    if mandant not in aufnehmen:
+                        continue
+                    schluessel = f"+{aufnehmen[mandant]}:{mandant}"
                 alt = gefunden.get((schluessel, r["ziel"]))
-                if not alt or datum > alt["datum"]:
-                    gefunden[(schluessel, r["ziel"])] = {"datum": datum, "dokument": str(z[ri]).strip(),
-                                                         "regel": r.get("text"), "status": status}
+                wann = datum or bezug
+                if not alt or wann > alt["datum"]:
+                    gefunden[(schluessel, r["ziel"])] = {"datum": wann, "dokument": str(z[ri]).strip(),
+                                                         "regel": r.get("text"), "status": status, "bis": bis}
 
     zeilen = {}
     for (k, ziel), d in gefunden.items():
-        e = zeilen.setdefault(k, {"zeile": k, "betreuung": liste.zeilen[k], "blatt": liste.blatt_von[k],
-                                  "RL": None, "JB": None})
-        bisher = liste.wert(k, ziel)
+        if k.startswith("+"):  # wird neu angelegt
+            b, name = k[1:].split(":", 1)
+            e = zeilen.setdefault(k, {"zeile": k, "betreuung": name, "blatt": liste.titel[int(b)],
+                                      "neu_anlegen": True, "RL": None, "JB": None})
+            bisher = None
+        else:
+            e = zeilen.setdefault(k, {"zeile": k, "betreuung": liste.zeilen[k], "blatt": liste.blatt_von[k],
+                                      "RL": None, "JB": None})
+            bisher = liste.wert(k, ziel)
         if isinstance(bisher, (datetime, date)):
             bisher = kurzdatum(bisher)
+        leer = bisher in (None, "") or str(bisher).strip().lower() in ANGEFANGEN
         e[ziel] = {
-            "zustand": "vorhanden" if bisher not in (None, "") else "neu",
-            "wert": str(bisher) if bisher not in (None, "") else EINTRAG,
+            "zustand": "neu" if leer else "vorhanden",
+            "wert": EINTRAG if leer else str(bisher),
+            "vorher": "" if bisher in (None, "") or not leer else str(bisher).strip(),
             "dokument": d["dokument"], "regel": d["regel"], "datum": kurzdatum(d["datum"]), "status": d["status"],
             "status_offen": bool(d["status"]) and not any(s in norm(d["status"]) for s in STATUS_ERLEDIGT),
+            "notiz": notiz_fuer(liste, k, d) if leer else "",
         }
 
     koepfe = []
@@ -392,8 +447,9 @@ def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung
         "koepfe": koepfe,
         "spalten": {**(erkannt_erstes or {}), **spalten},
         "regeln": [{**r, "treffer": t, "anzahl": sum(1 for x in t if x["im_jahr"])} for r, t in zip(regeln, treffer_je_regel, strict=True)],
-        "zeilen": sorted(zeilen.values(), key=lambda e: (int(e["zeile"].split(":")[0]), e["betreuung"].lower())),
-        "unbekannt": [{"mandant": m, "dokumente": ds} for m, ds in sorted(unbekannt.items())],
+        "zeilen": sorted(zeilen.values(), key=lambda e: (int(e["zeile"].split(":")[0].lstrip("+")),
+                                                         e["betreuung"].lower())),
+        "unbekannt": [u for _, u in sorted(unbekannt.items())],
     }
 
 
@@ -401,18 +457,43 @@ def excel_offen(pfad: Path):
     return (pfad.parent / ("~$" + pfad.name)).exists() or (pfad.parent / ("~$" + pfad.name[2:])).exists()
 
 
+def notiz_fuer(liste: Mandantenliste, schluessel, fund):
+    """„Schlussbericht zum 03.05.2026“, wenn das Dokument in NOTIZ_BEI steht, die Liste eine Notizspalte hat und die
+    Notiz dort noch nicht steht. Sonst ""."""
+    if not liste.hat_notiz(schluessel):
+        return ""
+    wort = next((w for w in NOTIZ_BEI if vergleichstext(w) in vergleichstext(fund["dokument"])), None)
+    if not wort:
+        return ""
+    text = f"{wort} zum {fund['bis']:%d.%m.%Y}" if fund.get("bis") else f"{wort} vom {fund['datum']:%d.%m.%Y}"
+    bisher = "" if str(schluessel).startswith("+") else str(liste.wert(schluessel, "notiz") or "")
+    return "" if vergleichstext(text) in vergleichstext(bisher) else text
+
+
 def eintragen(liste: Mandantenliste, ergebnis, ausgelassen=()):
-    """Schreibt neue Häkchen („x“) in die Datei. Vorher Sicherungskopie. Gibt (anzahl, sicherung) zurück."""
+    """Schreibt neue Häkchen (EINTRAG, ersetzt „angefangen“) in die Datei. Vorher Sicherungskopie. Gibt (anzahl, sicherung) zurück."""
     if excel_offen(liste.pfad):
         raise RuntimeError("Die Mandantenliste ist in Excel geöffnet. Bitte dort schließen.")
     ausgelassen = {tuple(a) for a in ausgelassen}
     anzahl = 0
     for e in ergebnis["zeilen"]:
-        for art in ZIELE:
+        arten = [a for a in reversed(ZIELE)  # JB zuerst: Notiz „Schlussbericht“ vor „Schlussrechnung“
+                 if e[a] and e[a]["zustand"] == "neu" and (e["zeile"], a) not in ausgelassen]
+        if not arten:
+            continue
+        zeile = e["zeile"]
+        if zeile.startswith("+"):
+            b, name = zeile[1:].split(":", 1)
+            zeile = liste.anlegen(int(b), name)
+        for art in arten:
             f = e[art]
-            if not f or f["zustand"] != "neu" or (e["zeile"], art) in ausgelassen:
-                continue
-            liste.zelle(e["zeile"], art).value = f["wert"]
+            liste.zelle(zeile, art).value = f["wert"]
+            if f.get("notiz"):
+                zelle = liste.zelle(zeile, "notiz")
+                bisher = str(zelle.value or "").strip()
+                datum = f["notiz"].split(" zum ")[-1].split(" vom ")[-1]
+                if datum not in bisher:  # gleiches Datum steht schon da (z. B. Schlussbericht und -rechnung)
+                    zelle.value = f"{bisher}; {f['notiz']}" if bisher else f["notiz"]
             anzahl += 1
     if not anzahl:
         return 0, None

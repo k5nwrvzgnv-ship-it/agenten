@@ -107,6 +107,13 @@
 
   .klein { font-size: 12px; color: var(--sehrleise); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .mark.aus ~ .klein { text-decoration: line-through; }
+  .notiz { display: inline-flex; color: var(--leise); margin-left: 4px; }
+  .notiz svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .unb-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .aufnehmen { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px solid var(--linie); border-radius: 6px; background: var(--bg); color: var(--fg); }
+  .neu-zeile { display: inline-flex; color: var(--blau); margin-right: 6px; vertical-align: -1px; }
+  .neu-zeile svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; }
+  .vorher { font-size: 12px; color: var(--sehrleise); text-decoration: line-through; margin-left: 4px; }
   /* Status, der nicht „versendet“ ist: kleiner gestrichelter Kreis, Status im Tooltip */
   .status { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1.5px dashed var(--leise); flex: none; }
 
@@ -213,6 +220,7 @@
   <symbol id="i-links" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
   <symbol id="i-rechts" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
 </svg>
+  <symbol id="i-notiz" viewBox="0 0 24 24"><path d="M15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9z"/><path d="M15 3v6h6M7 13h8M7 17h5"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-pfeil" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
 </svg>
@@ -286,7 +294,7 @@
 <script>
 const $ = s => document.querySelector(s);
 const zustand = { jahr: new Date().getFullYear(), liste: null, analyse: null, aus: new Set(),
-                  regeln: null, zuordnung: {}, spalten: {}, offen: new Set() };
+                  regeln: null, zuordnung: {}, spalten: {}, offen: new Set(), aufnehmen: {} };
 const ROLLEN = [["mandant", "Betreuung"], ["datum", "Datum"], ["datum2", "Datum, falls leer"], ["status", "Status"]];
 
 async function api(weg, daten, roh) {
@@ -350,7 +358,7 @@ function trefferZeichnen() {
     if (!offen) return;
     const sortiert = [...r.treffer].sort((x, y) => (y.im_jahr && y.gefunden) - (x.im_jahr && x.gefunden));
     liste.innerHTML = `<table><tbody>${sortiert.slice(0, 400).map(t => {
-      const grund = !t.im_jahr ? (t.datum ? "anderes Jahr" : "ohne Datum") : !t.gefunden ? "nicht in der Mandantenliste" : "";
+      const grund = !t.im_jahr ? (t.datum || t.bis ? (t.bis ? `Zeitraum bis ${t.bis}` : "anderes Jahr") : "ohne Datum") : !t.gefunden ? "nicht in der Mandantenliste" : "";
       return `<tr class="${grund ? "weg" : ""}" title="${esc(grund)}">
         <td>${!t.gefunden && t.im_jahr ? '<i class="punkt" role="img" aria-label="nicht in der Mandantenliste"></i> ' : ""}${esc(t.mandant)}</td>
         <td class="doc">${esc(t.dokument)}</td><td class="klein">${esc(t.datum)}</td>
@@ -430,12 +438,12 @@ function zeigen() {
         if (!aus) neu++;
         return `<div class="zelle"><button class="mark ${aus ? "aus" : "neu"}" data-k="${schluessel}" aria-pressed="${!aus}"
                   title="${titel}" aria-label="${art} ${esc(z.betreuung)} ${aus ? "auslassen" : "eintragen"}">${svg("haken", "")}</button>
-                <span class="klein" title="${titel}">${esc(f.datum)}</span>${statusZeichen(f.status, f.status_offen)}</div>`;
+                <span class="klein" title="${titel}">${esc(f.datum)}</span>${f.notiz && !aus ? `<span class="notiz" title="Notiz: ${esc(f.notiz)}">${svg("notiz", "")}</span>` : ""}${f.vorher ? `<span class="vorher" title="war ${esc(f.vorher)}">${esc(f.vorher)}</span>` : ""}${statusZeichen(f.status, f.status_offen)}</div>`;
       }
       return `<div class="zelle"><span class="mark alt" title="steht schon drin">${svg("haken", "")}</span><span class="datum">${esc(f.wert)}</span></div>`;
     };
     const m = z.betreuung.match(/^(.*?)\s*(\d{1,2}\.\d{1,2}\.\d{2,4})?\s*$/);
-    return `<tr><td class="name">${esc(m[1])}${m[2] ? `<small>${m[2]}</small>` : ""}</td>
+    return `<tr><td class="name">${z.neu_anlegen ? `<span class="neu-zeile" title="wird neu angelegt">${svg("plus", "")}</span>` : ""}${esc(m[1])}${m[2] ? `<small>${m[2]}</small>` : ""}</td>
             <td class="sp-feld">${zelle("RL")}</td><td class="sp-feld">${zelle("JB")}</td></tr>`;
   };
   const tabelle = zs => `<table><thead><tr><th>Betreuung</th><th class="sp-feld">RL</th><th class="sp-feld">JB</th></tr></thead>`
@@ -451,8 +459,11 @@ function zeigen() {
   const u = $("#unbekannt");
   u.hidden = !a.unbekannt.length;
   u.querySelector("summary").textContent = `Nicht in der Mandantenliste (${a.unbekannt.length})`;
-  u.querySelector("ul").innerHTML = a.unbekannt.map(x =>
-    `<li>${esc(x.mandant)}<small>${x.dokumente.map(esc).join("<br>")}</small></li>`).join("");
+  u.querySelector("ul").innerHTML = a.unbekannt.map(x => {
+    const wahl = x.aufnehmbar ? `<select class="aufnehmen" data-m="${esc(x.mandant)}" title="In die Mandantenliste aufnehmen" aria-label="${esc(x.mandant)} aufnehmen in">
+      <option value="">–</option>${a.listenblaetter.map((b, i) => `<option value="${i}" ${x.aufnehmen === i ? "selected" : ""}>+ ${esc(b)}</option>`).join("")}</select>` : "";
+    return `<li><div class="unb-kopf"><span>${esc(x.mandant)}</span>${wahl}</div><small>${x.dokumente.map(esc).join("<br>")}</small></li>`;
+  }).join("");
 
   // Spalten (aus dem „···“)
   const f = $("#spalten");
@@ -470,7 +481,7 @@ let lauf = 0;
 async function analysieren() {
   const nr = ++lauf;
   try {
-    const a = await api("analyse", { jahr: zustand.jahr, regeln: zustand.regeln, zuordnung: zustand.zuordnung, spalten: zustand.spalten });
+    const a = await api("analyse", { jahr: zustand.jahr, regeln: zustand.regeln, zuordnung: zustand.zuordnung, spalten: zustand.spalten, aufnehmen: zustand.aufnehmen });
     if (nr !== lauf) return;
     zustand.analyse = a;
     const neueRegeln = !zustand.regeln;
@@ -489,7 +500,7 @@ async function exportLaden(dateien) {
   try {
     for (const [i, datei] of dateien.entries())
       await api(`export?name=${encodeURIComponent(datei.name)}&dazu=${i ? 1 : 0}`, null, await datei.arrayBuffer());
-    zustand.aus.clear(); zustand.offen.clear();
+    zustand.aus.clear(); zustand.offen.clear(); zustand.aufnehmen = {};
     document.querySelectorAll(".regel").forEach(r => r.remove());
   } catch (e) { melden(e.message, true); }
   await analysieren();
@@ -529,6 +540,12 @@ $("#zuordnung").onchange = e => {
   zustand.aus.clear(); analysieren();
 };
 
+$("#unbekannt").onchange = e => {
+  const s = e.target.closest("select.aufnehmen"); if (!s) return;
+  if (s.value === "") delete zustand.aufnehmen[s.dataset.m]; else zustand.aufnehmen[s.dataset.m] = +s.value;
+  analysieren();
+};
+
 $("#tabelle").onclick = e => {
   const b = e.target.closest("button.mark");
   if (!b) return;
@@ -548,7 +565,7 @@ $("#abhaken").onclick = async () => {
   $("#abhaken").disabled = true;
   try {
     const r = await api("abhaken", { jahr: zustand.jahr, regeln: zustand.regeln, zuordnung: zustand.zuordnung, spalten: zustand.spalten,
-                                     ausgelassen: [...zustand.aus].map(k => k.split("|")) });
+                                     ausgelassen: [...zustand.aus].map(k => k.split("|")), aufnehmen: zustand.aufnehmen });
     await analysieren();
     melden(`${r.anzahl} eingetragen`, false, r.anzahl > 0);
   } catch (e) { melden(e.message, true); zeigen(); }
