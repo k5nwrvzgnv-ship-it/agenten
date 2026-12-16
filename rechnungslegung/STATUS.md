@@ -1,53 +1,49 @@
 # Status: rechnungslegung (RL/JB abhaken)
 
 ## Zweck
-Hakt in Jans Mandantenliste (Excel: Betreuung | Monat RL | Wohnform | TG | SV-Erkl. | RL | JB | Amtsgericht | Notiz)
-die Spalten RL und JB ab, sobald der Butler-Export eine versendete Rechnungslegung bzw. einen Bericht zeigt.
+Hakt in Jans Mandantenliste (Excel, Blätter z. B. „Übersicht TC“ und „Übersicht CC“, je Blatt: Betreuung | Monat RL |
+… | RL | JB | …) die Spalten RL und JB ab, wenn der Butler-Export einen passenden Eintrag im gewählten Jahr zeigt.
 Kein Agent: läuft ohne Claude als kleine Maske im Browser auf Jans Mac.
 
 ## Stand (16.12.2026)
-- Fertig und getestet (tests/, 11 Tests, Linter grün): Spaltenerkennung am Inhalt, Abgleich, Eintragen mit
-  Sicherungskopie, Rückgängig. Auf Jans Mac noch nicht gelaufen, mit einem echten Butler-Export noch nicht getestet.
-- Maske 16.12.2026 an den Arbeitsplatz angeglichen (ruhig.css: Inter eingebettet, Weiß/Grau, Blau nur für den
-  Hauptknopf und was er einträgt, Rot nur für „bitte prüfen“). Titel mit Hauptknopf (Symbol + Anzahl) und „···“,
-  darunter leise Zeile Jahr · Liste · Export, Tabelle ohne Karten, Klappen wie „Ohne Ordner“. Bilder in ansicht-neu/
-  (erfundene Testdaten). Wartet auf Jans Freigabe.
-- 16.12.2026 nach Jans Rückmeldung: liest alle Blätter der Mandantenliste („Übersicht TC“, „Übersicht CC“, Spalten
-  je Blatt erkannt), nimmt mehrere Exporte auf einmal (TC und CC zusammen reinziehen), Arten zum An-/Abwählen oben
-  (Auswahl bleibt im Browser gespeichert), je Zelle Kürzel und Berichtsjahr (z. B. „VV 26“, „AB 26“).
+- Umbau nach Jans Vorgabe 16.12.2026 fertig und getestet (tests/, 12 Tests, Linter grün), nur mit erfundenen Daten.
+  Auf Jans Mac und mit echtem Butler-Export noch nicht gelaufen.
+- Bedienung: Export reinziehen (Excel mit beliebig vielen Blättern, oder mehrere Dateien). Unter „Blätter“ je
+  Export-Blatt das Ziel-Blatt der Mandantenliste wählen (Vorschlag über gemeinsame Wörter, „alle Blätter“, „nicht
+  verwenden“). Unter „Filter“ Regeln: Spalte, enthält Text, Ziel RL/JB; Zahl der Treffer im Jahr daneben, ein Klick
+  zeigt die getroffenen Export-Zeilen (anderes Jahr und nicht gefunden durchgestrichen). Vorschau je Blatt, Häkchen
+  per Klick auslassen, ein Knopf trägt ein, Rückgängig über die Meldung.
+- Aussehen wie der Arbeitsplatz (ruhig.css: Inter eingebettet, Weiß/Grau, Blau nur für Hauptknopf und neue Häkchen).
 
 ## Aufbau
-- kern.py: Logik ohne Netz (Export lesen, Spalten erkennen, Abgleich, eintragen). Regeln oben unter EINSTELLUNGEN.
-- app.py: lokaler HTTP-Server auf 127.0.0.1 (Zufallsport), öffnet den Browser, beendet sich 60 s nach Schließen
-  des Fensters. Dateiauswahl der Mandantenliste über den Finder (osascript), Pfad in ~/.rl_jb_abhaken.json.
-- maske.html: die Oberfläche (ohne externe Dateien, Schrift Inter als data-URL eingebettet, Lizenz LIZENZ-OFL.txt).
+- kern.py: Logik ohne Netz. Oben EINSTELLUNGEN: STANDARD_REGELN (erster Start), EINTRAG („x“), Status- und Kopfwörter.
+- app.py: lokaler HTTP-Server auf 127.0.0.1 (Zufallsport), öffnet den Browser, beendet sich 60 s nach Schließen des
+  Fensters. Liste, Regeln, Blattzuordnung und Spalten in ~/.rl_jb_abhaken.json (nicht im Browser: der Port wechselt).
+- maske.html: die Oberfläche (ohne externe Dateien, Schrift Inter als data-URL, Lizenz LIZENZ-OFL.txt).
   Zeichen: blau gefüllt = wird eingetragen, gestrichelt leer = ausgelassen, grau = steht schon drin,
-  gestrichelter Kreis = nur Entwurf, roter Punkt vor der Zeile = bitte prüfen (Grund im Tooltip).
+  kleiner gestrichelter Kreis = Status nicht versendet (z. B. Entwurf), Status im Tooltip.
 - "RL-JB abhaken.command": Start per Doppelklick auf dem Mac (sucht ein Python mit openpyxl, z. B. Anaconda).
 - .venv nur für die Tests; requirements.txt: openpyxl.
 - Sicherungen: Ordner "Sicherungen" neben der Mandantenliste, vor jedem Eintragen eine Kopie.
 
 ## Regeln (kern.py)
-- Zuordnung: Spalte mit Namen + Geburtsdatum, die zur Spalte Betreuung passt (Reihenfolge, Leerzeichen, Akzente egal).
-- Zählt nur mit Status versendet/zugegangen. Sorten (SORTEN in kern.py): RL-Spalte: RL Rechnungslegung,
-  SR Schlussrechnung, VV Vermögensverzeichnis; JB-Spalte: JB Jahres-, AB Anfangs-, SB Schlussbericht.
-- Berichtsjahr: Ende des Zeitraums im Dokumentnamen ("bis 10.07.2026"), sonst Stichtag ("zum 01.03.2026"), sonst
-  Versanddatum. Andere Jahre stehen unter „Übersprungen“.
-- Eintrag: Versanddatum ("gesendet am", sonst Briefdatum). Gefüllte Zellen werden nie überschrieben.
-- Ist die Liste in Excel offen (~$-Datei), wird nicht geschrieben.
+- Zuordnung Mandant: Spalte mit Namen + Geburtsdatum, die zur Spalte Betreuung passt (Reihenfolge, Leerzeichen,
+  Akzente egal); nur im zugeordneten Blatt der Mandantenliste.
+- Regel trifft, wenn der Text in der gewählten Spalte vorkommt (Groß/klein, Akzente, Satzzeichen egal).
+- Jahr: Datum aus „gesendet am“, ist das leer, aus „Briefdatum“ (im ··· unter Spalten änderbar); zählt, wenn es im
+  oben gewählten Jahr liegt. Mehrere Treffer je Mandant und Spalte: der neueste.
+- Eintrag „x“. Gefüllte Zellen werden nie überschrieben. Ist die Liste in Excel offen (~$-Datei), wird nicht geschrieben.
 
 ## Entscheidungen
-- 16.12.2026: Anschreiben "anbei: Jahresbericht ..." versendet, Bericht selbst Entwurf: wird abgehakt, mit ⚠
-  "Entwurf" in der Vorschau (Jan kann es per Klick auslassen).
+- 16.12.2026 (Jan): Status entscheidet nichts, höchstens kleine Markierung. In die Zelle kommt „x“.
+- 16.12.2026 (Jan): Export hat mehrere Blätter (TC, CC), Mandantenliste auch; Zuordnung und Filter wählbar und
+  sichtbar, „so parametrisch wie möglich“.
 - 16.12.2026: Testdaten nur mit erfundenen Namen, echte Mandanten nie ins Repo.
 
 ## Offene Punkte
-1. Jans Freigabe der neuen Maske; danach ansicht-neu/ löschen. Offen bei Jan (16.12. gefragt, nicht beantwortet):
-   was in die Zelle soll (jetzt Versanddatum; Alternative „VV 26“), ob Entwürfe abgehakt werden (jetzt nein).
-2. Erster Lauf auf Jans Mac mit echtem Butler-Export und echter Mandantenliste.
-3. Vorschläge aus der Prüfung, nicht umgesetzt: Auswahl der Statuswerte, die als erledigt zählen; Berichtsjahr aus
-   dem Export vorbelegen; ○ für fällige, noch offene RL laut Monat RL.
-4. Windows: braucht .bat-Start, Windows-Dateidialog und Explorer statt `open` (Jan: erstmal nur Mac).
+1. Erster Lauf auf Jans Mac mit echtem Butler-Export und echter Mandantenliste; Jans Freigabe. Danach ansicht-neu/
+   und RL-JB-abhaken.zip im Ordner löschen (nicht im Repo).
+2. Windows: braucht .bat-Start, Windows-Dateidialog und Explorer statt `open` (Jan: erstmal nur Mac).
 
 ## Gelernte Regeln
 - (noch keine)

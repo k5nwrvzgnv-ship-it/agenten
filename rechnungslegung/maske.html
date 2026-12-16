@@ -105,17 +105,44 @@
   .mark.alt + .datum { color: var(--leise); }
   .mark.entwurf { border-radius: 50%; box-shadow: none; border: 1.5px dashed var(--sehrleise); width: 16px; height: 16px; margin: 1px; }
 
-  .sorte { font-size: 12px; color: var(--sehrleise); white-space: nowrap; cursor: default; }
-  .mark.aus ~ .sorte { text-decoration: line-through; }
+  .klein { font-size: 12px; color: var(--sehrleise); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .mark.aus ~ .klein { text-decoration: line-through; }
+  /* Status, der nicht „versendet“ ist: kleiner gestrichelter Kreis, Status im Tooltip */
+  .status { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1.5px dashed var(--leise); flex: none; }
 
-  /* Arten (Filter): an = grau hinterlegt, aus = gestrichelt wie ein ausgelassenes Häkchen */
-  .sorten { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-  .sorten button { height: 28px; padding: 0 10px; border: 1px dashed var(--linie); border-radius: 6px; background: none;
-    color: var(--sehrleise); font-size: 14px; }
-  .sorten button:hover { color: var(--fg); border-color: var(--sehrleise); }
-  .sorten button[aria-pressed="true"] { border: 1px solid transparent; background: var(--wahl); color: var(--fg); font-weight: 500; }
+  /* Abschnitte: leise Titel wie „Wartet auf dich“ im Arbeitsplatz */
+  .abschnitt { margin-top: 20px; }
+  .abschnitt-titel { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--leise); }
+  .feld { min-height: 32px; padding: 4px 8px; border: 1px solid var(--linie); border-radius: 6px; background: var(--bg);
+    color: var(--fg); font-size: 14px; min-width: 0; }
+  .feld:hover { border-color: var(--sehrleise); }
+  .pfeil { color: var(--sehrleise); display: inline-flex; }
+  .pfeil svg.i { width: 16px; height: 16px; }
+
+  /* Blätter: Export-Blatt -> Blatt der Mandantenliste */
+  .zuordnung { display: flex; flex-wrap: wrap; gap: 6px 24px; }
+  .zuord { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .zuord b { font-weight: 500; }
+
+  /* Regeln: Spalte, enthält Text, Ziel, Treffer (aufklappbar), entfernen */
+  .regeln { display: flex; flex-direction: column; gap: 4px; }
+  .regel { display: grid; grid-template-columns: 150px minmax(0, 1fr) 16px 64px 64px 32px; gap: 8px; align-items: center; }
+  .regel input.feld { width: 100%; }
+  .treffer-knopf { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; height: 32px; padding: 0 6px;
+    border: 0; border-radius: 6px; background: none; color: var(--fg); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .treffer-knopf:hover { background: var(--hover); }
+  .treffer-knopf.null { color: var(--sehrleise); font-weight: 400; }
+  .treffer-knopf svg.i { width: 14px; height: 14px; color: var(--sehrleise); transition: transform .15s; }
+  .treffer-knopf[aria-expanded="true"] svg.i { transform: rotate(90deg); }
+  .treffer { margin: 2px 0 10px; padding: 6px 10px; border-radius: 8px; background: var(--flaeche); font-size: 13px; max-height: 320px; overflow: auto; }
+  .treffer table { margin: 0; }
+  .treffer td, .treffer th { padding: 4px 8px 4px 0; border-color: var(--linie); background: none !important; }
+  .treffer tr.weg td { color: var(--sehrleise); }
+  .treffer tr.weg td:first-child { text-decoration: line-through; }
+  .treffer .doc { overflow-wrap: anywhere; color: var(--leise); }
+  .plus-knopf { align-self: flex-start; margin-top: 2px; }
+
   .blatt-titel { margin: 24px 0 0; font-size: 13px; font-weight: 600; color: var(--leise); }
-  .blatt-titel:first-child { margin-top: 8px; }
 
   .leer { margin: 24px 0 0; font-size: 14px; color: var(--sehrleise); }
 
@@ -158,8 +185,12 @@
     td.name small { display: block; margin: 0; }
     .meta .trenner { display: none; }
   }
+  @media (max-width: 760px) {
+    .regel { grid-template-columns: minmax(0, 1fr) 16px 64px 56px 32px; }
+    .regel select[data-f="spalte"] { grid-column: 1 / -1; }
+  }
   @media (pointer: coarse) {
-    .ikon, .haupt, .meta-knopf, .menue button, .tafel select, .sorten button { min-height: 44px; }
+    .ikon, .haupt, .meta-knopf, .menue button, .tafel select, .feld, .treffer-knopf { min-height: 44px; }
     .ikon { width: 44px; }
     .mark { width: 28px; height: 28px; }
   }
@@ -167,6 +198,7 @@
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
   <symbol id="i-tabelle" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 9v12"/></symbol>
@@ -181,6 +213,9 @@
   <symbol id="i-links" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
   <symbol id="i-rechts" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
 </svg>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-pfeil" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+</svg>
 
 <div class="seite">
   <header class="kopf">
@@ -191,7 +226,7 @@
         <button class="ikon" id="menueKnopf" title="Mehr" aria-label="Mehr" aria-haspopup="menu" aria-expanded="false">
           <svg class="i"><use href="#i-mehr"/></svg></button>
         <div class="menue" id="menue" role="menu" hidden>
-          <button role="menuitem" data-tun="export"><svg class="i"><use href="#i-datei"/></svg>Andere Exporte</button>
+          <button role="menuitem" data-tun="export"><svg class="i"><use href="#i-datei"/></svg>Anderer Export</button>
           <button role="menuitem" data-tun="liste"><svg class="i"><use href="#i-tabelle"/></svg>Andere Mandantenliste</button>
           <button role="menuitem" data-tun="spalten"><svg class="i"><use href="#i-spalten"/></svg>Spalten zuordnen</button>
           <button role="menuitem" data-tun="sicherungen"><svg class="i"><use href="#i-ordner"/></svg>Sicherungen öffnen</button>
@@ -199,7 +234,7 @@
       </div>
     </div>
     <div class="meta">
-      <span class="jahr" role="group" aria-label="Berichtsjahr" title="Berichtsjahr">
+      <span class="jahr" role="group" aria-label="Jahr" title="Jahr">
         <button class="ikon" id="jahrMinus" title="Vorjahr" aria-label="Vorjahr"><svg class="i"><use href="#i-links"/></svg></button>
         <output id="jahr" aria-live="polite"></output>
         <button class="ikon" id="jahrPlus" title="Folgejahr" aria-label="Folgejahr"><svg class="i"><use href="#i-rechts"/></svg></button>
@@ -207,9 +242,8 @@
       <span class="trenner" aria-hidden="true">·</span>
       <button class="meta-knopf" id="listeKnopf"><svg class="i"><use href="#i-tabelle"/></svg><span id="listeName"></span><i class="punkt" id="listeOffen" hidden></i></button>
       <span class="trenner" id="exportTrenner" aria-hidden="true" hidden>·</span>
-      <button class="meta-knopf" id="exportKnopf" title="Andere Exporte" aria-label="Andere Exporte" hidden><svg class="i"><use href="#i-datei"/></svg><span id="exportName"></span></button>
+      <button class="meta-knopf" id="exportKnopf" title="Anderer Export" aria-label="Anderer Export" hidden><svg class="i"><use href="#i-datei"/></svg><span id="exportName"></span></button>
     </div>
-    <div class="sorten" id="sorten" role="group" aria-label="Arten" hidden></div>
   </header>
 
   <main>
@@ -224,10 +258,21 @@
       <form class="tafel" id="spalten" hidden>
         <button type="button" class="ikon zu" id="spaltenZu" title="Schließen" aria-label="Schließen"><svg class="i"><use href="#i-x"/></svg></button>
       </form>
+
+      <div class="abschnitt">
+        <h2 class="abschnitt-titel">Blätter</h2>
+        <div class="zuordnung" id="zuordnung"></div>
+      </div>
+
+      <div class="abschnitt">
+        <h2 class="abschnitt-titel">Filter</h2>
+        <div class="regeln" id="regeln"></div>
+        <button type="button" class="ikon plus-knopf" id="regelPlus" title="Filter hinzufügen" aria-label="Filter hinzufügen"><svg class="i"><use href="#i-plus"/></svg></button>
+      </div>
+
       <div id="tabelle"></div>
       <div class="klappen">
         <details class="mehr" id="unbekannt" hidden><summary></summary><ul></ul></details>
-        <details class="mehr" id="uebersprungen" hidden><summary></summary><ul></ul></details>
       </div>
     </section>
   </main>
@@ -240,10 +285,9 @@
 
 <script>
 const $ = s => document.querySelector(s);
-const zustand = { jahr: new Date().getFullYear(), liste: null, analyse: null, spalten: null, aus: new Set(),
-                  sorten: JSON.parse(localStorage.getItem("sorten") || "null") };
-const ROLLEN = [["mandant", "Betreuung"], ["dokument", "Dokument"], ["status", "Status"],
-                ["versand", "Versanddatum"], ["versand2", "Datum, falls leer"]];
+const zustand = { jahr: new Date().getFullYear(), liste: null, analyse: null, aus: new Set(),
+                  regeln: null, zuordnung: {}, spalten: {}, offen: new Set() };
+const ROLLEN = [["mandant", "Betreuung"], ["datum", "Datum"], ["datum2", "Datum, falls leer"], ["status", "Status"]];
 
 async function api(weg, daten, roh) {
   const r = await fetch("/api/" + weg, {
@@ -268,9 +312,85 @@ function melden(text, fehler = false, rueck = false) {
 }
 
 const svg = (id, kl = "i") => `<svg class="${kl}"><use href="#i-${id}"/></svg>`;
-const sorte = f => f.sorte ? `<span class="sorte" title="${esc(f.dokument)}">${f.sorte} ${String(f.jahr ?? "").slice(-2)}</span>` : "";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const statusZeichen = (status, offen) => offen ? `<i class="status" title="${esc(status)}" role="img" aria-label="${esc(status)}"></i>` : "";
 
+// ------------------------------------------------------------ Filter (Regeln)
+function regelnZeichnen() {
+  const a = zustand.analyse;
+  if (!a || !zustand.regeln) return;
+  const koepfe = a.koepfe.map(k => k.name);
+  $("#regeln").innerHTML = zustand.regeln.map((r, n) => {
+    const spalten = (koepfe.includes(r.spalte) || !r.spalte ? koepfe : [r.spalte, ...koepfe])
+      .map(k => `<option ${k === r.spalte ? "selected" : ""}>${esc(k)}</option>`).join("");
+    return `<div class="regel" data-n="${n}">
+        <select class="feld" data-f="spalte" aria-label="Spalte">${spalten}</select>
+        <input class="feld" data-f="text" value="${esc(r.text)}" aria-label="enthält" spellcheck="false">
+        <span class="pfeil" aria-hidden="true">${svg("pfeil")}</span>
+        <select class="feld" data-f="ziel" aria-label="abhaken in">${["RL", "JB"].map(z => `<option ${z === r.ziel ? "selected" : ""}>${z}</option>`).join("")}</select>
+        <button type="button" class="treffer-knopf" data-treffer aria-expanded="${zustand.offen.has(n)}" title="Treffer"><span></span>${svg("rechts")}</button>
+        <button type="button" class="ikon" data-weg title="Filter entfernen" aria-label="Filter entfernen">${svg("x")}</button>
+      </div><div class="treffer" data-liste="${n}" tabindex="0" hidden></div>`;
+  }).join("");
+  trefferZeichnen();
+}
+
+function trefferZeichnen() {
+  const a = zustand.analyse;
+  (a.regeln || []).forEach((r, n) => {
+    const knopf = document.querySelector(`.regel[data-n="${n}"] [data-treffer]`);
+    const liste = document.querySelector(`.treffer[data-liste="${n}"]`);
+    if (!knopf) return;
+    knopf.querySelector("span").textContent = r.anzahl;
+    knopf.classList.toggle("null", !r.anzahl);
+    knopf.title = `${r.anzahl} Treffer in ${zustand.jahr}` + (r.treffer.length > r.anzahl ? `, ${r.treffer.length - r.anzahl} weitere` : "");
+    const offen = zustand.offen.has(n) && r.treffer.length;
+    knopf.setAttribute("aria-expanded", String(!!offen));
+    liste.hidden = !offen;
+    if (!offen) return;
+    const sortiert = [...r.treffer].sort((x, y) => (y.im_jahr && y.gefunden) - (x.im_jahr && x.gefunden));
+    liste.innerHTML = `<table><tbody>${sortiert.slice(0, 400).map(t => {
+      const grund = !t.im_jahr ? (t.datum ? "anderes Jahr" : "ohne Datum") : !t.gefunden ? "nicht in der Mandantenliste" : "";
+      return `<tr class="${grund ? "weg" : ""}" title="${esc(grund)}">
+        <td>${!t.gefunden && t.im_jahr ? '<i class="punkt" role="img" aria-label="nicht in der Mandantenliste"></i> ' : ""}${esc(t.mandant)}</td>
+        <td class="doc">${esc(t.dokument)}</td><td class="klein">${esc(t.datum)}</td>
+        <td>${statusZeichen(t.status, t.status && !/versendet|zugegangen|verschickt|gesendet/i.test(t.status))}</td>
+        <td class="klein">${esc(t.blatt)}</td></tr>`;
+    }).join("")}</tbody></table>`;
+  });
+}
+
+let regelUhr;
+function regelGeaendert(sofort) {
+  clearTimeout(regelUhr);
+  regelUhr = setTimeout(() => { zustand.aus.clear(); analysieren(); }, sofort ? 0 : 350);
+}
+$("#regeln").addEventListener("input", e => {
+  const feld = e.target.closest("[data-f]"); if (!feld) return;
+  zustand.regeln[+feld.closest(".regel").dataset.n][feld.dataset.f] = feld.value;
+  regelGeaendert(feld.tagName === "SELECT");
+});
+$("#regeln").addEventListener("click", e => {
+  const zeile = e.target.closest(".regel"); if (!zeile) return;
+  const n = +zeile.dataset.n;
+  if (e.target.closest("[data-treffer]")) {
+    zustand.offen.has(n) ? zustand.offen.delete(n) : zustand.offen.add(n);
+    trefferZeichnen();
+  }
+  if (e.target.closest("[data-weg]")) {
+    zustand.regeln.splice(n, 1);
+    zustand.offen = new Set([...zustand.offen].filter(i => i !== n).map(i => (i > n ? i - 1 : i)));
+    regelnZeichnen(); regelGeaendert(true);
+  }
+});
+$("#regelPlus").onclick = () => {
+  const spalte = zustand.regeln[0]?.spalte || zustand.analyse.spalten.dokument || zustand.analyse.koepfe[0]?.name;
+  zustand.regeln.push({ spalte, text: "", ziel: "RL" });
+  regelnZeichnen();
+  document.querySelector(`.regel[data-n="${zustand.regeln.length - 1}"] input`).focus();
+};
+
+// ------------------------------------------------------------------- Anzeige
 function zeigen() {
   const a = zustand.analyse;
   $("#jahr").textContent = zustand.jahr;
@@ -287,42 +407,42 @@ function zeigen() {
   if (!a) return;
 
   $("#exportName").textContent = a.exporte.join(" + ");
-  const an = new Set(zustand.sorten || a.sorten.map(s => s.kuerzel));
-  $("#sorten").hidden = false;
-  $("#sorten").innerHTML = a.sorten.map(s =>
-    `<button type="button" data-s="${s.kuerzel}" aria-pressed="${an.has(s.kuerzel)}" title="${s.kuerzel}">${esc(s.name)}</button>`).join("");
+
+  // Blätter
+  const ziele = a.listenblaetter.map((t, i) => [String(i), t]).concat([["-1", "alle Blätter"], ["", "nicht verwenden"]]);
+  $("#zuordnung").innerHTML = a.export_blaetter.map(b => {
+    const wert = b.zuordnung === null ? "" : String(b.zuordnung);
+    return `<label class="zuord"><b>${esc(b.name)}</b><span class="pfeil" aria-hidden="true">${svg("pfeil")}</span>
+      <select class="feld" data-blatt="${esc(b.name)}" aria-label="${esc(b.name)} gehört zu">${ziele.map(([v, t]) =>
+        `<option value="${v}" ${v === wert ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
+  }).join("");
+
+  // Vorschau je Blatt der Mandantenliste
   let neu = 0;
   const zeile = z => {
-    const hinweise = [];
     const zelle = art => {
       const f = z[art];
       if (!f) return "";
       const schluessel = z.zeile + "|" + art;
+      const titel = esc(`${f.regel}: ${f.dokument}`);
       if (f.zustand === "neu") {
         const aus = zustand.aus.has(schluessel);
         if (!aus) neu++;
-        if (f.pruefen) hinweise.push(`${art}: ${f.pruefen}`);
         return `<div class="zelle"><button class="mark ${aus ? "aus" : "neu"}" data-k="${schluessel}" aria-pressed="${!aus}"
-                  title="${esc(f.dokument)}" aria-label="${art} ${esc(z.betreuung)} ${aus ? "auslassen" : "eintragen"}">${svg("haken", "")}</button>
-                <span class="datum">${esc(f.wert)}</span>${sorte(f)}</div>`;
+                  title="${titel}" aria-label="${art} ${esc(z.betreuung)} ${aus ? "auslassen" : "eintragen"}">${svg("haken", "")}</button>
+                <span class="klein" title="${titel}">${esc(f.datum)}</span>${statusZeichen(f.status, f.status_offen)}</div>`;
       }
-      if (f.zustand === "vorhanden")
-        return `<div class="zelle"><span class="mark alt" title="steht schon drin">${svg("haken", "")}</span><span class="datum">${esc(f.wert)}</span></div>`;
-      return `<div class="zelle"><span class="mark entwurf" title="Entwurf: ${esc(f.dokument)}" role="img" aria-label="Entwurf"></span>${sorte(f)}</div>`;
+      return `<div class="zelle"><span class="mark alt" title="steht schon drin">${svg("haken", "")}</span><span class="datum">${esc(f.wert)}</span></div>`;
     };
-    const rl = zelle("RL"), jb = zelle("JB");
     const m = z.betreuung.match(/^(.*?)\s*(\d{1,2}\.\d{1,2}\.\d{2,4})?\s*$/);
-    const punkt = hinweise.length
-      ? `<i class="punkt" title="${esc(hinweise.join(" · "))}" role="img" aria-label="bitte prüfen: ${esc(hinweise.join(" · "))}"></i>` : "";
-    return `<tr><td class="sp-punkt">${punkt}</td><td class="name">${esc(m[1])}${m[2] ? `<small>${m[2]}</small>` : ""}</td>
-            <td class="sp-feld">${rl}</td><td class="sp-feld">${jb}</td></tr>`;
+    return `<tr><td class="name">${esc(m[1])}${m[2] ? `<small>${m[2]}</small>` : ""}</td>
+            <td class="sp-feld">${zelle("RL")}</td><td class="sp-feld">${zelle("JB")}</td></tr>`;
   };
-  const tabelle = zs => `<table><thead><tr><th class="sp-punkt"><span class="unsichtbar">Prüfen</span></th><th>Betreuung</th>`
-    + `<th class="sp-feld">RL</th><th class="sp-feld">JB</th></tr></thead><tbody>${zs.map(zeile).join("")}</tbody></table>`;
-  const mitTitel = a.blaetter.length > 1;
-  const teile = a.blaetter.map(b => [b, a.zeilen.filter(z => z.blatt === b)]).filter(([, zs]) => zs.length)
-    .map(([b, zs]) => (mitTitel ? `<h2 class="blatt-titel">${esc(b)}</h2>` : "") + tabelle(zs));
-  $("#tabelle").innerHTML = teile.length ? teile.join("") : `<p class="leer">Nichts Versendetes für ${zustand.jahr}.</p>`;
+  const tabelle = zs => `<table><thead><tr><th>Betreuung</th><th class="sp-feld">RL</th><th class="sp-feld">JB</th></tr></thead>`
+    + `<tbody>${zs.map(zeile).join("")}</tbody></table>`;
+  const teile = a.listenblaetter.map(b => [b, a.zeilen.filter(z => z.blatt === b)]).filter(([, zs]) => zs.length)
+    .map(([b, zs]) => `<h2 class="blatt-titel">${esc(b)}</h2>` + tabelle(zs));
+  $("#tabelle").innerHTML = teile.length ? teile.join("") : `<p class="leer">Keine Treffer in ${zustand.jahr}.</p>`;
 
   $("#anzahl").textContent = neu;
   $("#abhaken").disabled = neu === 0;
@@ -334,28 +454,33 @@ function zeigen() {
   u.querySelector("ul").innerHTML = a.unbekannt.map(x =>
     `<li>${esc(x.mandant)}<small>${x.dokumente.map(esc).join("<br>")}</small></li>`).join("");
 
-  const ue = $("#uebersprungen");
-  ue.hidden = !a.uebersprungen.length;
-  ue.querySelector("summary").textContent = `Übersprungen (${a.uebersprungen.length})`;
-  ue.querySelector("ul").innerHTML = a.uebersprungen.map(x =>
-    `<li>${esc(x.mandant)} <span style="color:var(--leise)">· ${esc(x.grund)}</span><small>${esc(x.dokument)}</small></li>`).join("");
-  if (["mandant", "dokument"].some(k => a.spalten[k] == null)) $("#spalten").hidden = false;
-
-  // Spaltenzuordnung
+  // Spalten (aus dem „···“)
   const f = $("#spalten");
   f.querySelectorAll("label").forEach(l => l.remove());
   for (const [rolle, titel] of ROLLEN) {
-    const opt = ['<option value="">–</option>'].concat(a.koepfe.map((k, i) =>
-      `<option value="${i}" ${a.spalten[rolle] === i ? "selected" : ""}>${esc(k.name)}${k.beispiel ? " · " + esc(k.beispiel) : ""}</option>`));
+    const gewaehlt = zustand.spalten[rolle] || "";
+    const opt = [`<option value="">automatisch${a.spalten[rolle] ? ": " + esc(a.spalten[rolle]) : ""}</option>`].concat(a.koepfe.map(k =>
+      `<option value="${esc(k.name)}" ${k.name === gewaehlt ? "selected" : ""}>${esc(k.name)}${k.beispiel ? " · " + esc(k.beispiel) : ""}</option>`));
     f.insertAdjacentHTML("beforeend", `<label>${titel}<select name="${rolle}">${opt.join("")}</select></label>`);
   }
+  if (!a.spalten.mandant) f.hidden = false;
 }
 
+let lauf = 0;
 async function analysieren() {
+  const nr = ++lauf;
   try {
-    zustand.analyse = await api("analyse", { jahr: zustand.jahr, spalten: zustand.spalten, sorten: zustand.sorten });
-  } catch (e) { zustand.analyse = null; melden(e.message, true); }
-  zeigen();
+    const a = await api("analyse", { jahr: zustand.jahr, regeln: zustand.regeln, zuordnung: zustand.zuordnung, spalten: zustand.spalten });
+    if (nr !== lauf) return;
+    zustand.analyse = a;
+    const neueRegeln = !zustand.regeln;
+    if (neueRegeln) zustand.regeln = a.regeln.map(({ spalte, text, ziel }) => ({ spalte, text, ziel }));
+    zeigen();
+    neueRegeln || !document.querySelector(".regel") ? regelnZeichnen() : trefferZeichnen();
+  } catch (e) {
+    if (nr !== lauf) return;
+    zustand.analyse = null; melden(e.message, true); zeigen();
+  }
 }
 
 async function exportLaden(dateien) {
@@ -364,7 +489,8 @@ async function exportLaden(dateien) {
   try {
     for (const [i, datei] of dateien.entries())
       await api(`export?name=${encodeURIComponent(datei.name)}&dazu=${i ? 1 : 0}`, null, await datei.arrayBuffer());
-    zustand.spalten = null; zustand.aus.clear();
+    zustand.aus.clear(); zustand.offen.clear();
+    document.querySelectorAll(".regel").forEach(r => r.remove());
   } catch (e) { melden(e.message, true); }
   await analysieren();
 }
@@ -396,14 +522,11 @@ $("#listeKnopf").onclick = listeWaehlen;
 $("#ohneListe").onclick = listeWaehlen;
 $("#exportKnopf").onclick = () => $("#datei").click();
 $("#datei").onchange = e => { exportLaden(e.target.files); e.target.value = ""; };
-$("#sorten").onclick = e => {
-  const b = e.target.closest("button[data-s]"); if (!b) return;
-  const an = new Set(zustand.sorten || zustand.analyse.sorten.map(s => s.kuerzel));
-  an.has(b.dataset.s) ? an.delete(b.dataset.s) : an.add(b.dataset.s);
-  zustand.sorten = zustand.analyse.sorten.map(s => s.kuerzel).filter(k => an.has(k));
-  localStorage.setItem("sorten", JSON.stringify(zustand.sorten));
-  zustand.aus.clear();
-  analysieren().then(() => document.querySelector(`#sorten [data-s="${b.dataset.s}"]`)?.focus());
+
+$("#zuordnung").onchange = e => {
+  const s = e.target.closest("select[data-blatt]"); if (!s) return;
+  zustand.zuordnung[s.dataset.blatt] = s.value === "" ? null : +s.value;
+  zustand.aus.clear(); analysieren();
 };
 
 $("#tabelle").onclick = e => {
@@ -415,7 +538,7 @@ $("#tabelle").onclick = e => {
 };
 
 $("#spalten").onchange = () => {
-  zustand.spalten = Object.fromEntries([...new FormData($("#spalten"))]);
+  zustand.spalten = Object.fromEntries([...new FormData($("#spalten"))].filter(([, v]) => v));
   zustand.aus.clear();
   analysieren();
 };
@@ -424,7 +547,7 @@ $("#spaltenZu").onclick = () => ($("#spalten").hidden = true);
 $("#abhaken").onclick = async () => {
   $("#abhaken").disabled = true;
   try {
-    const r = await api("abhaken", { jahr: zustand.jahr, spalten: zustand.spalten,
+    const r = await api("abhaken", { jahr: zustand.jahr, regeln: zustand.regeln, zuordnung: zustand.zuordnung, spalten: zustand.spalten,
                                      ausgelassen: [...zustand.aus].map(k => k.split("|")) });
     await analysieren();
     melden(`${r.anzahl} eingetragen`, false, r.anzahl > 0);
@@ -432,7 +555,8 @@ $("#abhaken").onclick = async () => {
 };
 $("#rueckgaengig").onclick = rueckgaengig;
 document.addEventListener("keydown", e => {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !$("#rueckgaengig").hidden && !$("#meldung").hidden) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !$("#rueckgaengig").hidden && !$("#meldung").hidden
+      && !e.target.closest("input")) {
     e.preventDefault(); rueckgaengig();
   }
 });
@@ -479,7 +603,10 @@ addEventListener("drop", e => {
 });
 
 // Start
-api("stand").then(s => { zustand.liste = s.liste; zeigen(); }).catch(e => melden(e.message, true));
+api("stand").then(s => {
+  Object.assign(zustand, { liste: s.liste, regeln: s.regeln, zuordnung: s.zuordnung || {}, spalten: s.spalten || {} });
+  zeigen();
+}).catch(e => melden(e.message, true));
 setInterval(() => api("ping").catch(() => {}), 10000);
 zeigen();
 </script>

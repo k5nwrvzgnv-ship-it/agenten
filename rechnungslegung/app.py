@@ -102,11 +102,13 @@ class Handler(BaseHTTPRequestHandler):
         return {}
 
     def api_stand(self, url):
-        p = einstellungen().get("liste")
+        e = einstellungen()
+        p = e.get("liste")
         ok = bool(p and Path(p).exists())
         return {"liste": {"pfad": p, "name": Path(p).name, "offen": kern.excel_offen(Path(p))} if ok else None,
                 "jahr": date.today().year,
-                "sicherung": bool(zustand["sicherung"])}
+                "sicherung": bool(zustand["sicherung"]),
+                "regeln": e.get("regeln"), "zuordnung": e.get("zuordnung") or {}, "spalten": e.get("spalten") or {}}
 
     def api_liste(self, url):
         daten = json.loads(self.koerper() or b"{}")
@@ -136,12 +138,13 @@ class Handler(BaseHTTPRequestHandler):
         liste = liste_laden()
         if not liste:
             raise Antwort(409, "Keine Mandantenliste gewählt.")
-        spalten = daten.get("spalten")
-        if spalten:
-            spalten = {k: (int(v) if v not in (None, "") else None) for k, v in spalten.items()}
-        sorten = daten.get("sorten")
-        return liste, kern.abgleichen(zustand["exporte"], liste, int(daten.get("jahr") or date.today().year), spalten,
-                                      set(sorten) if sorten is not None else None)
+        # Regeln, Blattzuordnung und Spalten gelten auch beim nächsten Start (in ~/.rl_jb_abhaken.json)
+        merken = {k: daten[k] for k in ("regeln", "zuordnung", "spalten") if daten.get(k) is not None}
+        if merken:
+            einstellung_speichern(**merken)
+        e = einstellungen()
+        return liste, kern.abgleichen(zustand["exporte"], liste, int(daten.get("jahr") or date.today().year),
+                                      e.get("regeln"), e.get("zuordnung"), e.get("spalten"))
 
     def api_analyse(self, url):
         liste, ergebnis = self.abgleich(json.loads(self.koerper() or b"{}"))

@@ -1,10 +1,9 @@
-"""Tests für kern.py: Spaltenerkennung, Abgleich, Eintragen mit Sicherung. Alle Namen sind erfunden."""
+"""Tests für kern.py: Blätter, Regeln, Zuordnung, Eintragen mit Sicherung. Alle Namen sind erfunden."""
 
 import csv
 import io
 import tempfile
 import unittest
-from datetime import datetime
 from pathlib import Path
 
 import openpyxl
@@ -60,26 +59,27 @@ class Grundlage(unittest.TestCase):
         self.pfad = self.ordner / "Mandantenliste.xlsx"
         wb.save(self.pfad)
 
-    def ergebnis(self, inhalt, name, jahr=2026):
+    def ergebnis(self, inhalt, name, jahr=2026, **kw):
         liste = kern.Mandantenliste(self.pfad)
-        return liste, kern.abgleichen(kern.Export(inhalt, name), liste, jahr)
+        return liste, kern.abgleichen(kern.Export(inhalt, name), liste, jahr, **kw)
 
     @staticmethod
     def kurz(ergebnis):
-        return {z["betreuung"].split()[0]: {a: (z[a]["zustand"], z[a]["wert"]) if z[a] else None for a in ("RL", "JB")}
+        return {z["betreuung"].split()[0]: {a: (z[a]["zustand"], z[a]["datum"]) if z[a] else None for a in ("RL", "JB")}
                 for z in ergebnis["zeilen"]}
 
 
 class TestErkennung(Grundlage):
     ERWARTET = {
         "Muster": {"RL": ("neu", "26.11.26"), "JB": ("neu", "13.12.26")},
-        "Beispiel": {"RL": None, "JB": ("vorhanden", "x")},
+        "Beispiel": {"RL": None, "JB": ("vorhanden", "13.12.26")},
         "Probe": {"RL": ("neu", "10.12.26"), "JB": ("neu", "10.12.26")},
     }
 
     def test_xlsx_mit_kopf(self):
         _, e = self.ergebnis(als_xlsx(export_zeilen()), "export.xlsx")
         self.assertEqual(self.kurz(e), self.ERWARTET)
+        self.assertEqual(e["regeln"][0]["spalte"], "Dateiname")
 
     def test_csv_semikolon_cp1252(self):
         _, e = self.ergebnis(als_csv(export_zeilen(), ";", "cp1252"), "export.csv")
@@ -96,17 +96,23 @@ class TestErkennung(Grundlage):
         _, e = self.ergebnis(als_csv(zeilen), "export.csv")
         self.assertEqual(self.kurz(e), self.ERWARTET)
 
-    def test_hinweise(self):
+    def test_treffer_unbekannt_und_status(self):
         _, e = self.ergebnis(als_xlsx(export_zeilen()), "export.xlsx")
-        probe = next(z for z in e["zeilen"] if z["betreuung"].startswith("Probe"))
-        self.assertIn("Entwurf", probe["JB"]["pruefen"])
         self.assertEqual([u["mandant"] for u in e["unbekannt"]], ["Fremd Max 01.01.1950"])
-        self.assertEqual([(u["mandant"], u["grund"]) for u in e["uebersprungen"]],
-                         [("Test Erna 07.08.1938", "Jahr 2024")])
+        jb = next(r for r in e["regeln"] if r["text"] == "Jahresbericht")
+        erna = next(t for t in jb["treffer"] if t["mandant"].startswith("Test"))
+        self.assertFalse(erna["im_jahr"])  # 2025 versendet
+        self.assertTrue(any("Entwurf" in t["status"] for t in jb["treffer"]))
+        self.assertEqual(jb["anzahl"], 5)
 
     def test_anderes_jahr(self):
-        _, e = self.ergebnis(als_xlsx(export_zeilen()), "export.xlsx", jahr=2024)
+        _, e = self.ergebnis(als_xlsx(export_zeilen()), "export.xlsx", jahr=2025)
         self.assertEqual(self.kurz(e), {"Test": {"RL": None, "JB": ("neu", "10.02.25")}})
+
+    def test_eigene_regel(self):
+        regeln = [{"spalte": "Dateiname", "text": "rechnungslegung mit buchungslisten", "ziel": "RL"}]
+        _, e = self.ergebnis(als_xlsx(export_zeilen()), "export.xlsx", regeln=regeln)
+        self.assertEqual(self.kurz(e), {"Muster": {"RL": ("neu", "26.11.26"), "JB": None}})
 
 
 class TestEintragen(Grundlage):
@@ -118,8 +124,8 @@ class TestEintragen(Grundlage):
         self.assertTrue(sicherung.exists())
         ws = openpyxl.load_workbook(self.pfad).active
         werte = {r[0].split()[0]: (r[5], r[6]) for r in ws.iter_rows(min_row=2, values_only=True)}
-        self.assertEqual(werte["Probe"], (None, datetime(2026, 12, 10)))
-        self.assertEqual(werte["Muster"], (datetime(2026, 11, 26), datetime(2026, 12, 13)))
+        self.assertEqual(werte["Probe"], (None, "x"))
+        self.assertEqual(werte["Muster"], ("x", "x"))
         self.assertEqual(werte["Beispiel"], (None, "x"))
         alt = openpyxl.load_workbook(sicherung).active
         self.assertIsNone(alt.cell(5, 6).value)
@@ -139,8 +145,8 @@ class TestEintragen(Grundlage):
             kern.Mandantenliste(falsch)
 
 
-class TestZweiBlaetterZweiExporte(unittest.TestCase):
-    """Mandantenliste mit „Übersicht TC“ und „Übersicht CC“, je ein Butler-Export; Spalten je Blatt anders."""
+class TestBlaetter(unittest.TestCase):
+    """Export mit Blättern TC und CC, Mandantenliste mit „Übersicht TC“ und „Übersicht CC“ (Spalten je Blatt anders)."""
 
     def setUp(self):
         self.ordner = Path(tempfile.mkdtemp())
@@ -156,39 +162,43 @@ class TestZweiBlaetterZweiExporte(unittest.TestCase):
         cc.append(["Neu Hanna 02.02.1990", "03"])
         self.pfad = self.ordner / "Mandantenliste.xlsx"
         wb.save(self.pfad)
-        tc_zeilen = [KOPF, ["Jahresbericht vom 11.07.2025 bis 10.07.2026", "", "", "", "Muster Anna 01.02.1960",
-                            "versendet; aktiv", "", "13.12.26", ""]]
-        cc_zeilen = [KOPF,
-                     ["Rechnungslegung vom 15.09.2025 bis 14.09.2026", "", "", "", "Probe Karl 05.06.1945",
-                      "versendet; aktiv", "", "09.12.26", "10.12.26"],
-                     ["Vermögensverzeichnis zum 01.03.2026", "", "", "", "Neu Hanna 02.02.1990",
-                      "versendet; aktiv", "", "20.03.26", ""],
-                     ["Anfangsbericht", "", "", "", "Neu Hanna 02.02.1990", "versendet; aktiv", "", "20.03.26", ""]]
-        self.exporte = [kern.Export(als_xlsx(tc_zeilen), "TC.xlsx"), kern.Export(als_csv(cc_zeilen), "CC.csv")]
+        ex = openpyxl.Workbook()
+        b1 = ex.active
+        b1.title = "TC"
+        for z in [KOPF, ["Jahresbericht vom 11.07.2025 bis 10.07.2026", "Jahresbericht.pdf", "", "", "Muster Anna 01.02.1960",
+                         "versendet; aktiv", "", "13.12.26", ""]]:
+            b1.append(z)
+        b2 = ex.create_sheet("CC")
+        for z in [KOPF,
+                  ["Rechnungslegung", "Rechnungslegung mit Buchungslisten.pdf", "", "", "Probe Karl 05.06.1945",
+                   "versendet; aktiv", "", "09.12.26", "10.12.26"],
+                  ["VV", "Vermögensverzeichnis zum 01.03.2026.pdf", "", "", "Neu Hanna 02.02.1990", "Entwurf; aktiv", "",
+                   "20.03.26", ""],
+                  ["AB", "Anfangsbericht.pdf", "", "", "Neu Hanna 02.02.1990", "versendet; aktiv", "", "20.03.26", ""]]:
+            b2.append(z)
+        puffer = io.BytesIO()
+        ex.save(puffer)
+        self.export = kern.Export(puffer.getvalue(), "Butler.xlsx")
 
-    def test_beide_blaetter_beide_exporte(self):
+    def test_blaetter_zuordnen_und_eintragen(self):
         liste = kern.Mandantenliste(self.pfad)
-        self.assertEqual([ws.title for ws, _, _ in liste.blaetter], ["Übersicht TC", "Übersicht CC"])
-        e = kern.abgleichen(self.exporte, liste, 2026)
+        e = kern.abgleichen(self.export, liste, 2026)
+        self.assertEqual([(b["name"], b["zuordnung"]) for b in e["export_blaetter"]], [("TC", 0), ("CC", 1)])
         self.assertEqual(e["unbekannt"], [])
-        kurz = {z["betreuung"].split()[0]: (z["blatt"], {a: (z[a]["sorte"], z[a]["jahr"]) for a in ("RL", "JB") if z[a]})
-                for z in e["zeilen"]}
-        self.assertEqual(kurz, {
-            "Muster": ("Übersicht TC", {"JB": ("JB", 2026)}),
-            "Probe": ("Übersicht CC", {"RL": ("RL", 2026)}),
-            "Neu": ("Übersicht CC", {"RL": ("VV", 2026), "JB": ("AB", 2026)}),
-        })
-        anzahl, _ = kern.eintragen(liste, e)
-        self.assertEqual(anzahl, 4)
+        kurz = {z["betreuung"].split()[0]: (z["blatt"], sorted(a for a in ("RL", "JB") if z[a])) for z in e["zeilen"]}
+        self.assertEqual(kurz, {"Muster": ("Übersicht TC", ["JB"]), "Probe": ("Übersicht CC", ["RL"]),
+                                "Neu": ("Übersicht CC", ["JB", "RL"])})
+        neu = next(z for z in e["zeilen"] if z["betreuung"].startswith("Neu"))
+        self.assertTrue(neu["RL"]["status_offen"])  # Entwurf: nur markiert, trotzdem abgehakt
+        self.assertEqual(kern.eintragen(liste, e)[0], 4)
         cc = openpyxl.load_workbook(self.pfad)["Übersicht CC"]
-        self.assertEqual((cc.cell(3, 3).value, cc.cell(4, 3).value, cc.cell(4, 4).value),
-                         (datetime(2026, 12, 10), datetime(2026, 3, 20), datetime(2026, 3, 20)))
+        self.assertEqual((cc.cell(3, 3).value, cc.cell(4, 3).value, cc.cell(4, 4).value), ("x", "x", "x"))
 
-    def test_nur_gewaehlte_sorten(self):
+    def test_falsch_zugeordnet_und_nicht_verwenden(self):
         liste = kern.Mandantenliste(self.pfad)
-        e = kern.abgleichen(self.exporte, liste, 2026, sorten={"VV", "JB"})
-        kurz = {z["betreuung"].split()[0]: [z[a]["sorte"] for a in ("RL", "JB") if z[a]] for z in e["zeilen"]}
-        self.assertEqual(kurz, {"Muster": ["JB"], "Neu": ["VV"]})
+        e = kern.abgleichen(self.export, liste, 2026, zuordnung={"TC": 1, "CC": None})
+        self.assertEqual(e["zeilen"], [])
+        self.assertEqual([u["mandant"] for u in e["unbekannt"]], ["Muster Anna 01.02.1960"])
 
 
 if __name__ == "__main__":

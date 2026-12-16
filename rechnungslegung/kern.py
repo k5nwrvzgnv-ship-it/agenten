@@ -1,4 +1,10 @@
-"""Kernlogik: Butler-Export lesen, Spalten erkennen, Mandantenliste abhaken."""
+"""Kernlogik: Butler-Export lesen (beliebig viele Blätter), Regeln anwenden, Mandantenliste abhaken.
+
+Ablauf: Jedes Blatt des Exports wird einem Blatt der Mandantenliste zugeordnet (z. B. „TC“ -> „Übersicht TC“).
+Regeln sagen, was als erledigt zählt: „In Spalte Dateiname steht Rechnungslegung -> RL“. Jede Export-Zeile, die eine
+Regel trifft und deren Datum im gewählten Jahr liegt, setzt beim Mandanten in der Zielspalte ein „x“.
+Der Status (z. B. Entwurf) wird nur angezeigt, er entscheidet nichts (Jan 16.12.2026).
+"""
 
 import csv
 import io
@@ -11,31 +17,27 @@ from pathlib import Path
 import openpyxl
 
 # ---------------------------------------------------------------- EINSTELLUNGEN
-# Sorte: Kürzel -> (Name, Zielspalte in der Mandantenliste, Muster im Dokumentnamen). Reihenfolge = Anzeige.
-SORTEN = {
-    "JB": ("Jahresbericht", "JB", [r"jahresbericht"]),
-    "AB": ("Anfangsbericht", "JB", [r"anfangsbericht"]),
-    "SB": ("Schlussbericht", "JB", [r"schlussbericht"]),
-    "RL": ("Rechnungslegung", "RL", [r"rechnungslegung"]),
-    "SR": ("Schlussrechnung", "RL", [r"schlussrechnung"]),
-    "VV": ("Vermögensverzeichnis", "RL", [r"verm[öo]gensverzeichnis"]),
-}
-STATUS_ERLEDIGT = ["versendet", "zugegangen", "verschickt", "gesendet"]
-STATUS_ENTWURF = ["entwurf"]
-STATUS_WOERTER = STATUS_ERLEDIGT + STATUS_ENTWURF + ["aktiv", "erledigt", "offen", "archiv"]
-# Kopf-Stichwörter, die bei gleich guten Spalten den Ausschlag geben
+# Regeln beim ersten Start: (Text, Zielspalte). Die Spalte ist die Dokumentspalte (bevorzugt „Dateiname“).
+STANDARD_REGELN = [("Rechnungslegung", "RL"), ("Schlussrechnung", "RL"), ("Vermögensverzeichnis", "RL"),
+                   ("Jahresbericht", "JB"), ("Anfangsbericht", "JB"), ("Schlussbericht", "JB")]
+EINTRAG = "x"  # was in die Zelle der Mandantenliste geschrieben wird
+STATUS_ERLEDIGT = ["versendet", "zugegangen", "verschickt", "gesendet"]  # alles andere bekommt eine Markierung
+STATUS_WOERTER = STATUS_ERLEDIGT + ["entwurf", "aktiv", "erledigt", "offen", "archiv"]
+# Kopf-Stichwörter für die Erkennung (Reihenfolge = Vorrang)
 KOPF_HINWEISE = {
     "mandant": ["für", "fuer", "betreuung", "mandant", "betroffen", "klient"],
-    "dokument": ["name", "titel", "betreff", "dokument", "bezeichnung", "dateiname"],
+    "dokument": ["dateiname", "name", "titel", "betreff", "dokument", "bezeichnung"],
     "status": ["status", "zustand"],
-    "versand": ["gesendet", "versand", "versendet", "briefdatum", "datum"],
+    "datum": ["gesendet am", "gesendet", "versand", "versendet"],
+    "datum2": ["briefdatum", "datum"],
 }
 ZIEL_SPALTEN = {"betreuung": ["betreuung"], "RL": ["rl"], "JB": ["jb"]}
+ALLGEMEINE_WOERTER = {"ubersicht", "uebersicht", "tabelle", "blatt", "export", "liste", "butler", "mandanten",
+                      "mandantenliste", "dokumente", "dokumentenliste", "csv", "xlsx"}
 # ------------------------------------------------------------------------------
 
 DATUM_RE = r"(\d{1,2}\.\d{1,2}\.\d{2,4})"
-# Berichtsjahr aus dem Namen: Ende des Zeitraums ("bis 10.07.2026"), sonst Stichtag ("zum 01.03.2026")
-BEZUG_RE = [re.compile(r"bis\s+" + DATUM_RE, re.I), re.compile(r"(?:zum|per|stichtag)\s+" + DATUM_RE, re.I)]
+ZIELE = ("RL", "JB")
 
 
 def norm(text):
@@ -44,6 +46,12 @@ def norm(text):
 
 def ohne_akzente(text):
     return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+
+
+def vergleichstext(text):
+    """Für „enthält“: klein, ohne Akzente, ß = ss, Satzzeichen und Leerraum vereinheitlicht."""
+    t = ohne_akzente(norm(text)).replace("ß", "ss")
+    return re.sub(r"[\s_\-.,;:/]+", " ", t).strip()
 
 
 def als_datum(wert):
@@ -65,43 +73,39 @@ def als_datum(wert):
         return None
 
 
+def kurzdatum(d):
+    return d.strftime("%d.%m.%y") if d else ""
+
+
 def person_schluessel(text):
-    """'Tiegel  Holger 18.04.1967' -> (frozenset({'tiegel','holger'}), date(1967,4,18))"""
+    """'Muster  Anna 01.02.1960' -> (frozenset({'muster','anna'}), date(1960,2,1))"""
     t = ohne_akzente(norm(text))
     geb = als_datum(t)
     woerter = frozenset(w for w in re.findall(r"[a-zß]+", re.sub(DATUM_RE, " ", t)) if len(w) > 1)
     return woerter, geb
 
 
-def sorte_von(text):
-    for kuerzel, (_, _, muster) in SORTEN.items():
-        if any(re.search(m, str(text or ""), re.I) for m in muster):
-            return kuerzel
-    return None
+def woerter_von(name):
+    return {w for w in re.findall(r"[a-z0-9]+", ohne_akzente(norm(name))) if len(w) >= 2} - ALLGEMEINE_WOERTER
 
 
-def art_von(text):
-    """Zielspalte (RL oder JB) eines Dokumentnamens, sonst None."""
-    s = sorte_von(text)
-    return SORTEN[s][1] if s else None
+def ist_dokument(text):
+    t = vergleichstext(text)
+    return any(vergleichstext(r) in t for r, _ in STANDARD_REGELN)
 
 
 # ----------------------------------------------------------------- Export lesen
-def tabelle_lesen(inhalt: bytes, dateiname: str):
-    """Liefert alle Zeilen als Listen (CSV, XLSX, XLS)."""
+def tabellen_lesen(inhalt: bytes, dateiname: str):
+    """Liefert [(Blattname, Zeilen)] für jedes nicht leere Blatt (CSV: ein Blatt mit dem Dateinamen)."""
     endung = Path(dateiname).suffix.lower()
     if endung in (".xlsx", ".xlsm"):
         wb = openpyxl.load_workbook(io.BytesIO(inhalt), data_only=True, read_only=True)
-        beste = []
-        for ws in wb.worksheets:
-            zeilen = [list(z) for z in ws.iter_rows(values_only=True)]
-            if sum(1 for z in zeilen for v in z if art_von(v)) > sum(1 for z in beste for v in z if art_von(v)):
-                beste = zeilen
-        return beste or [list(z) for z in wb.worksheets[0].iter_rows(values_only=True)]
+        blaetter = [(ws.title, [list(z) for z in ws.iter_rows(values_only=True)]) for ws in wb.worksheets]
+        return [(n, z) for n, z in blaetter if any(v not in (None, "") for r in z for v in r)]
     if endung == ".xls":
         import xlrd  # nur für alte Excel-Dateien nötig
-        ws = xlrd.open_workbook(file_contents=inhalt).sheet_by_index(0)
-        return [ws.row_values(i) for i in range(ws.nrows)]
+        wb = xlrd.open_workbook(file_contents=inhalt)
+        return [(ws.name, [ws.row_values(i) for i in range(ws.nrows)]) for ws in wb.sheets() if ws.nrows]
     for kodierung in ("utf-8-sig", "cp1252", "latin-1"):
         try:
             text = inhalt.decode(kodierung)
@@ -115,38 +119,50 @@ def tabelle_lesen(inhalt: bytes, dateiname: str):
         return max((anz.count(n), n) for n in set(anz)) if anz else (0, 0)
 
     trenner = max(";,\t|", key=gleichmaessig)
-    return list(csv.reader(io.StringIO(text), delimiter=trenner))
+    return [(Path(dateiname).stem, list(csv.reader(io.StringIO(text), delimiter=trenner)))]
 
 
 def kopfzeile_finden(zeilen):
-    """Die Kopfzeile ist die letzte Zeile vor dem ersten Dokument-Treffer mit mehreren Textzellen."""
-    erste_daten = next((i for i, z in enumerate(zeilen) if any(art_von(v) for v in z)), 0)
-    for i in range(erste_daten - 1, -1, -1):
-        texte = [v for v in zeilen[i] if isinstance(v, str) and v.strip()]
-        if len(texte) >= 2 and not any(art_von(v) for v in zeilen[i]):
+    """Kopfzeile: unter den ersten 15 Zeilen die erste mit mindestens zwei Textzellen, ohne Datum und ohne Dokument."""
+    for i, z in enumerate(zeilen[:15]):
+        werte = [v for v in z if v not in (None, "")]
+        texte = [v for v in werte if isinstance(v, str) and v.strip()]
+        if len(texte) >= 2 and len(texte) == len(werte) and not any(als_datum(v) or ist_dokument(v) for v in werte):
             return i
-    return -1  # keine Kopfzeile
+    return -1
 
 
-class Export:
-    def __init__(self, inhalt: bytes, dateiname: str):
-        self.dateiname = dateiname
-        zeilen = tabelle_lesen(inhalt, dateiname)
+class Blatt:
+    """Ein Blatt eines Exports. kennung = Blattname (bei CSV der Dateiname ohne Endung)."""
+
+    def __init__(self, datei: str, name: str, zeilen):
+        self.datei, self.name = datei, name
         k = kopfzeile_finden(zeilen)
         breite = max((len(z) for z in zeilen), default=0)
         kopf = zeilen[k] if k >= 0 else []
-        self.koepfe = [str(kopf[i]).strip() if i < len(kopf) and kopf[i] not in (None, "") else f"Spalte {i + 1}"
-                       for i in range(breite)]
-        self.daten = [z + [None] * (breite - len(z)) for z in zeilen[k + 1:] if any(v not in (None, "") for v in z)]
+        self.koepfe = []
+        for i in range(breite):
+            n = str(kopf[i]).strip() if i < len(kopf) and kopf[i] not in (None, "") else f"Spalte {i + 1}"
+            self.koepfe.append(n if n not in self.koepfe else f"{n} ({i + 1})")
+        self.daten = [list(z) + [None] * (breite - len(z)) for z in zeilen[k + 1:] if any(v not in (None, "") for v in z)]
 
     def beispiel(self, i):
         for z in self.daten:
             if z[i] not in (None, ""):
                 v = z[i]
-                return v.strftime("%d.%m.%y") if isinstance(v, (date, datetime)) else str(v)[:40]
+                return kurzdatum(v) if isinstance(v, (date, datetime)) else str(v)[:40]
         return ""
 
+    def index_von(self, kopf):
+        if kopf is None:
+            return None
+        if kopf in self.koepfe:
+            return self.koepfe.index(kopf)
+        gleich = [i for i, k in enumerate(self.koepfe) if norm(k) == norm(kopf)]
+        return gleich[0] if gleich else None
+
     def spalten_erkennen(self, mandanten_index):
+        """Liefert Kopfnamen für mandant, dokument, status, datum, datum2 (oder None)."""
         n = len(self.koepfe)
 
         def kopf_bonus(i, rolle):
@@ -159,8 +175,7 @@ class Export:
             return 0
 
         def anteil(i, test):
-            werte = [z[i] for z in self.daten if z[i] not in (None, "")]
-            return sum(1 for v in werte if test(v)) / max(len(self.daten), 1)
+            return sum(1 for z in self.daten if z[i] not in (None, "") and test(z[i])) / max(len(self.daten), 1)
 
         def beste(rolle, test, ausser=()):
             punkte = [(anteil(i, test) + kopf_bonus(i, rolle), -i) for i in range(n) if i not in ausser]
@@ -169,50 +184,41 @@ class Export:
             p, i = max(punkte)
             return -i if p >= 0.2 else None
 
-        dokument = beste("dokument", art_von)
-        mandant = beste("mandant", lambda v: mandanten_index.finden(v) is not None, {dokument})
-        if mandant is None:  # niemand aus der Liste dabei: dann Spalte mit "Name Vorname Geburtsdatum"
-            mandant = beste("mandant", lambda v: als_datum(v) is not None and not art_von(v)
-                            and len(person_schluessel(v)[0]) >= 2, {dokument})
-        status = beste("status", lambda v: any(w in norm(v) for w in STATUS_WOERTER), {mandant, dokument})
-
         def ist_datum(v):
             return als_datum(v) is not None and not re.search(r"[a-z]{3}", norm(v))
-        belegt = {mandant, dokument, status}
-        # Versanddatum: Spalte "gesendet am" o. ä. bevorzugt, Briefdatum als Ersatz je Zeile
-        versand = next((i for i in range(n) if i not in belegt and re.search(r"gesendet|versand|versendet", norm(self.koepfe[i]))
-                        and anteil(i, ist_datum) > 0), None)
-        ersatz = beste("versand", ist_datum, belegt | {versand})
-        if versand is None:
-            versand, ersatz = ersatz, None
-        return {"mandant": mandant, "dokument": dokument, "status": status, "versand": versand, "versand2": ersatz}
 
-    def dokumente(self, sp, sorten=None):
-        docs = []
-        for z in self.daten:
-            name = str(z[sp["dokument"]] or "").strip() if sp.get("dokument") is not None else ""
-            sorte = sorte_von(name)
-            if not sorte or (sorten is not None and sorte not in sorten):
-                continue
-            status = norm(z[sp["status"]]) if sp.get("status") is not None else ""
-            versand = next((als_datum(z[sp[k]]) for k in ("versand", "versand2")
-                            if sp.get(k) is not None and als_datum(z[sp[k]])), None)
-            treffer = next((m for regel in BEZUG_RE if (m := regel.search(name))), None)
-            ende = als_datum(treffer.group(1)) if treffer else None
-            bezug = ende or versand
-            docs.append({
-                "name": name,
-                "sorte": sorte,
-                "export": self.dateiname,
-                "mandant": str(z[sp["mandant"]] or "").strip() if sp.get("mandant") is not None else "",
-                "art": SORTEN[sorte][1],
-                "status": status,
-                "erledigt": sp.get("status") is None or any(s in status for s in STATUS_ERLEDIGT),
-                "entwurf": any(s in status for s in STATUS_ENTWURF),
-                "versand": versand,
-                "jahr": bezug.year if bezug else None,
-            })
-        return docs
+        dokument = beste("dokument", ist_dokument)
+        mandant = beste("mandant", lambda v: mandanten_index.finden(v) is not None, {dokument})
+        if mandant is None:  # niemand aus der Liste dabei: Spalte mit "Name Vorname Geburtsdatum"
+            mandant = beste("mandant", lambda v: als_datum(v) is not None and not ist_dokument(v)
+                            and len(person_schluessel(v)[0]) >= 2, {dokument})
+        status = beste("status", lambda v: any(w in norm(v) for w in STATUS_WOERTER), {mandant, dokument})
+        belegt = {mandant, dokument, status}
+
+        def nach_kopf(rolle, ausser):
+            for w in KOPF_HINWEISE[rolle]:
+                for i in range(n):
+                    if i not in ausser and w in norm(self.koepfe[i]) and anteil(i, ist_datum) > 0:
+                        return i
+            return None
+
+        # Datum: „gesendet am“, ist das leer, das Briefdatum. Ohne passende Köpfe die Spalte mit den meisten Daten.
+        datum = nach_kopf("datum", belegt)
+        datum2 = nach_kopf("datum2", belegt | {datum})
+        if datum is None:
+            datum, datum2 = datum2, None
+        if datum is None:
+            datum = beste("datum", ist_datum, belegt)
+        def name(i):
+            return self.koepfe[i] if i is not None else None
+        return {"mandant": name(mandant), "dokument": name(dokument), "status": name(status),
+                "datum": name(datum), "datum2": name(datum2)}
+
+
+class Export:
+    def __init__(self, inhalt: bytes, dateiname: str):
+        self.dateiname = dateiname
+        self.blaetter = [Blatt(dateiname, n, z) for n, z in tabellen_lesen(inhalt, dateiname)]
 
 
 # -------------------------------------------------------------- Mandantenliste
@@ -247,13 +253,17 @@ class Mandantenliste:
         if not self.blaetter:
             raise ValueError("In der Mandantenliste fehlt eine Kopfzeile mit Betreuung, RL und JB.")
         self.zeilen, self.blatt_von = {}, {}
+        je_blatt = [{} for _ in self.blaetter]
         for b, (ws, kopf, sp) in enumerate(self.blaetter):
             for r in range(kopf + 1, ws.max_row + 1):
                 v = ws.cell(r, sp["betreuung"] + 1).value
                 if norm(v):
-                    self.zeilen[f"{b}:{r}"] = str(v).strip()
-                    self.blatt_von[f"{b}:{r}"] = ws.title
+                    k = f"{b}:{r}"
+                    self.zeilen[k] = str(v).strip()
+                    self.blatt_von[k] = ws.title
+                    je_blatt[b][self.zeilen[k]] = k
         self.index = MandantenIndex({n: k for k, n in self.zeilen.items()})
+        self.index_je_blatt = [MandantenIndex(m) for m in je_blatt]
 
     def _blaetter(self):
         gefunden = []
@@ -271,6 +281,10 @@ class Mandantenliste:
                     break
         return gefunden
 
+    @property
+    def titel(self):
+        return [ws.title for ws, _, _ in self.blaetter]
+
     def zelle(self, schluessel, art):
         b, r = (int(x) for x in str(schluessel).split(":"))
         ws, _, sp = self.blaetter[b]
@@ -281,69 +295,105 @@ class Mandantenliste:
 
 
 # -------------------------------------------------------------------- Abgleich
-def abgleichen(exporte, liste: Mandantenliste, jahr: int, spalten=None, sorten=None):
-    """exporte: ein Export oder eine Liste (z. B. TC und CC). spalten (von Hand) gilt für alle, sonst je Export erkannt."""
+def standard_regeln(blaetter):
+    """Regeln für den ersten Start: Spalte „Dateiname“, sonst die erkannte Dokumentspalte."""
+    koepfe = [k for b in blaetter for k in b.koepfe]
+    spalte = next((k for k in koepfe if norm(k) == "dateiname"), None)
+    if spalte is None:
+        spalte = next((b.spalten_erkennen(MandantenIndex({}))["dokument"] for b in blaetter), None)
+    return [{"spalte": spalte, "text": t, "ziel": z} for t, z in STANDARD_REGELN]
+
+
+def zuordnung_vorschlagen(blatt_name, listentitel):
+    """Export-Blatt -> Blatt der Mandantenliste über gemeinsame Wörter („TC“ in „Übersicht TC“), sonst -1 (alle)."""
+    w = woerter_von(blatt_name)
+    passend = [i for i, t in enumerate(listentitel) if w & woerter_von(t)]
+    return passend[0] if len(passend) == 1 else -1
+
+
+def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung=None, spalten=None):
+    """exporte: ein Export oder eine Liste. regeln: [{spalte, text, ziel}]. zuordnung: {Blattname: Index der
+    Mandantenliste, -1 = alle Blätter, None = nicht verwenden}. spalten: {rolle: Kopfname} von Hand, sonst erkannt."""
     exporte = exporte if isinstance(exporte, (list, tuple)) else [exporte]
-    docs, sp = [], None
-    for export in exporte:
-        s = spalten or export.spalten_erkennen(liste.index)
-        sp = sp or s
-        docs += export.dokumente(s, sorten)
-    export = exporte[0]
-    erledigt, entwuerfe, unbekannt, uebersprungen = {}, [], {}, []
-    for d in docs:
-        zeile = liste.index.finden(d["mandant"])
-        if zeile is None:
-            if d["erledigt"] and d["jahr"] == jahr:
-                unbekannt.setdefault(d["mandant"] or "(ohne Namen)", []).append(d["name"])
+    blaetter = [b for e in exporte for b in e.blaetter]
+    regeln = [r for r in (regeln if regeln is not None else standard_regeln(blaetter))
+              if r.get("ziel") in ZIELE]
+    zuordnung = dict(zuordnung or {})
+    spalten = {k: v for k, v in (spalten or {}).items() if v}
+    treffer_je_regel = [[] for _ in regeln]
+    gefunden, unbekannt = {}, {}
+    erkannt_erstes = None
+    export_blaetter = []
+
+    for blatt in blaetter:
+        vorschlag = zuordnung_vorschlagen(blatt.name, liste.titel)
+        ziel_blatt = zuordnung.get(blatt.name, vorschlag)
+        if ziel_blatt is not None and not -1 <= ziel_blatt < len(liste.blaetter):
+            ziel_blatt = vorschlag
+        export_blaetter.append({"name": blatt.name, "datei": blatt.datei, "zuordnung": ziel_blatt,
+                                "vorschlag": vorschlag, "zeilen": len(blatt.daten)})
+        if ziel_blatt is None:
             continue
-        if d["jahr"] != jahr:
-            uebersprungen.append({"mandant": liste.zeilen[zeile], "dokument": d["name"],
-                                  "grund": f"Jahr {d['jahr']}" if d["jahr"] else "ohne Datum"})
-            continue
-        if not d["erledigt"] and not d["entwurf"]:
-            uebersprungen.append({"mandant": liste.zeilen[zeile], "dokument": d["name"],
-                                  "grund": d["status"] or "ohne Status"})
-        if d["erledigt"]:
-            alt = erledigt.get((zeile, d["art"]))
-            if not alt or (d["versand"] or date.min) > (alt["versand"] or date.min):
-                erledigt[(zeile, d["art"])] = d
-        elif d["entwurf"]:
-            entwuerfe.append((zeile, d))
+        index = liste.index if ziel_blatt == -1 else liste.index_je_blatt[ziel_blatt]
+        sp = {**blatt.spalten_erkennen(liste.index), **spalten}
+        erkannt_erstes = erkannt_erstes or sp
+        i = {k: blatt.index_von(v) for k, v in sp.items()}
+        for z in blatt.daten:
+            def feld(rolle, z=z, i=i):
+                return z[i[rolle]] if i.get(rolle) is not None else None
+            mandant = str(feld("mandant") or "").strip()
+            datum = als_datum(feld("datum")) or als_datum(feld("datum2"))
+            status = str(feld("status") or "").strip()
+            for n, r in enumerate(regeln):
+                ri = blatt.index_von(r.get("spalte"))
+                text = vergleichstext(r.get("text"))
+                if ri is None or not text or text not in vergleichstext(z[ri]):
+                    continue
+                schluessel = index.finden(mandant) if mandant else None
+                im_jahr = bool(datum and datum.year == jahr)
+                treffer_je_regel[n].append({
+                    "blatt": blatt.name, "mandant": mandant or "(ohne Namen)", "dokument": str(z[ri]).strip(),
+                    "datum": kurzdatum(datum), "status": status, "im_jahr": im_jahr,
+                    "gefunden": schluessel is not None})
+                if not im_jahr:
+                    continue
+                if schluessel is None:
+                    ds = unbekannt.setdefault(mandant or "(ohne Namen)", [])
+                    if str(z[ri]).strip() not in ds:
+                        ds.append(str(z[ri]).strip())
+                    continue
+                alt = gefunden.get((schluessel, r["ziel"]))
+                if not alt or datum > alt["datum"]:
+                    gefunden[(schluessel, r["ziel"])] = {"datum": datum, "dokument": str(z[ri]).strip(),
+                                                         "regel": r.get("text"), "status": status}
 
     zeilen = {}
-
-    def eintrag(z):
-        return zeilen.setdefault(z, {"zeile": z, "betreuung": liste.zeilen[z], "blatt": liste.blatt_von[z],
-                                     "RL": None, "JB": None})
-
-    for (z, art), d in erledigt.items():
-        bisher = liste.wert(z, art)
+    for (k, ziel), d in gefunden.items():
+        e = zeilen.setdefault(k, {"zeile": k, "betreuung": liste.zeilen[k], "blatt": liste.blatt_von[k],
+                                  "RL": None, "JB": None})
+        bisher = liste.wert(k, ziel)
         if isinstance(bisher, (datetime, date)):
-            bisher = bisher.strftime("%d.%m.%y")
-        eintrag(z)[art] = {
+            bisher = kurzdatum(bisher)
+        e[ziel] = {
             "zustand": "vorhanden" if bisher not in (None, "") else "neu",
-            "wert": str(bisher) if bisher not in (None, "") else (d["versand"].strftime("%d.%m.%y") if d["versand"] else "x"),
-            "dokument": d["name"],
-            "sorte": d["sorte"],
-            "jahr": d["jahr"],
+            "wert": str(bisher) if bisher not in (None, "") else EINTRAG,
+            "dokument": d["dokument"], "regel": d["regel"], "datum": kurzdatum(d["datum"]), "status": d["status"],
+            "status_offen": bool(d["status"]) and not any(s in norm(d["status"]) for s in STATUS_ERLEDIGT),
         }
-    for z, d in entwuerfe:
-        e = eintrag(z)
-        if e[d["art"]] is None:
-            e[d["art"]] = {"zustand": "entwurf", "wert": "", "dokument": d["name"], "sorte": d["sorte"], "jahr": d["jahr"]}
-        elif e[d["art"]]["zustand"] == "neu":
-            e[d["art"]]["pruefen"] = f"Entwurf: {d['name']}"
 
+    koepfe = []
+    for b in blaetter:
+        for n, k in enumerate(b.koepfe):
+            if k not in [x["name"] for x in koepfe]:
+                koepfe.append({"name": k, "beispiel": b.beispiel(n)})
     return {
-        "spalten": sp,
-        "koepfe": [{"name": k, "beispiel": export.beispiel(i)} for i, k in enumerate(export.koepfe)],
+        "export_blaetter": export_blaetter,
+        "listenblaetter": liste.titel,
+        "koepfe": koepfe,
+        "spalten": {**(erkannt_erstes or {}), **spalten},
+        "regeln": [{**r, "treffer": t, "anzahl": sum(1 for x in t if x["im_jahr"])} for r, t in zip(regeln, treffer_je_regel, strict=True)],
         "zeilen": sorted(zeilen.values(), key=lambda e: (int(e["zeile"].split(":")[0]), e["betreuung"].lower())),
-        "blaetter": [ws.title for ws, _, _ in liste.blaetter],
-        "sorten": [{"kuerzel": k, "name": n} for k, (n, _, _) in SORTEN.items()],
         "unbekannt": [{"mandant": m, "dokumente": ds} for m, ds in sorted(unbekannt.items())],
-        "uebersprungen": sorted(uebersprungen, key=lambda u: u["mandant"].lower()),
-        "anzahl_dokumente": len(docs),
     }
 
 
@@ -352,21 +402,17 @@ def excel_offen(pfad: Path):
 
 
 def eintragen(liste: Mandantenliste, ergebnis, ausgelassen=()):
-    """Schreibt neue Häkchen in die Datei. Vorher Sicherungskopie. Gibt (anzahl, sicherung) zurück."""
+    """Schreibt neue Häkchen („x“) in die Datei. Vorher Sicherungskopie. Gibt (anzahl, sicherung) zurück."""
     if excel_offen(liste.pfad):
         raise RuntimeError("Die Mandantenliste ist in Excel geöffnet. Bitte dort schließen.")
     ausgelassen = {tuple(a) for a in ausgelassen}
     anzahl = 0
     for e in ergebnis["zeilen"]:
-        for art in ("RL", "JB"):
+        for art in ZIELE:
             f = e[art]
             if not f or f["zustand"] != "neu" or (e["zeile"], art) in ausgelassen:
                 continue
-            zelle = liste.zelle(e["zeile"], art)
-            d = als_datum(f["wert"])
-            zelle.value = d if d else f["wert"]
-            if d:
-                zelle.number_format = "DD.MM.YY"
+            liste.zelle(e["zeile"], art).value = f["wert"]
             anzahl += 1
     if not anzahl:
         return 0, None
