@@ -6,14 +6,21 @@ Hakt in Jans Mandantenliste (Excel, Blätter z. B. „Übersicht TC“ und „Ü
 Kein Agent: läuft ohne Claude als kleine Maske im Browser auf Jans Mac.
 
 ## Stand (16.12.2026)
-- Umbau nach Jans Vorgabe 16.12.2026 fertig und getestet (tests/, 16 Tests, Linter grün), nur mit erfundenen Daten.
+- Umbau nach Jans Vorgabe 16.12.2026 fertig und getestet (tests/, 25 Tests, Linter grün), nur mit erfundenen Daten.
   Auf Jans Mac und mit echtem Butler-Export noch nicht gelaufen.
 - Bedienung: Export reinziehen (Excel mit beliebig vielen Blättern, oder mehrere Dateien). Unter „Blätter“ je
   Export-Blatt das Ziel-Blatt der Mandantenliste wählen (Vorschlag über gemeinsame Wörter, „alle Blätter“, „nicht
   verwenden“). Unter „Filter“ Regeln: Spalte, enthält Text, Ziel RL/JB; Zahl der Treffer im Jahr daneben, ein Klick
   zeigt die getroffenen Export-Zeilen (anderes Jahr und nicht gefunden durchgestrichen). Vorschau je Blatt, Häkchen
   per Klick auslassen, ein Knopf trägt ein, Rückgängig über die Meldung. Unter „Nicht in der Mandantenliste“ je Name
-  eine Blattauswahl: gewählte Namen werden beim Eintragen unten im Blatt angelegt (Format der Zeile darüber).
+  eine Blattauswahl: gewählte Namen werden beim Eintragen unter dem letzten Mandanten angelegt, so vollständig wie
+  möglich (Format, Formeln, Auswahllisten der Zeile darüber, Excel-Tabelle verlängert, Monat RL aus dem
+  Zeitraumbeginn, gleichnamige Spalten aus dem Export, z. B. Amtsgericht).
+- ··· „Anonymisiert speichern“ (anonym.py): Kopien von Liste und Export im Ordner „Anonym“ neben der Liste. Jedes groß
+  geschriebene Wort außer Fachwörtern -> festes Kunstwort (gleich in beiden Dateien, Schlüssel je Lauf neu, nicht
+  gespeichert), Geburtsdaten vor 2000 mit anderem Tag/Monat, lange Ziffernfolgen -> Nullen, Kommentare entfernt.
+  Kopfzeilen, Blattnamen, Dokumentarten, Daten, Status bleiben. Test: gleiche Haken wie mit den echten Daten.
+  Jan prüft die Dateien und schickt sie nach rechnungslegung/data/anonym/ (nicht im Repo).
 - Aussehen wie der Arbeitsplatz (ruhig.css: Inter eingebettet, Weiß/Grau, Blau nur für Hauptknopf und neue Häkchen).
 
 ## Aufbau
@@ -28,11 +35,16 @@ Kein Agent: läuft ohne Claude als kleine Maske im Browser auf Jans Mac.
 - Sicherungen: Ordner "Sicherungen" neben der Mandantenliste, vor jedem Eintragen eine Kopie.
 
 ## Regeln (kern.py)
+- Blattvorschlag: das Blatt der Liste, in dem die Mandanten des Export-Blatts stehen; sonst gemeinsame Wörter im
+  Namen; sonst Kürzel aus Personennamen (Thomas Chaya -> TC) in Blatt-, Dateiname oder einer Spalte des Exports.
+  Eine von Hand gewählte Zuordnung ist gespeichert und geht vor.
 - Zuordnung Mandant: Spalte mit Namen + Geburtsdatum, die zur Spalte Betreuung passt (Reihenfolge, Leerzeichen,
   Akzente egal); nur im zugeordneten Blatt der Mandantenliste.
 - Regel trifft, wenn der Text in der gewählten Spalte vorkommt (Groß/klein, Akzente, Satzzeichen egal).
-- Jahr: Ende des Zeitraums im Dokumentnamen („vom 15.10.2024 bis 14.10.2025“ -> 2025), steht dort kein Datum, aus
-  „gesendet am“, sonst „Briefdatum“ (im ··· unter Spalten änderbar). Zählt, wenn es im oben gewählten Jahr liegt.
+- Jahr (berichtsjahr): Ende des Zeitraums im Dokumentnamen („vom 15.10.2024 bis 14.10.2025“, „10/2025“, „2025“;
+  Daten mehr als 3 Jahre vom Versand weg wie Geburtsdaten zählen nicht). Ohne Zeitraum das Versanddatum („gesendet
+  am“, sonst „Briefdatum“, im ··· änderbar); liegt es vor dem Monat RL des Mandanten, zählt es fürs Vorjahr.
+  Zählt, wenn es im oben gewählten Jahr liegt; die Trefferliste zeigt das Jahr je Eintrag.
   Mehrere Treffer je Mandant und Spalte: der neueste.
 - Eintrag „✓“. „x“ in der Zelle heißt angefangen und wird durch den Haken ersetzt; alles andere bleibt stehen.
   Ist die Liste in Excel offen (~$-Datei), wird nicht geschrieben.
@@ -49,6 +61,8 @@ Kein Agent: läuft ohne Claude als kleine Maske im Browser auf Jans Mac.
 - 16.12.2026: Testdaten nur mit erfundenen Namen, echte Mandanten nie ins Repo.
 
 ## Offene Punkte
+0. Jan meldet 16.12.2026 falsche Haken (Bericht fürs Vorjahr als dieses Jahr gezählt). Behoben über Zeitraum und
+   Monat RL, aber an echten Daten nicht geprüft; dafür anonymisierte Dateien von Jan abwarten (data/anonym/).
 1. Erster Lauf auf Jans Mac mit echtem Butler-Export und echter Mandantenliste; Jans Freigabe. Danach ansicht-neu/
    und RL-JB-abhaken.zip im Ordner löschen (nicht im Repo).
 2. Windows: braucht .bat-Start, Windows-Dateidialog und Explorer statt `open` (Jan: erstmal nur Mac).

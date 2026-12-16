@@ -12,10 +12,11 @@ import re
 import shutil
 from copy import copy
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import openpyxl
+from openpyxl.formula.translate import Translator
 
 # ---------------------------------------------------------------- EINSTELLUNGEN
 # Regeln beim ersten Start: (Text, Zielspalte). Die Spalte ist die Dokumentspalte (bevorzugt „Dateiname“).
@@ -78,16 +79,47 @@ def als_datum(wert):
         return None
 
 
-def zeitraum_ende(*texte):
-    """Letztes Datum im ersten Text, der eines enthält („… vom 15.10.2024 bis 14.10.2025“ -> 14.10.2025), sonst None.
+def zeitraum(*texte, bezug=None):
+    """(Anfang, Ende) des Berichtszeitraums aus dem ersten Text, der einen nennt, sonst (None, None).
+    „vom 15.10.2024 bis 14.10.2025“ -> (15.10.2024, 14.10.2025); „10/2025“ -> (None, 31.10.2025);
+    „Jahresbericht 2025“ -> (None, 31.12.2025). Daten weit weg vom Versanddatum (z. B. Geburtsdaten) zählen nicht.
     Daraus kommt das Berichtsjahr: ein 2026 gesendeter Bericht für einen Zeitraum bis 2025 zählt für 2025."""
+    def plausibel(d):
+        return d.year >= 2000 and (bezug is None or abs(d.year - bezug.year) <= 3)
     for t in texte:
         if isinstance(t, (date, datetime)) or not t:
             continue
-        daten = [d for d in (als_datum(x) for x in re.findall(DATUM_RE, str(t))) if d]
+        t = str(t)
+        daten = [d for d in (als_datum(x) for x in re.findall(DATUM_RE, t)) if d and plausibel(d)]
         if daten:
-            return max(daten)
-    return None
+            return (min(daten) if len(daten) > 1 else None), max(daten)
+        rest = re.sub(DATUM_RE, " ", t)
+        monate = []
+        for mo, j in re.findall(r"(?<![\d.])(\d{1,2})\s*[./]\s*(\d{4})(?!\d)", rest):
+            if 1 <= int(mo) <= 12:
+                monate.append(date(int(j), int(mo), 28))
+        monate = [d for d in monate if plausibel(d)]
+        if monate:
+            return (min(monate) if len(monate) > 1 else None), max(monate)
+        jahre = [date(int(j), 12, 31) for j in re.findall(r"(?<![\d./])(20\d{2})(?![\d./])", rest)]
+        jahre = [d for d in jahre if plausibel(d)]
+        if jahre:
+            return None, max(jahre)
+    return None, None
+
+
+def zeitraum_ende(*texte, bezug=None):
+    return zeitraum(*texte, bezug=bezug)[1]
+
+
+def berichtsjahr(ende, gesendet, monat=None):
+    """Jahr, für das ein Dokument zählt. Mit Zeitraum: dessen Ende. Sonst das Versanddatum; liegt es vor dem Monat RL
+    des Mandanten (z. B. Februar, Monat RL 10), war es der Bericht für das Vorjahr."""
+    if ende:
+        return ende.year
+    if not gesendet:
+        return None
+    return gesendet.year - (1 if monat and gesendet.month < monat else 0)
 
 
 def kurzdatum(d):
@@ -235,7 +267,8 @@ class Blatt:
 class Export:
     def __init__(self, inhalt: bytes, dateiname: str):
         self.dateiname = dateiname
-        self.blaetter = [Blatt(dateiname, n, z) for n, z in tabellen_lesen(inhalt, dateiname)]
+        self.roh = tabellen_lesen(inhalt, dateiname)  # [(Blattname, Zeilen)] wie gelesen, für anonym.py
+        self.blaetter = [Blatt(dateiname, n, z) for n, z in self.roh]
 
 
 # -------------------------------------------------------------- Mandantenliste
@@ -297,6 +330,10 @@ class Mandantenliste:
                     notiz = [i for i, kopf in enumerate(koepfe) if kopf in NOTIZ_SPALTE]
                     if notiz:
                         sp["notiz"] = notiz[0]
+                    monat = [i for i, kopf in enumerate(koepfe) if kopf.startswith("monat")]
+                    if monat:
+                        sp["monat"] = monat[0]
+                    sp["koepfe"] = [str(c.value).strip() if c.value is not None else "" for c in zeile]
                     gefunden.append((ws, zeile[0].row, sp))
                     break
         return gefunden
@@ -313,19 +350,65 @@ class Mandantenliste:
     def wert(self, schluessel, art):
         return self.zelle(schluessel, art).value
 
+    def monat(self, schluessel):
+        """Monat RL des Mandanten (1-12) oder None."""
+        if not schluessel or str(schluessel).startswith("+"):
+            return None
+        if "monat" not in self.blaetter[int(str(schluessel).split(":")[0])][2]:
+            return None
+        v = self.wert(schluessel, "monat")
+        if isinstance(v, (date, datetime)):
+            return v.month
+        m = re.search(r"\d{1,2}", str(v or ""))
+        return int(m.group()) if m and 1 <= int(m.group()) <= 12 else None
+
     def hat_notiz(self, schluessel):
         return "notiz" in self.blaetter[int(str(schluessel).split(":")[0].lstrip("+"))][2]
 
-    def anlegen(self, b, name):
-        """Neue Zeile unter der letzten belegten des Blatts b, Format von der Zeile darüber. Gibt den Schlüssel zurück."""
+    def anlegen(self, b, name, anlage=None):
+        """Neuer Eintrag unter dem letzten Mandanten des Blatts b, so vollständig wie möglich: Format, Formeln und
+        Auswahllisten der Zeile darüber, Excel-Tabelle verlängert, Monat RL aus dem Zeitraum, weitere Spalten aus
+        gleichnamigen Spalten des Exports (z. B. Amtsgericht). Gibt den Schlüssel zurück."""
+        anlage = anlage or {}
         ws, kopf, sp = self.blaetter[b]
         r = max([kopf] + [int(k.split(":")[1]) for k in self.zeilen if k.startswith(f"{b}:")]) + 1
-        if r - 1 > kopf:
-            for c in range(1, ws.max_column + 1):
-                oben, neu = ws.cell(r - 1, c), ws.cell(r, c)
-                if oben.has_style:
-                    neu._style = copy(oben._style)
+        if any(ws.cell(r, c).value not in (None, "") for c in range(1, ws.max_column + 1)):
+            ws.insert_rows(r)  # unter dem letzten Mandanten steht noch etwas (z. B. Summe): Platz schaffen
+        oben = r - 1 if r - 1 > kopf else None
+        for c in range(1, ws.max_column + 1):
+            if oben is None:
+                break
+            alt, neu = ws.cell(oben, c), ws.cell(r, c)
+            if alt.has_style:
+                neu._style = copy(alt._style)
+            if isinstance(alt.value, str) and alt.value.startswith("="):
+                neu.value = Translator(alt.value, origin=alt.coordinate).translate_formula(neu.coordinate)
+        if oben is not None:
+            for dv in ws.data_validations.dataValidation:
+                for c in range(1, ws.max_column + 1):
+                    if ws.cell(oben, c).coordinate in dv.sqref:
+                        dv.add(ws.cell(r, c).coordinate)
+            for tabelle in ws.tables.values():
+                start, ende = tabelle.ref.split(":")
+                ende_zeile = int(re.sub(r"[A-Z]", "", ende))
+                if ende_zeile == r - 1:
+                    tabelle.ref = f"{start}:{re.sub(r'[0-9]', '', ende)}{r}"
         ws.cell(r, sp["betreuung"] + 1).value = name
+        if "monat" in sp:
+            von, bis = anlage.get("von"), anlage.get("bis")
+            monat = von.month if von else (bis + timedelta(days=1)).month if bis else None
+            if monat:
+                ws.cell(r, sp["monat"] + 1).value = f"{monat:02d}"
+        quelle = {vergleichstext(k): v for k, v in (anlage.get("quelle") or {}).items() if v not in (None, "")}
+        belegt = {v for k, v in sp.items() if k != "koepfe"}
+        for c, kopf_text in enumerate(sp.get("koepfe", [])):
+            if c in belegt or not kopf_text or ws.cell(r, c + 1).value not in (None, ""):
+                continue
+            k = vergleichstext(kopf_text)
+            wert = quelle.get(k) or next((v for v in quelle.values()
+                                          if isinstance(v, str) and vergleichstext(v).startswith(k + " ")), None)
+            if wert is not None:
+                ws.cell(r, c + 1).value = wert
         k = f"{b}:{r}"
         self.zeilen[k], self.blatt_von[k] = name, ws.title
         return k
@@ -341,10 +424,40 @@ def standard_regeln(blaetter):
     return [{"spalte": spalte, "text": t, "ziel": z} for t, z in STANDARD_REGELN]
 
 
-def zuordnung_vorschlagen(blatt_name, listentitel):
-    """Export-Blatt -> Blatt der Mandantenliste über gemeinsame Wörter („TC“ in „Übersicht TC“), sonst -1 (alle)."""
-    w = woerter_von(blatt_name)
-    passend = [i for i, t in enumerate(listentitel) if w & woerter_von(t)]
+def kuerzel_von(text):
+    """Kürzel aus Personennamen: „Thomas Chaya“ und „Chaya, Thomas“ -> {"tc", "ct"}."""
+    namen = re.findall(r"([A-ZÄÖÜ][a-zäöüß]+)[ ,]+([A-ZÄÖÜ][a-zäöüß]+)", str(text or ""))
+    return {ohne_akzente((a[0] + b[0]).lower()) for a, b in namen} | {ohne_akzente((b[0] + a[0]).lower()) for a, b in namen}
+
+
+def zuordnung_vorschlagen(blatt, liste: Mandantenliste):
+    """Export-Blatt -> Index des Blatts der Mandantenliste, sonst -1 (alle). Der Reihe nach:
+    1. in welchem Blatt der Liste die Mandanten dieses Export-Blatts stehen (deutlich die meisten),
+    2. gemeinsame Wörter im Namen („TC“ in „Übersicht TC“),
+    3. Kürzel: „Thomas Chaya“ im Blatt- oder Dateinamen oder häufig in einer Spalte (z. B. „Von“) -> „TC“."""
+    titel = liste.titel
+    if not isinstance(blatt, Blatt):  # nur ein Name
+        blatt = Blatt("", str(blatt), [])
+    if blatt.daten:
+        sp = blatt.spalten_erkennen(liste.index).get("mandant")
+        i = blatt.index_von(sp)
+        if i is not None:
+            zahl = [sum(1 for z in blatt.daten if z[i] and idx.finden(z[i]) is not None) for idx in liste.index_je_blatt]
+            rang = sorted(range(len(zahl)), key=lambda b: -zahl[b])
+            if zahl[rang[0]] and (len(rang) == 1 or zahl[rang[0]] >= 2 * zahl[rang[1]]):
+                return rang[0]
+    w = woerter_von(blatt.name) | woerter_von(Path(blatt.datei).stem if blatt.datei else "")
+    passend = [i for i, t in enumerate(titel) if w & woerter_von(t)]
+    if len(passend) == 1:
+        return passend[0]
+    kuerzel = kuerzel_von(blatt.name) | kuerzel_von(Path(blatt.datei).stem if blatt.datei else "")
+    if blatt.daten:
+        zaehler = {}
+        for z in blatt.daten:
+            for k in set().union(*(kuerzel_von(v) for v in z if isinstance(v, str))):
+                zaehler[k] = zaehler.get(k, 0) + 1
+        kuerzel |= {k for k, n in zaehler.items() if n >= len(blatt.daten) / 2}
+    passend = [i for i, t in enumerate(titel) if kuerzel & woerter_von(t)]
     return passend[0] if len(passend) == 1 else -1
 
 
@@ -365,7 +478,7 @@ def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung
     export_blaetter = []
 
     for blatt in blaetter:
-        vorschlag = zuordnung_vorschlagen(blatt.name, liste.titel)
+        vorschlag = zuordnung_vorschlagen(blatt, liste)
         ziel_blatt = zuordnung.get(blatt.name, vorschlag)
         if ziel_blatt is not None and not -1 <= ziel_blatt < len(liste.blaetter):
             ziel_blatt = vorschlag
@@ -389,13 +502,14 @@ def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung
                 if ri is None or not text or text not in vergleichstext(z[ri]):
                     continue
                 schluessel = index.finden(mandant) if mandant else None
-                bis = zeitraum_ende(z[ri], feld("dokument"))
+                von, bis = zeitraum(z[ri], feld("dokument"), bezug=datum)
                 bezug = bis or datum
-                im_jahr = bool(bezug and bezug.year == jahr)
+                fuer = berichtsjahr(bis, datum, liste.monat(schluessel))
+                im_jahr = fuer == jahr
                 treffer_je_regel[n].append({
                     "blatt": blatt.name, "mandant": mandant or "(ohne Namen)", "dokument": str(z[ri]).strip(),
-                    "datum": kurzdatum(datum), "bis": kurzdatum(bis), "status": status, "im_jahr": im_jahr,
-                    "gefunden": schluessel is not None})
+                    "datum": kurzdatum(datum), "bis": kurzdatum(bis), "fuer": fuer, "status": status,
+                    "im_jahr": im_jahr, "gefunden": schluessel is not None})
                 if not im_jahr:
                     continue
                 if schluessel is None:
@@ -411,14 +525,16 @@ def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung
                 wann = datum or bezug
                 if not alt or wann > alt["datum"]:
                     gefunden[(schluessel, r["ziel"])] = {"datum": wann, "dokument": str(z[ri]).strip(),
-                                                         "regel": r.get("text"), "status": status, "bis": bis}
+                                                         "regel": r.get("text"), "status": status, "bis": bis,
+                                                         "von": von, "quelle": dict(zip(blatt.koepfe, z, strict=False))}
 
     zeilen = {}
     for (k, ziel), d in gefunden.items():
         if k.startswith("+"):  # wird neu angelegt
             b, name = k[1:].split(":", 1)
             e = zeilen.setdefault(k, {"zeile": k, "betreuung": name, "blatt": liste.titel[int(b)],
-                                      "neu_anlegen": True, "RL": None, "JB": None})
+                                      "neu_anlegen": True, "RL": None, "JB": None,
+                                      "anlage": {"von": d["von"], "bis": d["bis"], "quelle": d["quelle"]}})
             bisher = None
         else:
             e = zeilen.setdefault(k, {"zeile": k, "betreuung": liste.zeilen[k], "blatt": liste.blatt_von[k],
@@ -484,7 +600,7 @@ def eintragen(liste: Mandantenliste, ergebnis, ausgelassen=()):
         zeile = e["zeile"]
         if zeile.startswith("+"):
             b, name = zeile[1:].split(":", 1)
-            zeile = liste.anlegen(int(b), name)
+            zeile = liste.anlegen(int(b), name, e.get("anlage"))
         for art in arten:
             f = e[art]
             liste.zelle(zeile, art).value = f["wert"]

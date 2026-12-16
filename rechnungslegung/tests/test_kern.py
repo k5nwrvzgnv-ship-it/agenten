@@ -160,7 +160,7 @@ class TestAufnehmen(Grundlage):
         self.assertEqual((neu["betreuung"], neu["RL"]["zustand"], neu["JB"]), ("Fremd Max 01.01.1950", "neu", None))
         kern.eintragen(liste, e)
         ws = openpyxl.load_workbook(self.pfad).active
-        self.assertEqual([c.value for c in ws[6]][:7], ["Fremd Max 01.01.1950", None, None, None, None, "✓", None])
+        self.assertEqual([c.value for c in ws[6]][:7], ["Fremd Max 01.01.1950", "01", None, None, None, "✓", None])
         _, e = self.ergebnis(export, "export.xlsx")  # jetzt bekannt
         self.assertEqual(e["unbekannt"], [])
         fremd = next(z for z in e["zeilen"] if z["betreuung"].startswith("Fremd"))
@@ -171,6 +171,38 @@ class TestAufnehmen(Grundlage):
         neu = next(z for z in e["zeilen"] if z.get("neu_anlegen"))
         kern.eintragen(liste, e, [(neu["zeile"], "RL")])
         self.assertEqual(openpyxl.load_workbook(self.pfad).active.max_row, 5)
+
+
+class TestJahrUndZuordnung(unittest.TestCase):
+    def test_zeitraum_formen(self):
+        d = kern.date
+        self.assertEqual(kern.zeitraum("vom 11.07.2025 bis 10.07.2026"), (d(2025, 7, 11), d(2026, 7, 10)))
+        self.assertEqual(kern.zeitraum("Jahresbericht 10/2025")[1].year, 2025)
+        self.assertEqual(kern.zeitraum("Jahresbericht 2025 Muster")[1], d(2025, 12, 31))
+        # Geburtsdatum im Namen ist kein Zeitraum
+        self.assertEqual(kern.zeitraum("Jahresbericht Muster Anna 01.02.1960", bezug=d(2026, 2, 3)), (None, None))
+
+    def test_berichtsjahr_ueber_monat_rl(self):
+        d = kern.date
+        self.assertEqual(kern.berichtsjahr(None, d(2026, 2, 3), 10), 2025)  # Februar, Monat RL 10: Vorjahr
+        self.assertEqual(kern.berichtsjahr(None, d(2026, 11, 3), 10), 2026)
+        self.assertEqual(kern.berichtsjahr(None, d(2026, 2, 3), None), 2026)
+        self.assertEqual(kern.berichtsjahr(d(2025, 10, 14), d(2026, 11, 3), 10), 2025)  # Zeitraum geht vor
+
+    def test_kuerzel(self):
+        self.assertEqual(kern.kuerzel_von("Thomas Chaya"), {"tc", "ct"})
+        self.assertEqual(kern.kuerzel_von("Chaya, Claudia"), {"cc"})
+
+
+class TestOhneZeitraum(Grundlage):
+    def test_monat_rl_entscheidet(self):
+        # Probe hat Monat RL 09: im Februar 2026 gesendet heißt Bericht für 2025
+        zeilen = [KOPF, ["Jahresbericht", "Jahresbericht.pdf", "", "", "Probe Karl 05.06.1945", "versendet", "03.02.26", "03.02.26", "03.02.26"],
+                  ["Rechnungslegung", "Rechnungslegung.pdf", "", "", "Probe Karl 05.06.1945", "versendet", "10.10.26", "10.10.26", "10.10.26"]]
+        _, e = self.ergebnis(als_xlsx(zeilen), "export.xlsx")
+        self.assertEqual(self.kurz(e), {"Probe": {"RL": ("neu", "10.10.26"), "JB": None}})
+        jb = next(r for r in e["regeln"] if r["text"] == "Jahresbericht")
+        self.assertEqual(jb["treffer"][0]["fuer"], 2025)
 
 
 class TestEintragen(Grundlage):
@@ -257,6 +289,37 @@ class TestBlaetter(unittest.TestCase):
         e = kern.abgleichen(self.export, liste, 2026, zuordnung={"TC": 1, "CC": None})
         self.assertEqual(e["zeilen"], [])
         self.assertEqual([u["mandant"] for u in e["unbekannt"]], ["Muster Anna 01.02.1960"])
+
+    def test_vorschlag_ueber_mandanten_ohne_hinweis_im_namen(self):
+        liste = kern.Mandantenliste(self.pfad)
+        for b in self.export.blaetter:
+            b.name = {"TC": "Tabelle1", "CC": "Tabelle2"}[b.name]
+        e = kern.abgleichen(self.export, liste, 2026)
+        self.assertEqual([b["zuordnung"] for b in e["export_blaetter"]], [0, 1])
+
+    def test_vorschlag_ueber_kuerzel(self):
+        liste = kern.Mandantenliste(self.pfad)
+        zeilen = [["Dateiname", "Für", "Von"], ["Jahresbericht.pdf", "Fremd Max 01.01.1950", "Claudia Chaya"],
+                  ["Rechnungslegung.pdf", "Andere Eva 02.02.1950", "Claudia Chaya"]]
+        self.assertEqual(kern.zuordnung_vorschlagen(kern.Blatt("x.xlsx", "Tabelle1", zeilen), liste), 1)
+
+    def test_neuer_eintrag_vollstaendig(self):
+        wb = openpyxl.load_workbook(self.pfad)
+        tc = wb["Übersicht TC"]
+        tc.append(["Probe Paul 03.03.1950", "05", "Heim", None, None, None, None, "AG Nord", None, "=B3&\"-\"&C3"])
+        tc["J1"] = "Kennung"
+        tc.add_table(openpyxl.worksheet.table.Table(displayName="Liste", ref="A1:J3"))
+        wb.save(self.pfad)
+        liste = kern.Mandantenliste(self.pfad)
+        kopf = ["Dateiname", "Für", "Amtsgericht"]
+        blatt = [kopf, ["Jahresbericht vom 01.03.2025 bis 28.02.2026.pdf", "Fremd Max 01.01.1950", "AG Süd"]]
+        export = kern.Export(als_xlsx(blatt), "Butler TC.xlsx")
+        e = kern.abgleichen(export, liste, 2026, aufnehmen={"Fremd Max 01.01.1950": 0})
+        kern.eintragen(liste, e)
+        tc = openpyxl.load_workbook(self.pfad)["Übersicht TC"]
+        self.assertEqual([c.value for c in tc[4]], ["Fremd Max 01.01.1950", "03", None, None, None, None, "✓", "AG Süd",
+                                                     None, "=B4&\"-\"&C4"])
+        self.assertEqual(tc.tables["Liste"].ref, "A1:J4")
 
 
 if __name__ == "__main__":

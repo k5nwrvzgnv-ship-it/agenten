@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 try:
+    import anonym
     import kern
 except ImportError as fehler:
     sys.exit(f"{fehler}\nEinmalig installieren mit:  pip3 install openpyxl")
@@ -178,6 +179,17 @@ class Handler(BaseHTTPRequestHandler):
         ordner.mkdir(exist_ok=True)
         subprocess.run(["open", str(ordner)], check=False)
         return {}
+
+
+    def api_anonym(self, url):
+        """Anonymisierte Kopien von Liste und Exporten in den Ordner „Anonym“ neben der Liste, dann im Finder zeigen."""
+        p = einstellungen().get("liste")
+        if not p or not zustand["exporte"]:
+            raise Antwort(409, "Erst Mandantenliste und Export laden.")
+        ordner = Path(p).parent / "Anonym"
+        pfade = anonym.speichern(zustand["exporte"], Path(p), ordner)
+        subprocess.run(["open", str(ordner)], check=False)
+        return {"dateien": [x.name for x in pfade]}
 
 
 def waechter(server):
