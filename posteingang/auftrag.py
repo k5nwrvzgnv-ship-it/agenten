@@ -76,6 +76,8 @@ So gehst du vor:
   keine Details, die Jan nicht genannt hat.
 - Begründung (für Jan, geht nicht mit raus): ein bis zwei Sätze, woher Adresse, Termin und Stil stammen
   (Schlüssel der Mails, Kalender).
+- Anhänge: Dateien, die Jan mitschickt ("Angehängte Dateien von Jan"), hängt Python an die Mail. Verweis im
+  Text darauf, wenn Jan das will; nenn sie nicht im JSON.
 Fehlt etwas Wichtiges (keine Adresse gefunden, mehrere passende Personen oder Termine), schreib keinen
 Entwurf, sondern eine kurze Rückfrage an Jan, die sagt, was du gefunden hast und was fehlt.
 
@@ -94,7 +96,8 @@ PROMPT_AENDERN = """Jan möchte den Mail-Entwurf unten ändern. Sein Kommentar:
 Bisheriger Entwurf:
 {alt}
 
-Schreib den Entwurf neu und ändere nur, was Jan verlangt. Antworte in derselben Form wie vorher:
+Schreib den Entwurf neu und ändere nur, was Jan verlangt. Anhänge des bisherigen Entwurfs bleiben, Dateien
+aus Jans Kommentar kommen dazu (das macht Python). Antworte in derselben Form wie vorher:
 nur ein JSON-Objekt {{"entwurf": {{...}}}} oder {{"rueckfrage": "..."}}.
 
 Ursprünglicher Auftrag und Kontext:

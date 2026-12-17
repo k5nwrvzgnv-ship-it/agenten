@@ -26,6 +26,9 @@ Termine, Bestellungen) per Telegram melden, Werbung und Newsletter weglassen. St
   letzten 5 gesendeten. Kontext in data/auftraege/<id>/kontext.json, Zuordnung Freigabe -> Auftrag in
   data/entwuerfe.json. Antwort auf das Ergebnis = Nachtrag (ganzer Ablauf neu), Ändern = neuer Entwurf mit
   demselben Kontext, Gesprächsbezug bleibt. Freigegeben -> mail.senden genau einmal (vor den Aufträgen im Lauf).
+  Anhänge (17.12.2026): Dateien aus Jans Auftrag (a["dateien"]) gehen per mail.pruefen(anhaenge=, ordner=HIER)
+  mit; nach einer Rückfrage gelten die des ersten Auftrags weiter (kontext.json "anhaenge"). Ändern behält die
+  Anhänge des alten Entwurfs und hängt neue Dateien an.
   Reihenfolge im Lauf: freigegebene_ausfuehren, auftraege_abarbeiten, post_pruefen.
   Vager Auftrag (z. B. nur "emailantwort"): Schon der Suchschritt endet mit einer Rückfrage an Jan statt
   "Kein Entwurf möglich" (Claudes {"rueckfrage"} oder, ohne Person und Stichwort, auftrag.RUECKFRAGE_UNKLAR).
@@ -81,6 +84,10 @@ Termine, Bestellungen) per Telegram melden, Werbung und Newsletter weglassen. St
    verallgemeinert, Schnittstelle in ../STATUS.md Punkt 20). Standard mailauftrag.STANDARD entspricht dem
    heutigen auftrag.py; gesendet kommt jetzt über Postfach(gesendet=GESENDET_ORDNER), nicht als Argument von
    kontext_sammeln. Danach auftrag.py und tests/test_auftrag.py löschen.
+
+10. Zentrale (Hauptordner, offen 17.12.2026): Foto mit Bildunterschrift nach "Ändern" oder als Antwort auf einen
+   Entwurf wird ein neuer Auftrag statt einer Änderung (datei_empfangen/dateien_zuordnen beachten weder
+   chat_data["aendern"] noch beantworteter_entwurf). Bis dahin: Foto ohne Text schicken, dann "Ändern" und Text.
 
 ## Gelernte Regeln
 - 28.10.2026: Absender weglassen: @klarna.de, @klarna.com (Anlass: Jan, Klarna interessiert ihn nicht)

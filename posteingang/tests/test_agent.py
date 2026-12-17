@@ -100,10 +100,12 @@ class MailFehler(Exception):
 
 def falsches_mail_modul():
     """Ersatz für agentkit.mail (Bedarf Nr. 19b), nur was agent.py braucht."""
-    def pruefen(roh, original=None):
+    def pruefen(roh, original=None, anhaenge=None, ordner=None):
         if not roh.get("an"):
             raise MailFehler("an: mindestens ein Empfänger nötig")
         daten = {"an": roh["an"], "cc": [], "betreff": roh["betreff"], "text": roh["text"]}
+        if anhaenge:  # wie agentkit.mail: Pfad je Datei, hier ohne Prüfung
+            daten["anhaenge"] = [{"pfad": str(d), "name": Path(d).name} for d in anhaenge]
         if original:
             daten.update(in_reply_to=original["message_id"], antwort_auf=original["betreff"])
         return daten
@@ -138,12 +140,17 @@ class TestMailAuftrag(unittest.TestCase):
             return Ergebnis(antworten.pop(0), "s1", True)
         return lauf
 
-    def einreichen(self, antwort, kontext, auftrag_id, vorgaenger=None):
+    def einreichen(self, antwort, kontext, auftrag_id, vorgaenger=None, anhaenge=None):
         def neuer_entwurf(agent_name, **kw):
             self.freigabe.append(kw)
             return f"F{len(self.freigabe)}"
         return agent.entwurf_einreichen(antwort, kontext, auftrag_id, vorgaenger=vorgaenger,
-                                        neuer_entwurf=neuer_entwurf, entwuerfe=self.entwuerfe)
+                                        neuer_entwurf=neuer_entwurf, entwuerfe=self.entwuerfe, anhaenge=anhaenge)
+
+    def aendern(self, a, antwort, alt):
+        agent.aenderung(a, laufen=self.laufen(antwort), heute=date(2026, 10, 27), ablage=self.ablage,
+                        entwuerfe=self.entwuerfe, holen=lambda eid: alt if eid == alt["id"] else None,
+                        einreichen=self.einreichen, fertig=lambda a, t, ok, s=None: self.fertig.append((t, ok)))
 
     def auftrag(self, a, *antworten, suchen=None):
         treffer = [{"uid": 3, "ordner": "INBOX", "von": "Oppenheimer <o@praxis.de>", "datum": "2026-10-01",
@@ -216,6 +223,26 @@ class TestMailAuftrag(unittest.TestCase):
         self.assertEqual(f["daten"]["in_reply_to"], "<m3@praxis>")  # Bezug der alten Mail bleibt
         self.assertIn("kürzer", self.prompts[-1][0])
         self.assertEqual(json.loads(self.entwuerfe.read_text()), {"F1": "A1", "F2": "A1"})
+
+    def test_auftrag_mit_datei_haengt_sie_an(self):
+        self.auftrag({"id": "A1", "text": "Termin absagen", "dateien": ["data/eingang/A1/foto.jpg"]}, SUCHE, ENTWURF)
+        self.assertEqual([x["pfad"] for x in self.freigabe[0]["daten"]["anhaenge"]], ["data/eingang/A1/foto.jpg"])
+
+    def test_datei_gilt_nach_rueckfrage_weiter(self):
+        self.auftrag({"id": "A1", "text": "Foto anhängen", "dateien": ["data/eingang/A1/foto.jpg"]},
+                     '{"rueckfrage": "An wen?"}')
+        self.auftrag({"id": "A2", "text": "an Oppenheimer", "bezug": "A1"}, SUCHE, ENTWURF)
+        self.assertEqual([x["pfad"] for x in self.freigabe[0]["daten"]["anhaenge"]], ["data/eingang/A1/foto.jpg"])
+
+    def test_aendern_haengt_datei_an_und_behaelt_alte(self):
+        # 17.12.2026: Jan schickt zum Entwurf an die Hausverwaltung ein Foto ("bild anhängen ...").
+        self.auftrag({"id": "A1", "text": "Termin absagen", "dateien": ["data/eingang/A1/plan.pdf"]}, SUCHE, ENTWURF)
+        alt = {"id": "F1", "typ": "mail", "daten": {**self.freigabe[0]["daten"]}}
+        neu = '{"entwurf": {"an": ["o@praxis.de"], "betreff": "Termin", "text": "Siehe Foto", "antwort_auf": null}}'
+        self.aendern({"id": "A2", "text": "bild anhängen", "bezug": "F1", "quelle": "telegram-aendern",
+                      "dateien": ["data/eingang/A2/foto.jpg"]}, neu, alt)
+        self.assertEqual([x["pfad"] for x in self.freigabe[1]["daten"]["anhaenge"]],
+                         ["data/eingang/A1/plan.pdf", "data/eingang/A2/foto.jpg"])
 
     def test_aendern_ohne_kontext(self):
         agent.aenderung({"id": "A2", "text": "kürzer", "bezug": "F9"}, laufen=None, ablage=self.ablage,

@@ -131,23 +131,33 @@ def auftragstext(a: dict, ablage: Path) -> str:
     return a["text"]
 
 
+def auftrag_anhaenge(a: dict, ablage: Path) -> list[str]:
+    """Dateien, die Jan dem Auftrag mitgeschickt hat. Antwort auf eine Rückfrage ohne neue Dateien:
+    die des ersten Auftrags gelten weiter."""
+    if a.get("dateien"):
+        return list(a["dateien"])
+    alt = ablage / str(a.get("bezug")) / "kontext.json"
+    return list(_lies_json(alt, {}).get("anhaenge") or []) if a.get("bezug") and alt.exists() else []
+
+
 def rueckfrage_text(frage: str) -> str:
     """Rückfrage an Jan. Seine Antwort kommt als Folgeauftrag mit bezug zurück (siehe auftragstext)."""
     return f"{frage}\n\nAntworte auf diese Nachricht, dann mache ich weiter."
 
 
 def entwurf_einreichen(antwort: str, kontext: dict, auftrag_id: str, vorgaenger: dict | None = None,
-                       neuer_entwurf=None, entwuerfe: Path | None = None) -> str:
+                       neuer_entwurf=None, entwuerfe: Path | None = None, anhaenge: list[str] | None = None) -> str:
     """Claudes Antwort prüfen und als Mail-Entwurf in die Freigabe legen. Gibt den Text für Jan zurück.
 
     Rückfrage: deren Text. Ungültig: AuftragFehler oder mail.MailFehler.
     vorgaenger: der geänderte Entwurf; sein Gesprächsbezug bleibt, wenn der neue keinen nennt.
+    anhaenge: Dateien, die mit der Mail rausgehen (Pfade im Agent-Ordner), bestimmt Python, nie Claude.
     """
     neuer_entwurf = neuer_entwurf or freigabe.neuer_entwurf
     art, roh, original = auftrag.antwort_lesen(antwort, kontext)
     if art == "rueckfrage":
         return rueckfrage_text(roh)
-    daten = mail.pruefen(roh, original)
+    daten = mail.pruefen(roh, original, anhaenge=anhaenge or None, ordner=HIER)
     for feld in ("in_reply_to", "references", "antwort_auf"):
         if vorgaenger and vorgaenger["daten"].get(feld) and not daten.get(feld):
             daten[feld] = vorgaenger["daten"][feld]
@@ -170,6 +180,7 @@ def mail_auftrag(a: dict, laufen=claude_lauf.laufen, suchen=postfach_suchen, ter
     heute = heute or date.today()
     ablage = ablage or AUFTRAEGE
     text = auftragstext(a, ablage)
+    anhaenge = auftrag_anhaenge(a, ablage)
     try:
         e = laufen(AGENT, HIER, auftrag.prompt_suche(text, heute), art="routine", auftrag_id=a["id"])
         if not e.ok:
@@ -177,20 +188,20 @@ def mail_auftrag(a: dict, laufen=claude_lauf.laufen, suchen=postfach_suchen, ter
         suche = auftrag.suche_lesen(e.text)
         if "rueckfrage" in suche:
             # Ohne Suche kein Kontext, aber der Text muss für den Folgeauftrag (bezug) bleiben.
-            _schreibe_json(ablage / a["id"] / "kontext.json", {"text": text, "kontext": None})
+            _schreibe_json(ablage / a["id"] / "kontext.json", {"text": text, "kontext": None, "anhaenge": anhaenge})
             logger.info("Auftrag %s zu vage, Rückfrage an Jan", a["id"])
             fertig(a, rueckfrage_text(suche["rueckfrage"]), True, e.sitzung)
             return True
         kontext = auftrag.kontext_sammeln(suche, suchen, termine, heute,
                                           gesendet=_cfg().get("GESENDET_ORDNER", auftrag.ORDNER_GESENDET))
-        _schreibe_json(ablage / a["id"] / "kontext.json", {"text": text, "kontext": kontext})
+        _schreibe_json(ablage / a["id"] / "kontext.json", {"text": text, "kontext": kontext, "anhaenge": anhaenge})
         logger.info("Auftrag %s: %d Mails, %d Stilvorlagen, %d Termine gefunden", a["id"], len(kontext["mails"]),
                     len(kontext["stil"]), len(kontext["termine"]))
         e = laufen(AGENT, HIER, auftrag.prompt_entwurf(text, kontext, heute), art="anspruchsvoll",
                    auftrag_id=a["id"])
         if not e.ok:
             raise claude_lauf.LaufFehler(e.text[:300])
-        fertig(a, einreichen(e.text, kontext, a["id"]), True, e.sitzung)
+        fertig(a, einreichen(e.text, kontext, a["id"], anhaenge=anhaenge), True, e.sitzung)
     except WARTEN as f:
         logger.info("Auftrag %s wartet: %s", a["id"], f)
         return False
@@ -202,7 +213,10 @@ def mail_auftrag(a: dict, laufen=claude_lauf.laufen, suchen=postfach_suchen, ter
 
 def aenderung(a: dict, laufen=claude_lauf.laufen, heute: date | None = None, ablage: Path | None = None,
               entwuerfe: Path | None = None, holen=None, einreichen=entwurf_einreichen, fertig=_fertig) -> bool:
-    """Jan hat bei einem Entwurf "Ändern" getippt: a["text"] ist sein Kommentar, a["bezug"] der alte Entwurf."""
+    """Jan hat bei einem Entwurf "Ändern" getippt: a["text"] ist sein Kommentar, a["bezug"] der alte Entwurf.
+
+    Anhänge: die des alten Entwurfs bleiben, Dateien, die Jan zur Änderung schickt, kommen dazu.
+    """
     holen = holen or (lambda eid: next((e for e in freigabe.erledigte(AGENT) if e["id"] == eid), None))
     ablage = ablage or AUFTRAEGE
     alt = holen(a.get("bezug"))
@@ -218,7 +232,8 @@ def aenderung(a: dict, laufen=claude_lauf.laufen, heute: date | None = None, abl
                    art="anspruchsvoll", auftrag_id=a["id"])
         if not e.ok:
             raise claude_lauf.LaufFehler(e.text[:300])
-        fertig(a, einreichen(e.text, g["kontext"], ursprung, vorgaenger=alt), True, e.sitzung)
+        anhaenge = [x["pfad"] for x in alt["daten"].get("anhaenge") or []] + list(a.get("dateien") or [])
+        fertig(a, einreichen(e.text, g["kontext"], ursprung, vorgaenger=alt, anhaenge=anhaenge), True, e.sitzung)
     except WARTEN as f:
         logger.info("Änderung %s wartet: %s", a["id"], f)
         return False
