@@ -5,6 +5,7 @@ Geburtsdaten (Jahr vor 2000) bekommen Tag und Monat aus dem Zufall, das Jahr ble
 Konto, Aktenzeichen) werden zu Nullen. Kopfzeilen, Blattnamen, Dokumentarten, Daten ab 2000, Status und Haken bleiben.
 Der Schlüssel ist bei jedem Lauf neu und wird nicht gespeichert: rückwärts geht es nicht."""
 
+import csv
 import hmac
 import io
 import re
@@ -32,6 +33,8 @@ tod sterbefall aufhebung abgabe frist erinnerung mahnung tel telefon fax mobil n
 for _r, _ in kern.STANDARD_REGELN:
     FACHWOERTER += kern.vergleichstext(_r).split()
 FACHWOERTER = set(FACHWOERTER) | {kern.ohne_akzente(w) for w in kern.STATUS_WOERTER}
+# Liste oben mit ae/oe/ue geschrieben, verglichen wird ohne Akzente („Übersicht“ -> „ubersicht“)
+FACHWOERTER |= {w.replace("ae", "a").replace("oe", "o").replace("ue", "u") for w in FACHWOERTER}
 
 SILBEN_A = "b d f g k l m n p r s t v w z".split()
 SILBEN_V = "a e i o u".split()
@@ -134,9 +137,29 @@ def liste_anonym(pfad: Path, an: Anonymisierer) -> bytes:
     return puffer.getvalue()
 
 
-def speichern(exporte, liste_pfad: Path, ordner: Path):
-    """Schreibt „<Name> anonym.xlsx“ für Liste und jeden Export in ordner. Gibt die Pfade zurück."""
-    an = Anonymisierer()
+def csv_anonym(inhalt: bytes, an: Anonymisierer) -> bytes:
+    """CSV (z. B. mandanten.csv des Scan-Assistenten): erste Zeile (Kopf) bleibt, alles andere anonym.
+    Kodierung (auch BOM), Trennzeichen und Zeilenende bleiben wie vorgefunden."""
+    for kodierung in ("utf-8-sig" if inhalt.startswith(b"\xef\xbb\xbf") else "utf-8", "cp1252", "latin-1"):
+        try:
+            text = inhalt.decode(kodierung)
+            break
+        except UnicodeDecodeError:
+            continue
+    trenner = max(";,\t|", key=lambda t: text.splitlines()[0].count(t) if text else 0)
+    zeilenende = "\r\n" if "\r\n" in text else "\n"
+    zeilen = list(csv.reader(io.StringIO(text), delimiter=trenner))
+    puffer = io.StringIO(newline="")
+    schreiber = csv.writer(puffer, delimiter=trenner, lineterminator=zeilenende)
+    for i, z in enumerate(zeilen):
+        schreiber.writerow(z if i == 0 else [an.text(v) if v else v for v in z])
+    return puffer.getvalue().encode(kodierung)
+
+
+def speichern(exporte, liste_pfad: Path, ordner: Path, weitere=(), an=None):
+    """Schreibt „<Name> anonym.xlsx“ für Liste und jeden Export in ordner, weitere CSV-Dateien als
+    „<Name> anonym.csv“. Gibt die Pfade zurück."""
+    an = an or Anonymisierer()
     ordner.mkdir(parents=True, exist_ok=True)
     pfade = []
     ziel = ordner / f"{an.text(Path(liste_pfad).stem)} anonym{Path(liste_pfad).suffix}"
@@ -146,4 +169,27 @@ def speichern(exporte, liste_pfad: Path, ordner: Path):
         ziel = ordner / f"{an.text(Path(e.dateiname).stem)} anonym.xlsx"
         ziel.write_bytes(export_anonym(e, an))
         pfade.append(ziel)
+    for p in weitere:
+        p = Path(p)
+        ziel = ordner / f"{an.text(p.stem)} anonym{p.suffix}"
+        ziel.write_bytes(csv_anonym(p.read_bytes(), an))
+        pfade.append(ziel)
     return pfade
+
+
+def main(argv=None):
+    """python anonym.py --liste L.xlsx --export TC.xlsx --export CC.xlsx --csv mandanten.csv --ziel Ordner"""
+    import argparse
+    p = argparse.ArgumentParser(prog="anonym", description="Anonymisierte Kopien für die Fehlersuche")
+    p.add_argument("--liste", required=True)
+    p.add_argument("--export", action="append", default=[])
+    p.add_argument("--csv", action="append", default=[])
+    p.add_argument("--ziel", required=True)
+    args = p.parse_args(argv)
+    exporte = [kern.Export(Path(e).read_bytes(), Path(e).name) for e in args.export]
+    for pfad in speichern(exporte, Path(args.liste), Path(args.ziel), args.csv):
+        print(pfad)
+
+
+if __name__ == "__main__":
+    main()

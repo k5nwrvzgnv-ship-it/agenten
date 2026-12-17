@@ -1,35 +1,29 @@
 # Status: rechnungslegung (RL/JB abhaken)
 
-## Übergabe 17.12.2026: weiter auf Windows, Einbau ins Benennungsprogramm
-Jan will RL/JB abhaken in sein bestehendes Programm zur Pflege des Benennungsskripts einbauen. Das Programm läuft auf
-Windows, auf Jans Arbeitsrechner. Weitergearbeitet wird von dort, per SSH auf diesen Server, Ordner
-`/home/agent/agenten/rechnungslegung`. Das Benennungsprogramm selbst liegt NICHT auf dem Server: Der nächste Chat
-muss sich von Jan zeigen lassen, wo es liegt und wie es aufgebaut ist (Sprache, Start, Oberfläche, wo Funktionen
-eingehängt werden). Erst dann den Einbau planen und Jans Okay holen.
-- Wiederverwendbar ohne Änderung: kern.py (Logik, nur Bordmittel und openpyxl) und anonym.py. Alles Mac-Spezifische
-  steckt in app.py und im Starter:
-  - Dateiauswahl per `osascript` (app.py, api_liste) -> unter Windows tkinter.filedialog oder der Dialog des
-    Benennungsprogramms.
-  - Ordner zeigen per `open` (Sicherungen, Anonym) -> `os.startfile(ordner)`.
-  - Starter „RL-JB abhaken.command“ (zsh) -> .bat oder Aufruf aus dem Benennungsprogramm.
-  - Excel-Sperrdatei `~$Name.xlsx` gibt es unter Windows genauso (kern.excel_offen). Excel sperrt die Datei unter
-    Windows zusätzlich hart: Speichern bei offener Liste schlägt fehl, Fehlermeldung muss verständlich bleiben.
-- maske.html ist eine eigenständige Seite (lokaler HTTP-Server in app.py). Hat das Benennungsprogramm eine eigene
-  Oberfläche, entscheidet Jan, ob die Maske bleibt oder die Funktion dort eingebaut wird.
-- Echte Daten liegen nur auf Jans Rechnern. Für Fehlersuche: ··· „Anonymisiert speichern“, Dateien nach
-  `rechnungslegung/data/anonym/` (nicht im Repo). Echte Mandantennamen nie ins Repo und nie in den Chat.
-- Offen aus dem letzten Lauf: Jan meldete falsche Haken (Bericht fürs Vorjahr als dieses Jahr gezählt). Behoben über
-  Zeitraum im Dateinamen und Monat RL (7c206af), an echten Daten aber nicht geprüft.
-- Nicht verwechseln: `/home/agent/datenpflege/berichte_abhaken/` und die ZIP/tar.gz in `/home/agent/datenpflege/` sind
-  alte Stände vom 16.12. vormittags (vor Blättern, Filtern, Haken, Anonymisierung). Gültig ist nur dieser Ordner.
+## Ziel und Weg (Jan 17.12.2026)
+Ziel: Butler-Dokumentenlisten TC und CC rein, Vorschläge mit Begründung, Jan bestätigt, die Übersicht
+(Mandantenliste) bekommt die Haken als neuer Stand (alter in „Sicherungen“). Eingebaut in Jans Scan-Assistenten, dem
+„Schattensystem“ neben Butler, wo auch neue Mandanten gepflegt werden. Laufen soll es auf allen Büro-PCs.
+- Scan-Assistent: PowerShell 5.1 + WinForms, liegt auf dem NAS (`\\192.168.1.3\Czaja\Skript Scan Beschriftung`),
+  Daten dort (regeln.json, mandanten.csv, ...). Daran arbeitet eine Claude-Sitzung auf Jans PC (Arbeitskopie,
+  aufs NAS erst nach Jans „ok“). Dieser Server-Chat sieht das NAS nicht.
+- Aufteilung: Rechenteil hier (rljb.py + kern.py, JSON rein/raus), Oberfläche im Scan-Assistenten (PC-Sitzung).
+- Python auf den PCs: eingebettetes Python mit openpyxl, einmal je PC nach %LOCALAPPDATA% kopiert (Einrichtungs-bat),
+  Version auf dem NAS, neu kopiert wenn neuer. Rückfall: winget. Installation auf PCs erlaubt (Jan 17.12.).
+  Download (python.org, PyPI) noch nicht gemacht.
+- Testumgebung: anonymisierte Echtdaten in data/anonym/. Prüfmaßstab sind Jans Handhaken in der Übersicht:
+  `rljb.py vergleich` zählt gleich / neu / nur_liste; Abweichungen selbst durchgehen und verbessern, Unklares
+  gesammelt Jan vorlegen.
+- Auftrag an die PC-Sitzung: uebergabe-pc.md (A: anonymisieren und hochladen, B: Vorschau Anbindung).
 
 ## Zweck
 Hakt in Jans Mandantenliste (Excel, Blätter z. B. „Übersicht TC“ und „Übersicht CC“, je Blatt: Betreuung | Monat RL |
 … | RL | JB | …) die Spalten RL und JB ab, wenn der Butler-Export einen passenden Eintrag im gewählten Jahr zeigt.
-Kein Agent: läuft ohne Claude als kleine Maske im Browser auf Jans Mac.
+Kein Agent: läuft ohne Claude. Bisher als Maske im Browser auf Jans Mac (app.py), künftig über rljb.py im
+Scan-Assistenten.
 
 ## Stand (16.12.2026)
-- Umbau nach Jans Vorgabe 16.12.2026 fertig und getestet (tests/, 25 Tests, Linter grün), nur mit erfundenen Daten.
+- Umbau nach Jans Vorgabe 16.12.2026 fertig und getestet (tests/, Linter grün), nur mit erfundenen Daten.
   Auf Jans Mac und mit echtem Butler-Export noch nicht gelaufen.
 - Bedienung: Export reinziehen (Excel mit beliebig vielen Blättern, oder mehrere Dateien). Unter „Blätter“ je
   Export-Blatt das Ziel-Blatt der Mandantenliste wählen (Vorschlag über gemeinsame Wörter, „alle Blätter“, „nicht
@@ -47,6 +41,12 @@ Kein Agent: läuft ohne Claude als kleine Maske im Browser auf Jans Mac.
 - Aussehen wie der Arbeitsplatz (ruhig.css: Inter eingebettet, Weiß/Grau, Blau nur für Hauptknopf und neue Häkchen).
 
 ## Aufbau
+- rljb.py: Kommandozeile für den Scan-Assistenten (vorschlagen, anwenden, vergleich, rueckgaengig), Ausgabe JSON
+  mit "ok"/"fehler". Vorschlag mit id „<Blatt>:<Zeile>:<RL|JB>“ und „warum“ (Dokument, Regel, Zeitraum bzw.
+  Versanddatum/Monat RL -> Berichtsjahr, Zahl der Treffer). anwenden nur mit passendem „stand“ (Fingerabdruck von
+  Liste, Exporten, Jahr, Einstellungen). Einstellungen wie app.py als JSON-Datei (--einstellungen).
+- anonym.py auch als Kommandozeile (--liste, --export, --csv, --ziel), CSV z. B. mandanten.csv mit denselben
+  Kunstwörtern; alle Dateien in einem Aufruf.
 - kern.py: Logik ohne Netz. Oben EINSTELLUNGEN: STANDARD_REGELN (erster Start), EINTRAG („✓“), ANGEFANGEN („x“ wird ersetzt), Status- und Kopfwörter.
 - app.py: lokaler HTTP-Server auf 127.0.0.1 (Zufallsport), öffnet den Browser, beendet sich 60 s nach Schließen des
   Fensters. Liste, Regeln, Blattzuordnung und Spalten in ~/.rl_jb_abhaken.json (nicht im Browser: der Port wechselt).
@@ -75,6 +75,8 @@ Kein Agent: läuft ohne Claude als kleine Maske im Browser auf Jans Mac.
   (z. B. Sterbedatum), angehängt, je Datum nur einmal. Ohne Notizspalte keine Notiz.
 
 ## Entscheidungen
+- 17.12.2026 (Jan): Einbau in den Scan-Assistenten, auf allen Büro-PCs, Installation dort erlaubt. Übersicht wird
+  fortgeschrieben (kein neu erzeugtes Blatt). Erst mit anonymisierten Daten hier selbständig zum Laufen bringen.
 - 16.12.2026 (Jan): Status entscheidet nichts, höchstens kleine Markierung. In die Zelle kommt ein Haken, „x“ steht
   in der Liste für angefangen. Getrennt: jedes Dokument hakt nur seine Spalte ab (Rechnungslegung und
   Vermögensverzeichnis RL, Berichte JB). Berichtsjahr aus dem Zeitraum, nicht aus dem Versanddatum. Schlussbericht
@@ -84,11 +86,17 @@ Kein Agent: läuft ohne Claude als kleine Maske im Browser auf Jans Mac.
 - 16.12.2026: Testdaten nur mit erfundenen Namen, echte Mandanten nie ins Repo.
 
 ## Offene Punkte
-0. Jan meldet 16.12.2026 falsche Haken (Bericht fürs Vorjahr als dieses Jahr gezählt). Behoben über Zeitraum und
-   Monat RL, aber an echten Daten nicht geprüft; dafür anonymisierte Dateien von Jan abwarten (data/anonym/).
-1. Erster Lauf auf Jans Mac mit echtem Butler-Export und echter Mandantenliste; Jans Freigabe. Danach ansicht-neu/
-   und RL-JB-abhaken.zip im Ordner löschen (nicht im Repo).
-2. Windows: braucht .bat-Start, Windows-Dateidialog und Explorer statt `open` (Jan: erstmal nur Mac).
+1. Warten auf anonymisierte Daten (TC, CC, Übersicht, mandanten.csv) in data/anonym/ (uebergabe-pc.md, Teil A).
+   Dann `rljb.py vergleich` und verbessern, bis kaum Abweichungen bleiben (auch die falschen Vorjahr-Haken vom 16.12.).
+2. Abgleich mit mandanten.csv (fehlt in der Übersicht / fehlt im Scan-Assistenten): erst bauen, wenn der Aufbau der
+   CSV aus den anonymisierten Daten bekannt ist.
+3. Python-Paket für die PCs bauen (eingebettetes Python + openpyxl + et_xmlfile + kern/rljb) und Probelauf auf einem
+   Büro-PC. Braucht Jans Okay für den Download.
+4. Oberfläche im Scan-Assistenten (PC-Sitzung), danach Test mit echten Daten auf zwei PCs.
+5. app.py/maske.html (Mac-Maske) bleiben bis dahin, danach mit Jan klären, ob sie weg können. ansicht-neu/ und
+   RL-JB-abhaken.zip im Ordner sind alte Reste (nicht im Repo), löschen nach Jans Okay.
+   Nicht verwechseln: `/home/agent/datenpflege/berichte_abhaken/` und die ZIP/tar.gz dort sind alte Stände vom
+   16.12. vormittags. Gültig ist nur dieser Ordner.
 
 ## Gelernte Regeln
 - (noch keine)

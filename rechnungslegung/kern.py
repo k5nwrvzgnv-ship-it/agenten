@@ -524,9 +524,13 @@ def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung
                 alt = gefunden.get((schluessel, r["ziel"]))
                 wann = datum or bezug
                 if not alt or wann > alt["datum"]:
-                    gefunden[(schluessel, r["ziel"])] = {"datum": wann, "dokument": str(z[ri]).strip(),
-                                                         "regel": r.get("text"), "status": status, "bis": bis,
-                                                         "von": von, "quelle": dict(zip(blatt.koepfe, z, strict=False))}
+                    gefunden[(schluessel, r["ziel"])] = {
+                        "datum": wann, "dokument": str(z[ri]).strip(), "regel": r.get("text"), "status": status,
+                        "bis": bis, "von": von, "quelle": dict(zip(blatt.koepfe, z, strict=False)),
+                        "gesendet": datum, "fuer": fuer, "monat": liste.monat(schluessel), "blatt": blatt.name,
+                        "spalte": r.get("spalte"), "anzahl": (alt or {}).get("anzahl", 0) + 1}
+                else:
+                    alt["anzahl"] += 1
 
     zeilen = {}
     for (k, ziel), d in gefunden.items():
@@ -550,6 +554,7 @@ def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung
             "dokument": d["dokument"], "regel": d["regel"], "datum": kurzdatum(d["datum"]), "status": d["status"],
             "status_offen": bool(d["status"]) and not any(s in norm(d["status"]) for s in STATUS_ERLEDIGT),
             "notiz": notiz_fuer(liste, k, d) if leer else "",
+            "warum": begruendung(d, ziel),
         }
 
     koepfe = []
@@ -567,6 +572,44 @@ def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung
                                                          e["betreuung"].lower())),
         "unbekannt": [u for _, u in sorted(unbekannt.items())],
     }
+
+
+def begruendung(fund, ziel):
+    """Ein Satz, warum abgehakt wird: Dokument, Regel, wie das Berichtsjahr zustande kam, weitere Treffer."""
+    teile = [f"„{fund['dokument']}“ (Export {fund['blatt']}"
+             + (f", gesendet {fund['gesendet']:%d.%m.%Y}" if fund.get("gesendet") else "") + ")",
+             f"enthält „{fund['regel']}“ -> {ziel}"]
+    if fund.get("bis"):
+        teile.append(f"Zeitraum bis {fund['bis']:%d.%m.%Y} -> Berichtsjahr {fund['fuer']}")
+    elif fund.get("gesendet") and fund.get("monat") and fund["gesendet"].month < fund["monat"]:
+        teile.append(f"kein Zeitraum im Namen, gesendet vor Monat RL {fund['monat']:02d} -> Vorjahr {fund['fuer']}")
+    elif fund.get("gesendet"):
+        teile.append(f"kein Zeitraum im Namen, Versanddatum -> {fund['fuer']}")
+    if fund.get("anzahl", 1) > 1:
+        teile.append(f"neuester von {fund['anzahl']} Treffern")
+    return "; ".join(teile)
+
+
+def vergleichen(liste: Mandantenliste, ergebnis):
+    """Vorschläge gegen das, was schon in der Liste steht (Prüfmaßstab: Jans Handhaken).
+    Je Zeile und RL/JB: gleich (Liste hat einen Eintrag, Fund im Jahr), neu (Fund, Zelle leer oder „x“),
+    nur_liste (Eintrag in der Liste, kein Fund im Jahr). Leere Zellen ohne Fund zählen nicht."""
+    funde = {(e["zeile"], a): e[a] for e in ergebnis["zeilen"] for a in ZIELE if e[a]}
+    aus = {"gleich": [], "neu": [], "nur_liste": []}
+    for k, name in liste.zeilen.items():
+        for a in ZIELE:
+            wert = liste.wert(k, a)
+            text = kurzdatum(wert) if isinstance(wert, (date, datetime)) else str(wert or "").strip()
+            fund = funde.get((k, a))
+            eintrag = {"zeile": k, "blatt": liste.blatt_von[k], "betreuung": name, "art": a, "liste": text,
+                       "warum": fund["warum"] if fund else ""}
+            if fund and fund["zustand"] == "vorhanden":
+                aus["gleich"].append(eintrag)
+            elif fund:
+                aus["neu"].append(eintrag)
+            elif text and text.lower() not in ANGEFANGEN:
+                aus["nur_liste"].append(eintrag)
+    return aus
 
 
 def excel_offen(pfad: Path):

@@ -44,12 +44,31 @@ class TestAnonym(Grundlage):
         text = alle_texte(export_neu)
         self.assertIn("Rechnungslegung mit Buchungslisten vom 11.07.2025 bis 10.07.2026", text)
 
+    def test_csv_gleiche_kunstwoerter(self):
+        ordner = Path(tempfile.mkdtemp())
+        csv_pfad = ordner / "mandanten.csv"
+        csv_pfad.write_bytes("﻿Name;Kürzel;Ordner\r\nMuster Anna 01.02.1960;TC;Muster Anna\r\n".encode("utf-8"))
+        export = kern.Export(als_xlsx(export_zeilen()), "export.xlsx")
+        an = anonym.Anonymisierer(b"fest")
+        liste_neu, _, csv_neu = anonym.speichern([export], self.pfad, ordner / "aus", [csv_pfad], an)
+        roh = csv_neu.read_bytes()
+        self.assertTrue(roh.startswith(b"\xef\xbb\xbf"))
+        zeilen = roh.decode("utf-8-sig").split("\r\n")
+        self.assertEqual(zeilen[0], "Name;Kürzel;Ordner")
+        name, kuerzel, ordner_name = zeilen[1].split(";")
+        self.assertEqual(kuerzel, "TC")
+        self.assertNotIn("Muster", zeilen[1])
+        for wort in name.split():  # gleicher Name wie in der Liste
+            self.assertIn(wort, alle_texte(liste_neu).split())
+        self.assertEqual(ordner_name, an.text("Muster Anna"))
+
     def test_text(self):
         an = anonym.Anonymisierer(b"fest")
         self.assertEqual(an.text("Jahresbericht vom 01.03.2025 bis 28.02.2026"), "Jahresbericht vom 01.03.2025 bis 28.02.2026")
         self.assertEqual(an.text("Tel. 0331123456, Konto 12345678"), "Tel. 0000000000, Konto 00000000")
         self.assertEqual(an.text("Müller Jürgen"), an.text("Muller Jurgen"))
         self.assertEqual(an.text("Heim/TG"), "Heim/TG")
+        self.assertEqual(an.text("Übersicht Büro März"), "Übersicht Büro März")
         self.assertEqual(an.text("=B3&C3"), "=B3&C3")
 
 
