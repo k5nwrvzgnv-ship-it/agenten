@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from pathlib import Path
 
 import openpyxl
 
@@ -104,6 +105,33 @@ class TestRljb(Grundlage):
         probe = next(r for r in range(2, 6) if str(ws.cell(r, 1).value).startswith("Probe"))
         self.assertEqual(ws.cell(probe, 11).value, "✓")
         self.assertEqual(self.lauf("vorschlagen")["neue_spalten"], [])
+
+    def test_mandanten_abgleich_und_aufnehmen(self):
+        csv_pfad = self.ordner / "mandanten.csv"
+        csv_pfad.write_bytes("\ufeffnachname;vorname;geburtsdatum;betreuer;aktenzeichen\r\n"
+                             "Muster;Anna;01.02.1960;Thomas Chaya;1-2-3\r\n"
+                             "Probe;Karl;05.06.1945;Thomas Chaya;\r\n"
+                             "Beispiel;René;03.04.1970;Thomas Chaya;\r\n"
+                             "Fremd;Max;01.01.1950;Thomas Chaya;\r\n"
+                             "Alt;Otto;01.01.1930;Thomas Chaya;\r\n".encode("utf-8"))
+        aus = self.ordner / "m.json"
+        code = rljb.main(["mandanten", "--liste", str(self.pfad), "--mandanten", str(csv_pfad), "--export",
+                          str(self.export), "--jahr", "2026", "--aus", str(aus)])
+        m = json.loads(aus.read_text(encoding="utf-8"))
+        self.assertEqual(code, 0, m)
+        self.assertEqual(m["betreuer_blatt"], {"Thomas Chaya": "Sheet"})
+        self.assertEqual([x["betreuung"][:4] for x in m["nur_uebersicht"]], ["Test"])  # fehlt im Scan-Assistenten
+        nur_scan = {x["name"]: (x["empfohlen"], x["hinweis"], x["blatt_index"]) for x in m["nur_scan"]}
+        self.assertEqual(nur_scan, {"Fremd Max 01.01.1950": (True, "", 0),
+                                    "Alt Otto 01.01.1930": (False, "kein Dokument im Export", 0)})
+        auswahl = self.ordner / "a.json"
+        auswahl.write_text(json.dumps({"aufnehmen": {"Fremd Max 01.01.1950": 0, "Muster Anna 01.02.1960": 0}}))
+        r = rljb.main(["aufnehmen", "--liste", str(self.pfad), "--auswahl", str(auswahl), "--aus", str(aus)])
+        a = json.loads(aus.read_text(encoding="utf-8"))
+        self.assertEqual((r, [x["name"] for x in a["aufgenommen"]]), (0, ["Fremd Max 01.01.1950"]))  # Muster gibt es
+        self.assertTrue(Path(a["sicherung"]).exists())
+        spalte = [r[0] for r in openpyxl.load_workbook(self.pfad).active.iter_rows(values_only=True)]
+        self.assertEqual(spalte[-1], "Fremd Max 01.01.1950")
 
     def test_fehlende_datei(self):
         self.export.unlink()

@@ -786,9 +786,135 @@ def eintragen(liste: Mandantenliste, ergebnis, ausgelassen=()):
             anzahl += 1
     if not anzahl:
         return 0, None
+    return anzahl, speichern(liste)
+
+
+def speichern(liste: Mandantenliste):
+    """Sicherungskopie in „Sicherungen“ neben der Liste, dann speichern. Gibt den Pfad der Sicherung zurück."""
     ordner = liste.pfad.parent / "Sicherungen"
     ordner.mkdir(exist_ok=True)
     sicherung = ordner / f"{liste.pfad.stem}_{datetime.now():%Y-%m-%d_%H%M%S}{liste.pfad.suffix}"
     shutil.copy2(liste.pfad, sicherung)
     liste.wb.save(liste.pfad)
-    return anzahl, sicherung
+    return sicherung
+
+
+def aufnehmen(liste: Mandantenliste, namen):
+    """Mandanten ohne Dokument in die Übersicht aufnehmen (z. B. aus mandanten.csv). namen: {Name: Blattindex}.
+    Wer schon drinsteht, wird übersprungen. Gibt ([angelegte Namen], Sicherung) zurück."""
+    if excel_offen(liste.pfad):
+        raise RuntimeError("Die Mandantenliste ist in Excel geöffnet. Bitte dort schließen.")
+    neu = []
+    for name, b in namen.items():
+        if not isinstance(b, int) or not 0 <= b < len(liste.blaetter) or liste.index.finden(name):
+            continue
+        k = liste.anlegen(b, name)
+        liste.index = MandantenIndex({n: z for z, n in liste.zeilen.items()})
+        neu.append((name, liste.blatt_von[k]))
+    return neu, (speichern(liste) if neu else None)
+
+
+# ------------------------------------------------------ Abgleich mit dem Scan-Assistenten
+MANDANTEN_KOEPFE = {"nachname": ["nachname", "name"], "vorname": ["vorname"],
+                    "geburtsdatum": ["geburtsdatum", "geboren", "geb"], "betreuer": ["betreuer", "betreuerin"],
+                    "aktenzeichen": ["aktenzeichen", "az"]}
+
+
+def mandanten_lesen(inhalt: bytes, dateiname="mandanten.csv"):
+    """mandanten.csv des Scan-Assistenten -> [{nachname, vorname, geburtsdatum, betreuer, aktenzeichen, name}]."""
+    blaetter = tabellen_lesen(inhalt, dateiname)
+    zeilen = blaetter[0][1] if blaetter else []
+    if not zeilen:
+        return []
+    kopf = [vergleichstext(k) for k in zeilen[0]]
+    spalte = {}
+    for rolle, namen in MANDANTEN_KOEPFE.items():
+        spalte[rolle] = next((kopf.index(n) for n in namen if n in kopf), None)
+    if spalte["nachname"] is None:
+        raise ValueError(f"In {dateiname} fehlt die Spalte nachname (Kopf: {', '.join(zeilen[0])}).")
+    aus = []
+    for z in zeilen[1:]:
+        def feld(rolle, z=z):
+            i = spalte[rolle]
+            return str(z[i]).strip() if i is not None and i < len(z) and z[i] is not None else ""
+        if not feld("nachname"):
+            continue
+        e = {r: feld(r) for r in MANDANTEN_KOEPFE}
+        e["name"] = " ".join(x for x in (e["nachname"], e["vorname"], e["geburtsdatum"]) if x)
+        aus.append(e)
+    return aus
+
+
+def mandanten_abgleichen(liste: Mandantenliste, mandanten, exporte=(), jahr=None):
+    """Übersicht gegen mandanten.csv. Liefert
+    nur_uebersicht: steht in der Übersicht, fehlt im Scan-Assistenten (dort nachtragen),
+    nur_scan: steht im Scan-Assistenten, fehlt in der Übersicht; mit letztem Dokument aus dem Export, Hinweis
+              (verstorben, Schlussbericht, kein Dokument) und „empfohlen“ (Dokument im gewählten Jahr, kein Hinweis),
+    anderes_blatt: Mandant steht in einem anderen Blatt als die übrigen Mandanten seines Betreuers,
+    betreuer_blatt: {Betreuer: Blatt}, das Blatt mit den meisten seiner Mandanten (Vorschlag für Neue)."""
+    exporte = exporte if isinstance(exporte, (list, tuple)) else [exporte]
+    gefunden, zaehler = {}, {}
+    for m in mandanten:
+        k = liste.index.finden(m["name"])
+        m["zeile"] = k
+        if k:
+            gefunden.setdefault(k, m)
+            z = zaehler.setdefault(m["betreuer"], {})
+            z[liste.blatt_von[k]] = z.get(liste.blatt_von[k], 0) + 1
+    betreuer_blatt = {b: max(z, key=z.get) for b, z in zaehler.items() if b}
+
+    # letztes Dokument je Person aus den Exporten (Name ohne Datum zählt nicht)
+    letzte = {}
+    for blatt in [b for e in exporte for b in e.blaetter]:
+        sp = blatt.spalten_erkennen(liste.index)
+        i = {k: blatt.index_von(v) for k, v in sp.items()}
+        if i.get("mandant") is None:
+            continue
+        for z in blatt.daten:
+            text = z[i["mandant"]]
+            schluessel = person_schluessel(text)
+            if not schluessel[1]:
+                continue
+            datum = (als_datum(z[i["datum"]]) if i.get("datum") is not None else None) or \
+                    (als_datum(z[i["datum2"]]) if i.get("datum2") is not None else None)
+            dok = str(z[i["dokument"]] or "").strip() if i.get("dokument") is not None else ""
+            alt = letzte.get(schluessel)
+            if alt is None or (datum and (alt["datum"] is None or datum > alt["datum"])):
+                letzte[schluessel] = {"datum": datum, "dokument": dok, "tod": verstorben(text) or (alt or {}).get("tod"),
+                                      "ende": False}
+            if verstorben(text):
+                letzte[schluessel]["tod"] = verstorben(text)
+            if any(enthaelt(dok, vergleichstext(w)) for w in NOTIZ_BEI):
+                letzte[schluessel]["ende"] = True
+
+    nur_scan = []
+    for m in mandanten:
+        if m["zeile"]:
+            continue
+        dok = letzte.get(person_schluessel(m["name"]))
+        if dok and dok["tod"]:
+            hinweis = f"verstorben am {dok['tod']:%d.%m.%Y}"
+        elif dok and dok["ende"]:
+            hinweis = "Schlussbericht/Schlussrechnung: Betreuung beendet"
+        elif not dok:
+            hinweis = "kein Dokument im Export"
+        else:
+            hinweis = ""
+        aktuell = bool(dok and dok["datum"] and (jahr is None or dok["datum"].year >= jahr))
+        nur_scan.append({**{k: m[k] for k in ("name", "betreuer", "aktenzeichen")},
+                         "blatt": betreuer_blatt.get(m["betreuer"]),
+                         "blatt_index": liste.titel.index(betreuer_blatt[m["betreuer"]])
+                         if m["betreuer"] in betreuer_blatt else None,
+                         "letztes_dokument": dok["dokument"] if dok else "",
+                         "letztes_datum": kurzdatum(dok["datum"]) if dok and dok["datum"] else "",
+                         "hinweis": hinweis, "empfohlen": not hinweis and aktuell})
+    nur_uebersicht = [{"zeile": k, "blatt": liste.blatt_von[k], "betreuung": n}
+                      for k, n in liste.zeilen.items() if k not in gefunden]
+    anderes_blatt = [{"zeile": k, "betreuung": liste.zeilen[k], "blatt": liste.blatt_von[k], "betreuer": m["betreuer"],
+                      "blatt_des_betreuers": betreuer_blatt[m["betreuer"]]}
+                     for k, m in gefunden.items()
+                     if m["betreuer"] in betreuer_blatt and betreuer_blatt[m["betreuer"]] != liste.blatt_von[k]]
+    return {"betreuer_blatt": betreuer_blatt, "nur_uebersicht": nur_uebersicht,
+            "nur_scan": sorted(nur_scan, key=lambda x: (not x["empfohlen"], x["hinweis"], x["name"].lower())),
+            "anderes_blatt": anderes_blatt,
+            "anzahl": {"scan": len(mandanten), "uebersicht": len(liste.zeilen), "gemeinsam": len(gefunden)}}

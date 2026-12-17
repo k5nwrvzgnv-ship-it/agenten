@@ -80,6 +80,11 @@ vorschlagen --liste L --export TC --export CC --jahr 2026 --aus v.json   -> Vors
 anwenden    (gleiche Eingaben) --stand <stand> --auswahl a.json --aus r.json
             a.json: {"auslassen": ["0:5:RL"], "aufnehmen": {"Name aus dem Export": 0}}
 rueckgaengig --liste L --sicherung <aus r.json>
+mandanten   --liste L --mandanten mandanten.csv --export TC --export CC --aus m.json
+            -> nur_uebersicht (im Scan-Assistenten nachtragen), nur_scan (mit "empfohlen", "hinweis", "blatt_index"),
+               anderes_blatt
+aufnehmen   --liste L --auswahl a.json --aus r.json      a.json: {"aufnehmen": {"Nachname Vorname 01.02.1960": 0}}
+probe       -> läuft Python/openpyxl?
 ```
 
 Ausgabe immer als UTF-8-JSON mit `"ok"`, bei Fehlern `"fehler"` als lesbarer Satz (z. B. Liste in Excel offen).

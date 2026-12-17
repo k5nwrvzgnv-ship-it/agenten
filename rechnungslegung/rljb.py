@@ -5,6 +5,10 @@
   python rljb.py anwenden     (gleiche Eingaben) --stand <aus vorschlagen> [--auswahl a.json]
   python rljb.py vergleich    (gleiche Eingaben)   Vorschläge gegen die Haken, die schon in der Liste stehen
   python rljb.py rueckgaengig --liste L.xlsx --sicherung <Pfad aus anwenden>
+  python rljb.py mandanten    --liste L.xlsx --mandanten mandanten.csv [--export ...] [--jahr 2026]
+                              Übersicht gegen den Scan-Assistenten: wer fehlt wo, wer steht im falschen Blatt
+  python rljb.py aufnehmen    --liste L.xlsx --auswahl a.json   ({"aufnehmen": {"Name Vorname 01.02.1960": 0}})
+                              Mandanten ohne Dokument in die Übersicht eintragen (Blattindex wie listenblaetter)
   python rljb.py probe        Läuft alles? Schreibt und liest eine kleine Excel-Datei im Temp-Ordner.
 
 Weitere Eingaben: --einstellungen e.json ({"regeln": [...], "zuordnung": {...}, "spalten": {...}}, wie app.py),
@@ -118,6 +122,32 @@ def cmd_vergleich(args):
     return {"stand": stand, "jahr": args.jahr, "anzahl": {k: len(x) for k, x in v.items()}, **v}
 
 
+def cmd_mandanten(args):
+    for p in [args.liste, args.mandanten, *args.export]:
+        if not Path(p).is_file():
+            raise Fehler(f"Datei nicht gefunden: {p}")
+    liste = kern.Mandantenliste(Path(args.liste))
+    mandanten = kern.mandanten_lesen(Path(args.mandanten).read_bytes(), Path(args.mandanten).name)
+    exporte = [kern.Export(Path(p).read_bytes(), Path(p).name) for p in args.export]
+    return {"listenblaetter": liste.titel, **kern.mandanten_abgleichen(liste, mandanten, exporte, args.jahr)}
+
+
+def cmd_aufnehmen(args):
+    if not Path(args.liste).is_file():
+        raise Fehler(f"Datei nicht gefunden: {args.liste}")
+    namen = json_lesen(args.auswahl).get("aufnehmen") or {}
+    if not namen:
+        raise Fehler("Niemand zum Aufnehmen angegeben (--auswahl mit \"aufnehmen\").")
+    liste = kern.Mandantenliste(Path(args.liste))
+    try:
+        neu, sicherung = kern.aufnehmen(liste, namen)
+    except PermissionError as e:
+        raise Fehler("Die Mandantenliste lässt sich nicht speichern, vermutlich ist sie auf einem PC in Excel "
+                     "geöffnet. Bitte dort schließen und erneut versuchen.") from e
+    return {"aufgenommen": [{"name": n, "blatt": b} for n, b in neu],
+            "sicherung": str(sicherung) if sicherung else None, "liste": str(liste.pfad)}
+
+
 def cmd_rueckgaengig(args):
     ziel, sicherung = Path(args.liste), Path(args.sicherung)
     if not sicherung.is_file():
@@ -158,6 +188,16 @@ def parser():
         u.add_argument("--aus")
         if name == "anwenden":
             u.add_argument("--stand", required=True)
+    u = unter.add_parser("mandanten")
+    u.add_argument("--liste", required=True)
+    u.add_argument("--mandanten", required=True)
+    u.add_argument("--export", action="append", default=[])
+    u.add_argument("--jahr", type=int, default=date.today().year)
+    u.add_argument("--aus")
+    u = unter.add_parser("aufnehmen")
+    u.add_argument("--liste", required=True)
+    u.add_argument("--auswahl", required=True)
+    u.add_argument("--aus")
     unter.add_parser("probe").add_argument("--aus")
     u = unter.add_parser("rueckgaengig")
     u.add_argument("--liste", required=True)

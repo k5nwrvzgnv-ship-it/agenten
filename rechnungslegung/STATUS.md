@@ -62,6 +62,8 @@ Scan-Assistenten.
   mit "ok"/"fehler". Vorschlag mit id „<Blatt>:<Zeile>:<RL|JB>“ und „warum“ (Dokument, Regel, Zeitraum bzw.
   Versanddatum/Monat RL -> Berichtsjahr, Zahl der Treffer). anwenden nur mit passendem „stand“ (Fingerabdruck von
   Liste, Exporten, Jahr, Einstellungen). Einstellungen wie app.py als JSON-Datei (--einstellungen).
+- rljb mandanten: Übersicht gegen mandanten.csv (nur_uebersicht, nur_scan mit Hinweis/empfohlen/blatt_index,
+  anderes_blatt, betreuer_blatt). rljb aufnehmen: Mandanten ohne Dokument eintragen (Sicherung wie beim Eintragen).
 - paket_bauen.py: baut das Windows-Paket (siehe Offene Punkte 3). rljb.py probe prüft, ob alles läuft.
 - anonym.py auch als Kommandozeile (--liste, --export, --csv, --ziel), CSV z. B. mandanten.csv mit denselben
   Kunstwörtern; alle Dateien in einem Aufruf.
@@ -117,8 +119,11 @@ Scan-Assistenten.
    SB 5) eingetragen, zweiter Lauf 0. Mit der echten Übersicht noch nicht gelaufen.
    Die Mac-Maske (maske.html) zeigt nur RL/JB, trägt aber alle Spalten ein: Altlast, wird durch den Scan-Assistenten
    ersetzt. Gespeicherte alte Regeln (~/.rl_jb_abhaken.json, Anfangsbericht -> JB) dort ggf. löschen.
-2. Abgleich mit mandanten.csv (fehlt in der Übersicht / fehlt im Scan-Assistenten): erst bauen, wenn der Aufbau der
-   CSV aus den anonymisierten Daten bekannt ist.
+2. Abgleich mit mandanten.csv gebaut (rljb mandanten / aufnehmen, kern.mandanten_abgleichen): Anonymisiert 275 im
+   Scan-Assistenten, 143 in der Übersicht, alle 143 auch im Scan-Assistenten. Nicht in der Übersicht: 18 mit
+   Dokument 2026 (empfohlen), 37 verstorben, 10 Schlussbericht, 64 ohne Dokument im Export, 2 nur ältere Dokumente.
+   Blatt je Betreuer aus der Mehrheit seiner Mandanten (kein Kürzel nötig); 1 Mandant steht im anderen Blatt.
+   Jan soll an echten Daten prüfen, ob die 18 wirklich in die Übersicht gehören (oder z. B. keine Betreuung sind).
 3. Python-Paket gebaut (Jans Okay 17.12.2026): `paket_bauen.py` -> data/paket/RL-JB/ und RL-JB-<version>.zip
    (eingebettetes Python 3.14.11 amd64, openpyxl 3.1.5, et_xmlfile 2.0.0, Prüfsummen fest im Skript; app/ im ._pth).
    Auf dem Server isoliert geprüft (nur app/ im Pfad: probe ok, 132 Vorschläge). Windows-Probelauf steht aus:
