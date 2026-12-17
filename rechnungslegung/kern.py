@@ -7,6 +7,7 @@ Der Status (z. B. Entwurf) wird nur angezeigt, er entscheidet nichts (Jan 16.12.
 """
 
 import csv
+import functools
 import io
 import re
 import shutil
@@ -38,6 +39,9 @@ ZIEL_SPALTEN = {"betreuung": ["betreuung"], "RL": ["rl"], "JB": ["jb"]}
 NOTIZ_SPALTE = ["notiz", "notizen", "bemerkung", "bemerkungen"]  # Spalte der Mandantenliste für Notizen
 # Dokumente, die beim Eintragen eine Notiz bekommen („Schlussbericht zum 03.05.2026“, Datum = Ende des Zeitraums)
 NOTIZ_BEI = ["Schlussbericht", "Schlussrechnung"]
+# Steht eines dieser Wörter direkt (bis zu zwei Wörter) vor dem Stichwort, ist es nur ein Verweis, nicht der
+# Bericht selbst: „Unterlagen zur Rechnungslegung“, „AG ... auf Anfangsbericht“, „Frist zur Abgabe Jahresbericht“.
+NUR_VERWEIS_NACH = ["zur", "zum", "für", "auf", "wegen", "wg", "betr", "betreff", "bzgl", "über", "der", "des"]
 ALLGEMEINE_WOERTER = {"ubersicht", "uebersicht", "tabelle", "blatt", "export", "liste", "butler", "mandanten",
                       "mandantenliste", "dokumente", "dokumentenliste", "csv", "xlsx"}
 # ------------------------------------------------------------------------------
@@ -56,8 +60,27 @@ def ohne_akzente(text):
 
 def vergleichstext(text):
     """Für „enthält“: klein, ohne Akzente, ß = ss, Satzzeichen und Leerraum vereinheitlicht."""
+    return _vergleichstext(text if isinstance(text, str) else str(text or ""))
+
+
+@functools.lru_cache(maxsize=500_000)
+def _vergleichstext(text):
     t = ohne_akzente(norm(text)).replace("ß", "ss")
     return re.sub(r"[\s_\-.,;:/]+", " ", t).strip()
+
+
+def enthaelt(text, stichwort):
+    """Kommt stichwort (schon als vergleichstext) in text vor, und zwar nicht nur als Verweis (NUR_VERWEIS_NACH)?"""
+    t = vergleichstext(text)
+    if not stichwort:
+        return False
+    verweis = {vergleichstext(w) for w in NUR_VERWEIS_NACH}
+    start = t.find(stichwort)
+    while start >= 0:
+        if not set(t[:start].split()[-2:]) & verweis:
+            return True
+        start = t.find(stichwort, start + 1)
+    return False
 
 
 def als_datum(wert):
@@ -89,7 +112,7 @@ def zeitraum(*texte, bezug=None):
     for t in texte:
         if isinstance(t, (date, datetime)) or not t:
             continue
-        t = str(t)
+        t = re.sub(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)", r"\3.\2.\1", str(t))  # 2025-10-01 -> 01.10.2025
         daten = [d for d in (als_datum(x) for x in re.findall(DATUM_RE, t)) if d and plausibel(d)]
         if daten:
             return (min(daten) if len(daten) > 1 else None), max(daten)
@@ -130,8 +153,18 @@ def person_schluessel(text):
     """'Muster  Anna 01.02.1960' -> (frozenset({'muster','anna'}), date(1960,2,1))"""
     t = ohne_akzente(norm(text))
     geb = als_datum(t)
-    woerter = frozenset(w for w in re.findall(r"[a-zß]+", re.sub(DATUM_RE, " ", t)) if len(w) > 1)
+    woerter = frozenset(w for w in re.findall(r"[a-zß]+", re.sub(DATUM_RE, " ", t))
+                        if len(w) > 1 and w not in NAMENS_ZUSATZ)
     return woerter, geb
+
+
+NAMENS_ZUSATZ = {"ehemals", "ehem", "geb", "geborene", "geborener", "verw", "verwitwete", "gesch", "geschiedene"}
+
+
+def verstorben(text):
+    """„Muster Anna 01.02.1940 †14.03.2026“ -> date(2026, 3, 14), sonst None."""
+    m = re.search(r"†\s*" + DATUM_RE, str(text or ""))
+    return als_datum(m.group(1)) if m else None
 
 
 def woerter_von(name):
@@ -140,7 +173,7 @@ def woerter_von(name):
 
 def ist_dokument(text):
     t = vergleichstext(text)
-    return any(vergleichstext(r) in t for r, _ in STANDARD_REGELN)
+    return any(_vergleichstext(r) in t for r, _ in STANDARD_REGELN)
 
 
 # ----------------------------------------------------------------- Export lesen
@@ -210,9 +243,21 @@ class Blatt:
         gleich = [i for i, k in enumerate(self.koepfe) if norm(k) == norm(kopf)]
         return gleich[0] if gleich else None
 
+    STICHPROBE = 600
+
     def spalten_erkennen(self, mandanten_index):
-        """Liefert Kopfnamen für mandant, dokument, status, datum, datum2 (oder None)."""
+        """Liefert Kopfnamen für mandant, dokument, status, datum, datum2 (oder None). Geprüft wird eine
+        gleichmäßig verteilte Stichprobe der Zeilen; das Ergebnis wird je Mandantenindex gemerkt."""
+        merk = getattr(self, "_erkannt", {})
+        if id(mandanten_index) not in merk:
+            merk[id(mandanten_index)] = (mandanten_index, self._spalten_erkennen(mandanten_index))
+            self._erkannt = merk
+        return dict(merk[id(mandanten_index)][1])
+
+    def _spalten_erkennen(self, mandanten_index):
         n = len(self.koepfe)
+        schritt = max(1, len(self.daten) // self.STICHPROBE)
+        probe = self.daten[::schritt]
 
         def kopf_bonus(i, rolle):
             k = norm(self.koepfe[i])
@@ -224,7 +269,7 @@ class Blatt:
             return 0
 
         def anteil(i, test):
-            return sum(1 for z in self.daten if z[i] not in (None, "") and test(z[i])) / max(len(self.daten), 1)
+            return sum(1 for z in probe if z[i] not in (None, "") and test(z[i])) / max(len(probe), 1)
 
         def beste(rolle, test, ausser=()):
             punkte = [(anteil(i, test) + kopf_bonus(i, rolle), -i) for i in range(n) if i not in ausser]
@@ -276,10 +321,13 @@ class MandantenIndex:
     def __init__(self, namen_zu_zeile):
         self.voll = {}
         self.ohne_datum = {}
+        self.je_geburt = {}
         for name, zeile in namen_zu_zeile.items():
             woerter, geb = person_schluessel(name)
             self.voll[(woerter, geb)] = zeile
             self.ohne_datum.setdefault(woerter, []).append(zeile)
+            if geb:
+                self.je_geburt.setdefault(geb, []).append((woerter, zeile))
 
     def finden(self, text):
         woerter, geb = person_schluessel(text)
@@ -289,7 +337,16 @@ class MandantenIndex:
             return self.voll[(woerter, geb)]
         if geb is None and len(self.ohne_datum.get(woerter, [])) == 1:
             return self.ohne_datum[woerter][0]
+        if geb:  # Namenswechsel („Neu Anna 01.02.1960 (ehemals Alt)“): gleiches Geburtsdatum, ein Name gemeinsam
+            passend = {zeile for w, zeile in self.je_geburt.get(geb, []) if w & woerter}
+            if len(passend) == 1:
+                return passend.pop()
         return None
+
+
+def ist_legende(text):
+    """Legende oder Hinweis unter der Liste („Legende: x = angefordert ...“): Doppelpunkt, kein Geburtsdatum."""
+    return ":" in str(text) and als_datum(text) is None
 
 
 class Mandantenliste:
@@ -307,7 +364,7 @@ class Mandantenliste:
         for b, (ws, kopf, sp) in enumerate(self.blaetter):
             for r in range(kopf + 1, ws.max_row + 1):
                 v = ws.cell(r, sp["betreuung"] + 1).value
-                if norm(v):
+                if norm(v) and not ist_legende(v):
                     k = f"{b}:{r}"
                     self.zeilen[k] = str(v).strip()
                     self.blatt_von[k] = ws.title
@@ -372,8 +429,8 @@ class Mandantenliste:
         anlage = anlage or {}
         ws, kopf, sp = self.blaetter[b]
         r = max([kopf] + [int(k.split(":")[1]) for k in self.zeilen if k.startswith(f"{b}:")]) + 1
-        if any(ws.cell(r, c).value not in (None, "") for c in range(1, ws.max_column + 1)):
-            ws.insert_rows(r)  # unter dem letzten Mandanten steht noch etwas (z. B. Summe): Platz schaffen
+        if any(ws.cell(z, c).value not in (None, "") for z in range(r, r + 3) for c in range(1, ws.max_column + 1)):
+            ws.insert_rows(r)  # darunter steht noch etwas (Summe, Leerzeile vor der Legende): Platz schaffen
         oben = r - 1 if r - 1 > kopf else None
         for c in range(1, ws.max_column + 1):
             if oben is None:
@@ -499,9 +556,14 @@ def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung
             for n, r in enumerate(regeln):
                 ri = blatt.index_von(r.get("spalte"))
                 text = vergleichstext(r.get("text"))
-                if ri is None or not text or text not in vergleichstext(z[ri]):
+                if ri is None or not enthaelt(z[ri], text):
                     continue
                 schluessel = index.finden(mandant) if mandant else None
+                anderes_blatt = None
+                if schluessel is None and mandant and ziel_blatt != -1:
+                    # Butler führt das Dokument unter TC, der Mandant steht aber in der Übersicht CC (oder umgekehrt)
+                    schluessel = liste.index.finden(mandant)
+                    anderes_blatt = liste.blatt_von[schluessel] if schluessel else None
                 von, bis = zeitraum(z[ri], feld("dokument"), bezug=datum)
                 bezug = bis or datum
                 fuer = berichtsjahr(bis, datum, liste.monat(schluessel))
@@ -518,6 +580,14 @@ def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung
                         "blatt": ziel_blatt if ziel_blatt >= 0 else None, "aufnehmen": aufnehmen.get(mandant)})
                     if str(z[ri]).strip() not in u["dokumente"]:
                         u["dokumente"].append(str(z[ri]).strip())
+                    # Verstorbene und beendete Betreuungen fehlen meist zu Recht in der Übersicht
+                    tod = verstorben(mandant)
+                    ende = any(enthaelt(d, vergleichstext(w)) for d in u["dokumente"] for w in NOTIZ_BEI)
+                    u["hinweis"] = (f"verstorben am {tod:%d.%m.%Y}" if tod else
+                                    "Schlussbericht/Schlussrechnung: Betreuung beendet" if ende else "")
+                    if not u["hinweis"] and als_datum(mandant) is None:
+                        u["hinweis"] = "ohne Geburtsdatum, vermutlich kein Mandant"
+                    u["empfohlen"] = u["aufnehmbar"] and not u["hinweis"]
                     if mandant not in aufnehmen:
                         continue
                     schluessel = f"+{aufnehmen[mandant]}:{mandant}"
@@ -528,7 +598,8 @@ def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung
                         "datum": wann, "dokument": str(z[ri]).strip(), "regel": r.get("text"), "status": status,
                         "bis": bis, "von": von, "quelle": dict(zip(blatt.koepfe, z, strict=False)),
                         "gesendet": datum, "fuer": fuer, "monat": liste.monat(schluessel), "blatt": blatt.name,
-                        "spalte": r.get("spalte"), "anzahl": (alt or {}).get("anzahl", 0) + 1}
+                        "spalte": r.get("spalte"), "anzahl": (alt or {}).get("anzahl", 0) + 1,
+                        "anderes_blatt": anderes_blatt}
                 else:
                     alt["anzahl"] += 1
 
@@ -587,6 +658,8 @@ def begruendung(fund, ziel):
         teile.append(f"kein Zeitraum im Namen, Versanddatum -> {fund['fuer']}")
     if fund.get("anzahl", 1) > 1:
         teile.append(f"neuester von {fund['anzahl']} Treffern")
+    if fund.get("anderes_blatt"):
+        teile.append(f"Mandant steht in {fund['anderes_blatt']}, Dokument im Export-Blatt {fund['blatt']}")
     return "; ".join(teile)
 
 

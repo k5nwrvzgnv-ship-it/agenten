@@ -7,7 +7,8 @@ bestätigt, die Übersicht wird aktualisiert (alter Stand in „Sicherungen“).
 Die Rechenlogik entsteht auf dem Server und wird dort mit anonymisierten Echtdaten getestet. Dafür ist jetzt Teil A
 dran. Teil B ist nur zur Vorschau, noch nicht umsetzen.
 
-## A. Jetzt: Echtdaten anonymisieren und auf den Server legen
+## A. Echtdaten anonymisieren und auf den Server legen (erledigt 17.12.2026; bei Wiederholung anonym.py neu holen,
+##    es ersetzt jetzt auch Mail- und Web-Adressen)
 
 Regel: Echte Mandantennamen nie in den Chat und nie ins Repo. Die Echtdateien nicht im Chat ausgeben, nur die Befehle
 laufen lassen. Originale auf dem NAS werden nur gelesen.

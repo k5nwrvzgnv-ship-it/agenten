@@ -14,7 +14,24 @@ Ziel: Butler-Dokumentenlisten TC und CC rein, Vorschläge mit Begründung, Jan b
 - Testumgebung: anonymisierte Echtdaten in data/anonym/. Prüfmaßstab sind Jans Handhaken in der Übersicht:
   `rljb.py vergleich` zählt gleich / neu / nur_liste; Abweichungen selbst durchgehen und verbessern, Unklares
   gesammelt Jan vorlegen.
-- Auftrag an die PC-Sitzung: uebergabe-pc.md (A: anonymisieren und hochladen, B: Vorschau Anbindung).
+- Auftrag an die PC-Sitzung: uebergabe-pc.md (A: anonymisieren und hochladen, erledigt 17.12.; B: Vorschau Anbindung).
+
+## Test mit anonymisierten Echtdaten (17.12.2026)
+- data/anonym/: „Butler export  anonym.xlsx“ (EIN Export, Blätter „Dokumente TC“ 9.700 und „Dokumente CC“ 34.800
+  Zeilen), „Liste_RE-JB_Watufi anonym.xlsx“ (Übersicht TC/CC, dazu Nebenblätter „RL TC“, „JB CC“, „Liste BT …“
+  mit eingefügten Butler-Auszügen, aus denen die Spalte Amtsgericht per Formel liest), „mandanten anonym.csv“
+  (nachname;vorname;geburtsdatum;betreuer;aktenzeichen). Mail-Adressen waren nicht anonymisiert (1.800 Zellen),
+  hier nachträglich ersetzt; anonym.py ersetzt sie jetzt selbst.
+- Die Übersicht ist Stand etwa Ende August 2026 (Nebenblätter enden 30.08.). Vergleich nur mit Dokumenten bis
+  31.08.2026 (Analyse-Skript, nicht im Repo): 100 gleich, 23 neu, 4 nur in der Liste. Von den 23 sind 17
+  Anfangsbericht/Vermögensverzeichnis neuer Mandanten (Jan hakt die in der Liste nicht ab, Notiz „1. RL/JB ab
+  <Datum>“), 6 echte Berichte vom August, die in der Liste fehlen. Nur in der Liste: 3 ohne passendes Dokument im
+  Export (CC: 1 JB, 2 RL), 1 Messfehler der Analyse (Dokument ohne Datum).
+- Laufzeit vorschlagen: 9 s (vorher 48 s; Spaltenerkennung per Stichprobe, Vergleichstext zwischengespeichert).
+- Behoben: Verweise („zur/für/auf/wegen/der … Rechnungslegung“) zählen nicht; Mandant im anderen Übersichtsblatt
+  als das Export-Blatt wird gefunden (mit Hinweis); ISO-Daten im Namen; Namenswechsel „(ehemals …)“ über
+  Geburtsdatum + gemeinsamen Namen; Legendenzeile unter der Liste ist kein Mandant, neue Mandanten kommen über
+  Leerzeile und Legende; Unbekannte mit Hinweis (verstorben †, Schlussbericht, ohne Geburtsdatum) und „empfohlen“.
 
 ## Zweck
 Hakt in Jans Mandantenliste (Excel, Blätter z. B. „Übersicht TC“ und „Übersicht CC“, je Blatt: Betreuung | Monat RL |
@@ -86,8 +103,9 @@ Scan-Assistenten.
 - 16.12.2026: Testdaten nur mit erfundenen Namen, echte Mandanten nie ins Repo.
 
 ## Offene Punkte
-1. Warten auf anonymisierte Daten (TC, CC, Übersicht, mandanten.csv) in data/anonym/ (uebergabe-pc.md, Teil A).
-   Dann `rljb.py vergleich` und verbessern, bis kaum Abweichungen bleiben (auch die falschen Vorjahr-Haken vom 16.12.).
+1. Frage an Jan: Sollen Anfangsbericht und Vermögensverzeichnis RL/JB abhaken? Seine Übersicht tut es nicht
+   (neue Mandanten: leer, Notiz „1. RL/JB ab …“), die Regel vom 16.12. sagt VV -> RL. Danach STANDARD_REGELN anpassen.
+   Bis dahin unverändert (30 der 100 aktuellen Vorschläge sind solche).
 2. Abgleich mit mandanten.csv (fehlt in der Übersicht / fehlt im Scan-Assistenten): erst bauen, wenn der Aufbau der
    CSV aus den anonymisierten Daten bekannt ist.
 3. Python-Paket für die PCs bauen (eingebettetes Python + openpyxl + et_xmlfile + kern/rljb) und Probelauf auf einem

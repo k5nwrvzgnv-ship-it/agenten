@@ -166,6 +166,30 @@ class TestAufnehmen(Grundlage):
         fremd = next(z for z in e["zeilen"] if z["betreuung"].startswith("Fremd"))
         self.assertEqual(fremd["RL"]["zustand"], "vorhanden")
 
+    def test_namenswechsel_und_hinweise(self):
+        idx = kern.MandantenIndex({"Muster Anna 01.02.1960 (ehemals Alt, Anna)": "0:2", "Probe Karl 05.06.1945": "0:3"})
+        self.assertEqual(idx.finden("Muster Anna 01.02.1960"), "0:2")
+        self.assertEqual(idx.finden("Neu Karl 05.06.1945 (ehemals Probe)"), "0:3")
+        self.assertIsNone(idx.finden("Ganz Anders 05.06.1945"))  # nur gleiches Geburtsdatum reicht nicht
+        zeilen = [KOPF] + [[n, n + ".pdf", "", "", f, "versendet", "03.10.26", "03.10.26", "03.10.26"] for n, f in (
+            ("Schlussbericht vom 01.01.2026 bis 14.03.2026", "Tot Otto 01.01.1930 †14.03.2026"),
+            ("Schlussrechnung vom 01.01.2026 bis 30.06.2026", "Ende Eva 01.01.1950"),
+            ("Jahresbericht vom 01.07.2025 bis 30.06.2026", "Neu Nina 01.01.1970"))]
+        _, e = self.ergebnis(als_xlsx(zeilen), "export.xlsx")
+        u = {x["mandant"].split()[0]: (x["hinweis"], x["empfohlen"]) for x in e["unbekannt"]}
+        self.assertEqual(u, {"Tot": ("verstorben am 14.03.2026", False),
+                             "Ende": ("Schlussbericht/Schlussrechnung: Betreuung beendet", False), "Neu": ("", True)})
+
+    def test_legende_bleibt_unten(self):
+        wb = openpyxl.load_workbook(self.pfad)
+        wb.active.cell(7, 1).value = "Legende:  x = angefordert / angefangen   ·   ✓ = fertig"
+        wb.save(self.pfad)
+        liste, e = self.ergebnis(als_xlsx(export_zeilen()), "export.xlsx", aufnehmen={"Fremd Max 01.01.1950": 0})
+        self.assertNotIn("0:7", liste.zeilen)
+        kern.eintragen(liste, e)
+        spalte = [r[0] for r in openpyxl.load_workbook(self.pfad).active.iter_rows(values_only=True)]
+        self.assertEqual(spalte[5:], ["Fremd Max 01.01.1950", None, "Legende:  x = angefordert / angefangen   ·   ✓ = fertig"])
+
     def test_auslassen_legt_nichts_an(self):
         liste, e = self.ergebnis(als_xlsx(export_zeilen()), "export.xlsx", aufnehmen={"Fremd Max 01.01.1950": 0})
         neu = next(z for z in e["zeilen"] if z.get("neu_anlegen"))
@@ -192,6 +216,26 @@ class TestJahrUndZuordnung(unittest.TestCase):
     def test_kuerzel(self):
         self.assertEqual(kern.kuerzel_von("Thomas Chaya"), {"tc", "ct"})
         self.assertEqual(kern.kuerzel_von("Chaya, Claudia"), {"cc"})
+
+
+class TestVerweise(Grundlage):
+    def test_verweis_zaehlt_nicht(self):
+        zeilen = [KOPF] + [[n, n + ".pdf", "", "", "Probe Karl 05.06.1945", "versendet", "03.10.26", "03.10.26", "03.10.26"]
+                           for n in ("Unterlagen zur Rechnungslegung 2025-09-15 - 2026-09-14", "Belege für Rechnungslegung",
+                                     "AG auf Jahresbericht", "Frist zur Abgabe Jahresbericht")]
+        _, e = self.ergebnis(als_xlsx(zeilen), "export.xlsx")
+        self.assertEqual(e["zeilen"], [])
+        n = "Jahresbericht vom 15.09.2025 bis 14.09.2026 mit Rechnungslegung"
+        zeilen.append([n, n + ".pdf", "", "",
+                       "Probe Karl 05.06.1945", "versendet", "03.10.26", "03.10.26", "03.10.26"])
+        _, e = self.ergebnis(als_xlsx(zeilen), "export.xlsx")
+        self.assertEqual(self.kurz(e), {"Probe": {"RL": ("neu", "03.10.26"), "JB": ("neu", "03.10.26")}})
+
+    def test_iso_datum_im_namen(self):
+        self.assertEqual(kern.zeitraum("Rechnungslegung 2025-09-15 - 2026-09-14"),
+                         (kern.date(2025, 9, 15), kern.date(2026, 9, 14)))
+        self.assertTrue(kern.enthaelt("Anfangsbericht und Vermögensverzeichnis", "vermogensverzeichnis"))
+        self.assertFalse(kern.enthaelt("Unterlagen zum Vermögensverzeichnis", "vermogensverzeichnis"))
 
 
 class TestOhneZeitraum(Grundlage):
@@ -287,8 +331,10 @@ class TestBlaetter(unittest.TestCase):
     def test_falsch_zugeordnet_und_nicht_verwenden(self):
         liste = kern.Mandantenliste(self.pfad)
         e = kern.abgleichen(self.export, liste, 2026, zuordnung={"TC": 1, "CC": None})
-        self.assertEqual(e["zeilen"], [])
-        self.assertEqual([u["mandant"] for u in e["unbekannt"]], ["Muster Anna 01.02.1960"])
+        # CC nicht verwendet; TC falsch zugeordnet: Muster steht nur in Übersicht TC, wird dort gefunden, mit Hinweis
+        self.assertEqual([(z["betreuung"], z["blatt"]) for z in e["zeilen"]], [("Muster Anna 01.02.1960", "Übersicht TC")])
+        self.assertIn("Mandant steht in Übersicht TC", e["zeilen"][0]["JB"]["warum"])
+        self.assertEqual(e["unbekannt"], [])
 
     def test_vorschlag_ueber_mandanten_ohne_hinweis_im_namen(self):
         liste = kern.Mandantenliste(self.pfad)

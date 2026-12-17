@@ -36,6 +36,7 @@ FACHWOERTER = set(FACHWOERTER) | {kern.ohne_akzente(w) for w in kern.STATUS_WOER
 # Liste oben mit ae/oe/ue geschrieben, verglichen wird ohne Akzente („Übersicht“ -> „ubersicht“)
 FACHWOERTER |= {w.replace("ae", "a").replace("oe", "o").replace("ue", "u") for w in FACHWOERTER}
 
+MAIL_RE = re.compile(r"[\w.+!-]+@[\w-]+(?:\.[\w-]+)*")  # auch abgeschnittene Adressen ohne Endung
 SILBEN_A = "b d f g k l m n p r s t v w z".split()
 SILBEN_V = "a e i o u".split()
 
@@ -92,6 +93,9 @@ class Anonymisierer:
             return f"{neu.day:02d}.{neu.month:02d}.{jahr}"
 
         t = re.sub(kern.DATUM_RE, datum_ersetzen, t)
+        # Mail-Adressen enthalten Namen oft klein geschrieben: ganz ersetzen, gleiche Adresse -> gleiche Kunstadresse
+        t = MAIL_RE.sub(lambda m: self.kunstwort(m.group().lower()).lower() + "@beispiel.invalid", t)
+        t = re.sub(r"(?i)\b(?:https?://|www\.)\S+", "www.beispiel.invalid", t)
         t = re.sub(r"(?<![\d.])\d{5,}(?![\d.])", lambda m: "0" * len(m.group()), t)
 
         def wort_ersetzen(m):

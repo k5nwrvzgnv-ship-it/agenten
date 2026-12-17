@@ -68,6 +68,10 @@ class TestAnonym(Grundlage):
         self.assertEqual(an.text("Tel. 0331123456, Konto 12345678"), "Tel. 0000000000, Konto 00000000")
         self.assertEqual(an.text("Müller Jürgen"), an.text("Muller Jurgen"))
         self.assertEqual(an.text("Heim/TG"), "Heim/TG")
+        mail = an.text("AW: Termin von Anna Muster <anna.muster@bank-beispiel.de>, siehe www.muster.de/x")
+        self.assertNotIn("muster", mail.lower())
+        self.assertIn("@beispiel.invalid", mail)
+        self.assertEqual(an.text("anna.muster@bank-beispiel.de"), an.text("Anna.Muster@bank-beispiel.de"))
         self.assertEqual(an.text("Übersicht Büro März"), "Übersicht Büro März")
         self.assertEqual(an.text("=B3&C3"), "=B3&C3")
 
