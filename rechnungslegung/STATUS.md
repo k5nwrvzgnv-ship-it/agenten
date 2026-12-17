@@ -1,5 +1,28 @@
 # Status: rechnungslegung (RL/JB abhaken)
 
+## Übergabe 17.12.2026: weiter auf Windows, Einbau ins Benennungsprogramm
+Jan will RL/JB abhaken in sein bestehendes Programm zur Pflege des Benennungsskripts einbauen. Das Programm läuft auf
+Windows, auf Jans Arbeitsrechner. Weitergearbeitet wird von dort, per SSH auf diesen Server, Ordner
+`/home/agent/agenten/rechnungslegung`. Das Benennungsprogramm selbst liegt NICHT auf dem Server: Der nächste Chat
+muss sich von Jan zeigen lassen, wo es liegt und wie es aufgebaut ist (Sprache, Start, Oberfläche, wo Funktionen
+eingehängt werden). Erst dann den Einbau planen und Jans Okay holen.
+- Wiederverwendbar ohne Änderung: kern.py (Logik, nur Bordmittel und openpyxl) und anonym.py. Alles Mac-Spezifische
+  steckt in app.py und im Starter:
+  - Dateiauswahl per `osascript` (app.py, api_liste) -> unter Windows tkinter.filedialog oder der Dialog des
+    Benennungsprogramms.
+  - Ordner zeigen per `open` (Sicherungen, Anonym) -> `os.startfile(ordner)`.
+  - Starter „RL-JB abhaken.command“ (zsh) -> .bat oder Aufruf aus dem Benennungsprogramm.
+  - Excel-Sperrdatei `~$Name.xlsx` gibt es unter Windows genauso (kern.excel_offen). Excel sperrt die Datei unter
+    Windows zusätzlich hart: Speichern bei offener Liste schlägt fehl, Fehlermeldung muss verständlich bleiben.
+- maske.html ist eine eigenständige Seite (lokaler HTTP-Server in app.py). Hat das Benennungsprogramm eine eigene
+  Oberfläche, entscheidet Jan, ob die Maske bleibt oder die Funktion dort eingebaut wird.
+- Echte Daten liegen nur auf Jans Rechnern. Für Fehlersuche: ··· „Anonymisiert speichern“, Dateien nach
+  `rechnungslegung/data/anonym/` (nicht im Repo). Echte Mandantennamen nie ins Repo und nie in den Chat.
+- Offen aus dem letzten Lauf: Jan meldete falsche Haken (Bericht fürs Vorjahr als dieses Jahr gezählt). Behoben über
+  Zeitraum im Dateinamen und Monat RL (7c206af), an echten Daten aber nicht geprüft.
+- Nicht verwechseln: `/home/agent/datenpflege/berichte_abhaken/` und die ZIP/tar.gz in `/home/agent/datenpflege/` sind
+  alte Stände vom 16.12. vormittags (vor Blättern, Filtern, Haken, Anonymisierung). Gültig ist nur dieser Ordner.
+
 ## Zweck
 Hakt in Jans Mandantenliste (Excel, Blätter z. B. „Übersicht TC“ und „Übersicht CC“, je Blatt: Betreuung | Monat RL |
 … | RL | JB | …) die Spalten RL und JB ab, wenn der Butler-Export einen passenden Eintrag im gewählten Jahr zeigt.
