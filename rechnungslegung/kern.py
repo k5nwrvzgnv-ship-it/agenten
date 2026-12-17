@@ -21,8 +21,8 @@ from openpyxl.formula.translate import Translator
 
 # ---------------------------------------------------------------- EINSTELLUNGEN
 # Regeln beim ersten Start: (Text, Zielspalte). Die Spalte ist die Dokumentspalte (bevorzugt „Dateiname“).
-STANDARD_REGELN = [("Rechnungslegung", "RL"), ("Schlussrechnung", "RL"), ("Vermögensverzeichnis", "RL"),
-                   ("Jahresbericht", "JB"), ("Anfangsbericht", "JB"), ("Schlussbericht", "JB")]
+STANDARD_REGELN = [("Rechnungslegung", "RL"), ("Schlussrechnung", "RL"), ("Vermögensverzeichnis", "VV"),
+                   ("Jahresbericht", "JB"), ("Anfangsbericht", "AB"), ("Schlussbericht", "SB")]
 EINTRAG = "✓"  # was in die Zelle der Mandantenliste geschrieben wird
 ANGEFANGEN = ["x"]  # Zellwerte für „angefangen“: werden durch EINTRAG ersetzt, alles andere bleibt stehen
 STATUS_ERLEDIGT = ["versendet", "zugegangen", "verschickt", "gesendet"]  # alles andere bekommt eine Markierung
@@ -35,7 +35,12 @@ KOPF_HINWEISE = {
     "datum": ["gesendet am", "gesendet", "versand", "versendet"],
     "datum2": ["briefdatum", "datum"],
 }
-ZIEL_SPALTEN = {"betreuung": ["betreuung"], "RL": ["rl"], "JB": ["jb"]}
+ZIEL_SPALTEN = {"betreuung": ["betreuung"], "RL": ["rl"], "JB": ["jb"]}  # Pflicht
+# Weitere Spalten, wenn Jan sie in der Übersicht anlegt (Jan 17.12.2026). Fehlt eine, wird dafür nichts eingetragen.
+ZUSATZ_SPALTEN = {"AB": ["ab", "anfangsbericht"], "VV": ["vv", "vermogensverzeichnis", "vermoegensverzeichnis"],
+                  "SB": ["sb", "schlussbericht"]}
+# Einmal je Mandant: zählt unabhängig vom gewählten Jahr (Jan 17.12.2026). RL und JB sind jährlich.
+EINMALIG = ("AB", "VV", "SB")
 NOTIZ_SPALTE = ["notiz", "notizen", "bemerkung", "bemerkungen"]  # Spalte der Mandantenliste für Notizen
 # Dokumente, die beim Eintragen eine Notiz bekommen („Schlussbericht zum 03.05.2026“, Datum = Ende des Zeitraums)
 NOTIZ_BEI = ["Schlussbericht", "Schlussrechnung"]
@@ -47,7 +52,8 @@ ALLGEMEINE_WOERTER = {"ubersicht", "uebersicht", "tabelle", "blatt", "export", "
 # ------------------------------------------------------------------------------
 
 DATUM_RE = r"(\d{1,2}\.\d{1,2}\.\d{2,4})"
-ZIELE = ("RL", "JB")
+ZIELE = ("RL", "JB", "AB", "VV", "SB")
+EINTRAG_REIHENFOLGE = ("SB", "JB", "AB", "VV", "RL")  # Notiz „Schlussbericht“ vor „Schlussrechnung“
 
 
 def norm(text):
@@ -384,6 +390,10 @@ class Mandantenliste:
                             sp[k] = i
                             break
                 if len(sp) == 3:
+                    for k, namen in ZUSATZ_SPALTEN.items():
+                        treffer = [i for i, kopf in enumerate(koepfe) if ohne_akzente(kopf) in namen]
+                        if treffer:
+                            sp[k] = treffer[0]
                     notiz = [i for i, kopf in enumerate(koepfe) if kopf in NOTIZ_SPALTE]
                     if notiz:
                         sp["notiz"] = notiz[0]
@@ -418,6 +428,10 @@ class Mandantenliste:
             return v.month
         m = re.search(r"\d{1,2}", str(v or ""))
         return int(m.group()) if m and 1 <= int(m.group()) <= 12 else None
+
+    def hat_spalte(self, schluessel, art):
+        """Hat das Blatt dieser Zeile (auch „+b:Name“ für neu anzulegende) eine Spalte art (RL, JB, AB, ...)?"""
+        return art in self.blaetter[int(str(schluessel).split(":")[0].lstrip("+"))][2]
 
     def hat_notiz(self, schluessel):
         return "notiz" in self.blaetter[int(str(schluessel).split(":")[0].lstrip("+"))][2]
@@ -530,7 +544,7 @@ def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung
     zuordnung = dict(zuordnung or {})
     spalten = {k: v for k, v in (spalten or {}).items() if v}
     treffer_je_regel = [[] for _ in regeln]
-    gefunden, unbekannt = {}, {}
+    gefunden, unbekannt, ohne_spalte = {}, {}, {}
     erkannt_erstes = None
     export_blaetter = []
 
@@ -567,13 +581,15 @@ def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung
                 von, bis = zeitraum(z[ri], feld("dokument"), bezug=datum)
                 bezug = bis or datum
                 fuer = berichtsjahr(bis, datum, liste.monat(schluessel))
-                im_jahr = fuer == jahr
+                im_jahr = fuer == jahr or r["ziel"] in EINMALIG
                 treffer_je_regel[n].append({
                     "blatt": blatt.name, "mandant": mandant or "(ohne Namen)", "dokument": str(z[ri]).strip(),
                     "datum": kurzdatum(datum), "bis": kurzdatum(bis), "fuer": fuer, "status": status,
                     "im_jahr": im_jahr, "gefunden": schluessel is not None})
                 if not im_jahr:
                     continue
+                if schluessel is None and fuer != jahr:
+                    continue  # Unbekannte nur aus dem gewählten Jahr (alte Anfangsberichte längst beendeter Fälle nicht)
                 if schluessel is None:
                     u = unbekannt.setdefault(mandant or "(ohne Namen)", {
                         "mandant": mandant or "(ohne Namen)", "dokumente": [], "aufnehmbar": bool(mandant),
@@ -591,6 +607,10 @@ def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung
                     if mandant not in aufnehmen:
                         continue
                     schluessel = f"+{aufnehmen[mandant]}:{mandant}"
+                if not liste.hat_spalte(schluessel, r["ziel"]):
+                    blatt_name = liste.titel[int(str(schluessel).split(":")[0].lstrip("+"))]
+                    ohne_spalte.setdefault(r["ziel"], set()).add(blatt_name)
+                    continue
                 alt = gefunden.get((schluessel, r["ziel"]))
                 wann = datum or bezug
                 if not alt or wann > alt["datum"]:
@@ -608,12 +628,12 @@ def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung
         if k.startswith("+"):  # wird neu angelegt
             b, name = k[1:].split(":", 1)
             e = zeilen.setdefault(k, {"zeile": k, "betreuung": name, "blatt": liste.titel[int(b)],
-                                      "neu_anlegen": True, "RL": None, "JB": None,
+                                      "neu_anlegen": True, **dict.fromkeys(ZIELE),
                                       "anlage": {"von": d["von"], "bis": d["bis"], "quelle": d["quelle"]}})
             bisher = None
         else:
             e = zeilen.setdefault(k, {"zeile": k, "betreuung": liste.zeilen[k], "blatt": liste.blatt_von[k],
-                                      "RL": None, "JB": None})
+                                      **dict.fromkeys(ZIELE)})
             bisher = liste.wert(k, ziel)
         if isinstance(bisher, (datetime, date)):
             bisher = kurzdatum(bisher)
@@ -642,6 +662,8 @@ def abgleichen(exporte, liste: Mandantenliste, jahr: int, regeln=None, zuordnung
         "zeilen": sorted(zeilen.values(), key=lambda e: (int(e["zeile"].split(":")[0].lstrip("+")),
                                                          e["betreuung"].lower())),
         "unbekannt": [u for _, u in sorted(unbekannt.items())],
+        # Treffer für Spalten, die in der Übersicht fehlen (z. B. AB noch nicht angelegt): {Ziel: [Blätter]}
+        "ohne_spalte": {z: sorted(b) for z, b in ohne_spalte.items()},
     }
 
 
@@ -650,7 +672,9 @@ def begruendung(fund, ziel):
     teile = [f"„{fund['dokument']}“ (Export {fund['blatt']}"
              + (f", gesendet {fund['gesendet']:%d.%m.%Y}" if fund.get("gesendet") else "") + ")",
              f"enthält „{fund['regel']}“ -> {ziel}"]
-    if fund.get("bis"):
+    if ziel in EINMALIG:
+        teile.append("einmal je Mandant, Jahr egal")
+    elif fund.get("bis"):
         teile.append(f"Zeitraum bis {fund['bis']:%d.%m.%Y} -> Berichtsjahr {fund['fuer']}")
     elif fund.get("gesendet") and fund.get("monat") and fund["gesendet"].month < fund["monat"]:
         teile.append(f"kein Zeitraum im Namen, gesendet vor Monat RL {fund['monat']:02d} -> Vorjahr {fund['fuer']}")
@@ -671,6 +695,8 @@ def vergleichen(liste: Mandantenliste, ergebnis):
     aus = {"gleich": [], "neu": [], "nur_liste": []}
     for k, name in liste.zeilen.items():
         for a in ZIELE:
+            if not liste.hat_spalte(k, a):
+                continue
             wert = liste.wert(k, a)
             text = kurzdatum(wert) if isinstance(wert, (date, datetime)) else str(wert or "").strip()
             fund = funde.get((k, a))
@@ -709,7 +735,7 @@ def eintragen(liste: Mandantenliste, ergebnis, ausgelassen=()):
     ausgelassen = {tuple(a) for a in ausgelassen}
     anzahl = 0
     for e in ergebnis["zeilen"]:
-        arten = [a for a in reversed(ZIELE)  # JB zuerst: Notiz „Schlussbericht“ vor „Schlussrechnung“
+        arten = [a for a in EINTRAG_REIHENFOLGE
                  if e[a] and e[a]["zustand"] == "neu" and (e["zeile"], a) not in ausgelassen]
         if not arten:
             continue

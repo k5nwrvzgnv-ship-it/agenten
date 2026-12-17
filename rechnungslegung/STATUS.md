@@ -75,6 +75,11 @@ Scan-Assistenten.
 - Sicherungen: Ordner "Sicherungen" neben der Mandantenliste, vor jedem Eintragen eine Kopie.
 
 ## Regeln (kern.py)
+- Spalten (Jan 17.12.2026): Rechnungslegung und Schlussrechnung -> RL, Jahresbericht -> JB, Anfangsbericht -> AB,
+  Vermögensverzeichnis -> VV, Schlussbericht -> SB. RL/JB jährlich (gewähltes Jahr), AB/VV/SB einmal je Mandant,
+  Jahr egal. AB/VV/SB legt Jan in der Übersicht selbst an (Excel passt die Formeln an); erkannt über die Kopfzeile.
+  Fehlt eine Spalte, wird dafür nichts eingetragen, rljb meldet es unter „ohne_spalte“. Unbekannte Mandanten nur
+  aus Dokumenten des gewählten Jahres.
 - Blattvorschlag: das Blatt der Liste, in dem die Mandanten des Export-Blatts stehen; sonst gemeinsame Wörter im
   Namen; sonst Kürzel aus Personennamen (Thomas Chaya -> TC) in Blatt-, Dateiname oder einer Spalte des Exports.
   Eine von Hand gewählte Zuordnung ist gespeichert und geht vor.
@@ -92,6 +97,8 @@ Scan-Assistenten.
   (z. B. Sterbedatum), angehängt, je Datum nur einmal. Ohne Notizspalte keine Notiz.
 
 ## Entscheidungen
+- 17.12.2026 (Jan): eigene Spalten AB, VV, SB statt Anfangsbericht/VV unter RL/JB; Schlussrechnung bleibt RL;
+  AB/VV/SB zählen unabhängig vom Jahr.
 - 17.12.2026 (Jan): Einbau in den Scan-Assistenten, auf allen Büro-PCs, Installation dort erlaubt. Übersicht wird
   fortgeschrieben (kein neu erzeugtes Blatt). Erst mit anonymisierten Daten hier selbständig zum Laufen bringen.
 - 16.12.2026 (Jan): Status entscheidet nichts, höchstens kleine Markierung. In die Zelle kommt ein Haken, „x“ steht
@@ -103,9 +110,10 @@ Scan-Assistenten.
 - 16.12.2026: Testdaten nur mit erfundenen Namen, echte Mandanten nie ins Repo.
 
 ## Offene Punkte
-1. Frage an Jan: Sollen Anfangsbericht und Vermögensverzeichnis RL/JB abhaken? Seine Übersicht tut es nicht
-   (neue Mandanten: leer, Notiz „1. RL/JB ab …“), die Regel vom 16.12. sagt VV -> RL. Danach STANDARD_REGELN anpassen.
-   Bis dahin unverändert (30 der 100 aktuellen Vorschläge sind solche).
+1. Jan legt in der echten Übersicht (beide Blätter) die Spalten AB, VV, SB an. Probe an der anonymisierten Kopie
+   (Spalten hinten angehängt): 132 Vorschläge (RL 33, JB 35, AB 28, VV 31, SB 5), danach zweiter Lauf 0.
+   Die Mac-Maske (maske.html) zeigt nur RL/JB, trägt aber alle Spalten ein: Altlast, wird durch den Scan-Assistenten
+   ersetzt. Gespeicherte alte Regeln (~/.rl_jb_abhaken.json, Anfangsbericht -> JB) dort ggf. löschen.
 2. Abgleich mit mandanten.csv (fehlt in der Übersicht / fehlt im Scan-Assistenten): erst bauen, wenn der Aufbau der
    CSV aus den anonymisierten Daten bekannt ist.
 3. Python-Paket für die PCs bauen (eingebettetes Python + openpyxl + et_xmlfile + kern/rljb) und Probelauf auf einem

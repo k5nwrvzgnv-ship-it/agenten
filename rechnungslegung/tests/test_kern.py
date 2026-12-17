@@ -51,7 +51,7 @@ class Grundlage(unittest.TestCase):
         self.ordner = Path(tempfile.mkdtemp())
         wb = openpyxl.Workbook()
         ws = wb.active
-        ws.append(["Betreuung", "Monat RL", "Wohnform", "TG", "SV-Erkl.", "RL", "JB", "Amtsgericht", "Notiz"])
+        ws.append(["Betreuung", "Monat RL", "Wohnform", "TG", "SV-Erkl.", "RL", "JB", "Amtsgericht", "Notiz", "SB"])
         ws.append(["Test Erna 07.08.1938", "01", "Heim/TG", None, None, None, None, None, "1. RL/JB ab 26.01.27"])
         ws.append(["Probe Karl 05.06.1945", "09"])
         ws.append(["Beispiel René 03.04.1970", "07", None, None, None, None, "x"])
@@ -140,13 +140,15 @@ class TestZeitraumUndNotiz(Grundlage):
     def test_schlussbericht_schreibt_notiz(self):
         liste, e = self.ergebnis(self.export(), "export.xlsx")
         erna = next(z for z in e["zeilen"] if z["betreuung"].startswith("Test"))
-        self.assertEqual(erna["JB"]["notiz"], "Schlussbericht zum 03.05.2026")
+        self.assertIsNone(erna["JB"])
+        self.assertEqual(erna["SB"]["notiz"], "Schlussbericht zum 03.05.2026")
         self.assertEqual(erna["RL"]["notiz"], "Schlussrechnung zum 03.05.2026")
         kern.eintragen(liste, e)
         notiz = openpyxl.load_workbook(self.pfad).active.cell(2, 9).value
         self.assertEqual(notiz, "1. RL/JB ab 26.01.27; Schlussbericht zum 03.05.2026")
         _, e = self.ergebnis(self.export(), "export.xlsx")  # zweiter Lauf: nichts doppelt
-        self.assertEqual([z for z in e["zeilen"] if z["betreuung"].startswith("Test")][0]["JB"]["zustand"], "vorhanden")
+        self.assertEqual([z for z in e["zeilen"] if z["betreuung"].startswith("Test")][0]["SB"]["zustand"], "vorhanden")
+        self.assertEqual(openpyxl.load_workbook(self.pfad).active.cell(2, 10).value, "✓")
 
 
 class TestAufnehmen(Grundlage):
@@ -291,7 +293,7 @@ class TestBlaetter(unittest.TestCase):
         tc.append(["Muster Anna 01.02.1960", "07"])
         cc = wb.create_sheet("Übersicht CC")
         cc.append(["Stand 2026"])
-        cc.append(["Betreuung", "Monat RL", "RL", "JB", "Notiz"])
+        cc.append(["Betreuung", "Monat RL", "RL", "JB", "VV", "AB", "Notiz"])
         cc.append(["Probe Karl 05.06.1945", "09"])
         cc.append(["Neu Hanna 02.02.1990", "03"])
         self.pfad = self.ordner / "Mandantenliste.xlsx"
@@ -319,14 +321,36 @@ class TestBlaetter(unittest.TestCase):
         e = kern.abgleichen(self.export, liste, 2026)
         self.assertEqual([(b["name"], b["zuordnung"]) for b in e["export_blaetter"]], [("TC", 0), ("CC", 1)])
         self.assertEqual(e["unbekannt"], [])
-        kurz = {z["betreuung"].split()[0]: (z["blatt"], sorted(a for a in ("RL", "JB") if z[a])) for z in e["zeilen"]}
+        kurz = {z["betreuung"].split()[0]: (z["blatt"], sorted(a for a in kern.ZIELE if z[a])) for z in e["zeilen"]}
         self.assertEqual(kurz, {"Muster": ("Übersicht TC", ["JB"]), "Probe": ("Übersicht CC", ["RL"]),
-                                "Neu": ("Übersicht CC", ["JB", "RL"])})
+                                "Neu": ("Übersicht CC", ["AB", "VV"])})
         neu = next(z for z in e["zeilen"] if z["betreuung"].startswith("Neu"))
-        self.assertTrue(neu["RL"]["status_offen"])  # Entwurf: nur markiert, trotzdem abgehakt
+        self.assertTrue(neu["VV"]["status_offen"])  # Entwurf: nur markiert, trotzdem abgehakt
         self.assertEqual(kern.eintragen(liste, e)[0], 4)
         cc = openpyxl.load_workbook(self.pfad)["Übersicht CC"]
-        self.assertEqual((cc.cell(3, 3).value, cc.cell(4, 3).value, cc.cell(4, 4).value), ("✓", "✓", "✓"))
+        self.assertEqual([cc.cell(4, c).value for c in range(3, 7)], [None, None, "✓", "✓"])
+        self.assertEqual(cc.cell(3, 3).value, "✓")
+
+    def test_einmalig_jahr_egal_und_fehlende_spalte(self):
+        liste = kern.Mandantenliste(self.pfad)
+        # Anfangsbericht 2025 zählt auch 2026; RL 2025 nicht. TC hat keine Spalte AB: gemeldet, nichts eingetragen.
+        ex = openpyxl.Workbook()
+        b = ex.active
+        b.title = "CC"
+        for z in [KOPF, ["AB", "Anfangsbericht vom 01.03.2025 bis 20.03.2025.pdf", "", "", "Neu Hanna 02.02.1990",
+                         "versendet", "", "20.04.25", ""],
+                  ["RL", "Rechnungslegung vom 01.03.2024 bis 28.02.2025.pdf", "", "", "Neu Hanna 02.02.1990",
+                   "versendet", "", "20.04.25", ""],
+                  ["AB", "Anfangsbericht.pdf", "", "", "Muster Anna 01.02.1960", "versendet", "", "20.04.26", ""]]:
+            b.append(z)
+        puffer = io.BytesIO()
+        ex.save(puffer)
+        e = kern.abgleichen(kern.Export(puffer.getvalue(), "Butler.xlsx"), liste, 2026, zuordnung={"CC": 1})
+        neu = next(z for z in e["zeilen"] if z["betreuung"].startswith("Neu"))
+        self.assertEqual((neu["AB"]["zustand"], neu["RL"]), ("neu", None))
+        self.assertIn("einmal je Mandant, Jahr egal", neu["AB"]["warum"])
+        self.assertEqual(e["ohne_spalte"], {"AB": ["Übersicht TC"]})
+        self.assertFalse(any(z["betreuung"].startswith("Muster") for z in e["zeilen"]))
 
     def test_falsch_zugeordnet_und_nicht_verwenden(self):
         liste = kern.Mandantenliste(self.pfad)

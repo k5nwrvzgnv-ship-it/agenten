@@ -88,7 +88,7 @@ def cmd_vorschlagen(args):
             "vorschlaege": v,
             "schon_eingetragen": sum(1 for e in ergebnis["zeilen"] for a in kern.ZIELE
                                      if e[a] and e[a]["zustand"] == "vorhanden"),
-            "unbekannt": ergebnis["unbekannt"]}
+            "unbekannt": ergebnis["unbekannt"], "ohne_spalte": ergebnis["ohne_spalte"]}
 
 
 def cmd_anwenden(args):
