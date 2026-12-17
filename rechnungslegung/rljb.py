@@ -56,6 +56,7 @@ def laden(args):
     einstellungen = json_lesen(args.einstellungen)
     auswahl = json_lesen(args.auswahl)
     liste = kern.Mandantenliste(Path(args.liste))
+    liste.neue_spalten = liste.spalten_ergaenzen()  # AB, VV, SB fehlen: werden beim Eintragen mit angelegt
     exporte = [kern.Export(Path(p).read_bytes(), Path(p).name) for p in args.export]
     ergebnis = kern.abgleichen(exporte, liste, args.jahr, einstellungen.get("regeln"), einstellungen.get("zuordnung"),
                                einstellungen.get("spalten"), auswahl.get("aufnehmen"))
@@ -88,7 +89,8 @@ def cmd_vorschlagen(args):
             "vorschlaege": v,
             "schon_eingetragen": sum(1 for e in ergebnis["zeilen"] for a in kern.ZIELE
                                      if e[a] and e[a]["zustand"] == "vorhanden"),
-            "unbekannt": ergebnis["unbekannt"], "ohne_spalte": ergebnis["ohne_spalte"]}
+            "unbekannt": ergebnis["unbekannt"], "ohne_spalte": ergebnis["ohne_spalte"],
+            "neue_spalten": [{"blatt": b, "spalte": a} for b, a in liste.neue_spalten]}
 
 
 def cmd_anwenden(args):
@@ -105,7 +107,8 @@ def cmd_anwenden(args):
     except PermissionError as e:
         raise Fehler("Die Mandantenliste lässt sich nicht speichern, vermutlich ist sie auf einem PC in Excel "
                      "geöffnet. Bitte dort schließen und erneut versuchen.") from e
-    return {"eingetragen": anzahl, "sicherung": str(sicherung) if sicherung else None, "liste": str(liste.pfad)}
+    return {"eingetragen": anzahl, "sicherung": str(sicherung) if sicherung else None, "liste": str(liste.pfad),
+            "neue_spalten": [{"blatt": b, "spalte": a} for b, a in liste.neue_spalten] if anzahl else []}
 
 
 def cmd_vergleich(args):

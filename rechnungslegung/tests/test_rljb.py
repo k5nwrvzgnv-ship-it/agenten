@@ -82,6 +82,29 @@ class TestRljb(Grundlage):
         self.assertEqual(v["anzahl"], {"gleich": 1, "neu": 4, "nur_liste": 1})
         self.assertTrue(v["nur_liste"][0]["betreuung"].startswith("Test"))
 
+    def test_fehlende_spalten_werden_angelegt(self):
+        wb = openpyxl.load_workbook(self.pfad)
+        wb.active.cell(1, 7).font = openpyxl.styles.Font(bold=True)
+        wb.active.column_dimensions["G"].width = 7
+        wb.save(self.pfad)
+        export = openpyxl.load_workbook(self.export)
+        export.active.append(["Anfangsbericht", "Anfangsbericht.pdf", "", "", "Probe Karl 05.06.1945", "versendet",
+                              "", "01.03.26", "01.03.26"])
+        export.save(self.export)
+        v = self.lauf("vorschlagen")
+        self.assertEqual(v["neue_spalten"], [{"blatt": "Sheet", "spalte": "AB"}, {"blatt": "Sheet", "spalte": "VV"}])
+        self.assertEqual([x["betreuung"][:5] for x in v["vorschlaege"] if x["art"] == "AB"], ["Probe"])
+        self.assertEqual(openpyxl.load_workbook(self.pfad).active.cell(1, 11).value, None)  # vorschlagen speichert nicht
+        a = self.lauf("anwenden", "--stand", v["stand"])
+        self.assertTrue(a["ok"], a)
+        ws = openpyxl.load_workbook(self.pfad).active
+        self.assertEqual([ws.cell(1, c).value for c in (10, 11, 12)], ["SB", "AB", "VV"])
+        self.assertTrue(ws.cell(1, 11).font.bold)
+        self.assertEqual(ws.column_dimensions["K"].width, 7)
+        probe = next(r for r in range(2, 6) if str(ws.cell(r, 1).value).startswith("Probe"))
+        self.assertEqual(ws.cell(probe, 11).value, "✓")
+        self.assertEqual(self.lauf("vorschlagen")["neue_spalten"], [])
+
     def test_fehlende_datei(self):
         self.export.unlink()
         v = self.lauf("vorschlagen")

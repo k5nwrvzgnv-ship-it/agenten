@@ -77,8 +77,10 @@ Scan-Assistenten.
 ## Regeln (kern.py)
 - Spalten (Jan 17.12.2026): Rechnungslegung und Schlussrechnung -> RL, Jahresbericht -> JB, Anfangsbericht -> AB,
   Vermögensverzeichnis -> VV, Schlussbericht -> SB. RL/JB jährlich (gewähltes Jahr), AB/VV/SB einmal je Mandant,
-  Jahr egal. AB/VV/SB legt Jan in der Übersicht selbst an (Excel passt die Formeln an); erkannt über die Kopfzeile.
-  Fehlt eine Spalte, wird dafür nichts eingetragen, rljb meldet es unter „ohne_spalte“. Unbekannte Mandanten nur
+  Jahr egal. Erkannt über die Kopfzeile, Lage egal. Fehlen sie, hängt rljb sie beim Eintragen hinten an jedes
+  Übersichtsblatt an (Liste.spalten_ergaenzen: Kopf, Breite, Zellformat wie JB; hinten, damit sich keine Formel
+  verschiebt; vorschlagen meldet „neue_spalten“). Jan kann sie danach in Excel verschieben. kern.abgleichen allein
+  (Mac-Maske) legt nichts an und meldet „ohne_spalte“. Unbekannte Mandanten nur
   aus Dokumenten des gewählten Jahres.
 - Blattvorschlag: das Blatt der Liste, in dem die Mandanten des Export-Blatts stehen; sonst gemeinsame Wörter im
   Namen; sonst Kürzel aus Personennamen (Thomas Chaya -> TC) in Blatt-, Dateiname oder einer Spalte des Exports.
@@ -110,8 +112,8 @@ Scan-Assistenten.
 - 16.12.2026: Testdaten nur mit erfundenen Namen, echte Mandanten nie ins Repo.
 
 ## Offene Punkte
-1. Jan legt in der echten Übersicht (beide Blätter) die Spalten AB, VV, SB an. Probe an der anonymisierten Kopie
-   (Spalten hinten angehängt): 132 Vorschläge (RL 33, JB 35, AB 28, VV 31, SB 5), danach zweiter Lauf 0.
+1. Probe an der anonymisierten Kopie ohne AB/VV/SB: Spalten angelegt, 132 Vorschläge (RL 33, JB 35, AB 28, VV 31,
+   SB 5) eingetragen, zweiter Lauf 0. Mit der echten Übersicht noch nicht gelaufen.
    Die Mac-Maske (maske.html) zeigt nur RL/JB, trägt aber alle Spalten ein: Altlast, wird durch den Scan-Assistenten
    ersetzt. Gespeicherte alte Regeln (~/.rl_jb_abhaken.json, Anfangsbericht -> JB) dort ggf. löschen.
 2. Abgleich mit mandanten.csv (fehlt in der Übersicht / fehlt im Scan-Assistenten): erst bauen, wenn der Aufbau der

@@ -429,6 +429,37 @@ class Mandantenliste:
         m = re.search(r"\d{1,2}", str(v or ""))
         return int(m.group()) if m and 1 <= int(m.group()) <= 12 else None
 
+    def spalten_ergaenzen(self, arten=EINMALIG):
+        """Fehlende Spalten (AB, VV, SB) hinten an jedes Übersichtsblatt anhängen: Überschrift und Breite wie JB,
+        Zellformat der Mandantenzeilen wie in JB. Hinten, damit sich keine Formel verschiebt. Gibt
+        [(Blattname, Art)] der neuen Spalten zurück; gespeichert wird erst beim Eintragen."""
+        neu = []
+        for b, (ws, kopf, sp) in enumerate(self.blaetter):
+            for art in arten:
+                if art in sp:
+                    continue
+                letzte = max([i for i, k in enumerate(sp["koepfe"]) if k] + [v for k, v in sp.items()
+                                                                            if isinstance(v, int)])
+                spalte = letzte + 1
+                jb = sp["JB"] + 1
+                kopf_zelle = ws.cell(kopf, spalte + 1)
+                kopf_zelle.value = art
+                if ws.cell(kopf, jb).has_style:
+                    kopf_zelle._style = copy(ws.cell(kopf, jb)._style)
+                for k in self.zeilen:
+                    if k.startswith(f"{b}:"):
+                        r = int(k.split(":")[1])
+                        if ws.cell(r, jb).has_style:
+                            ws.cell(r, spalte + 1)._style = copy(ws.cell(r, jb)._style)
+                buchstabe_jb, buchstabe = ws.cell(kopf, jb).column_letter, kopf_zelle.column_letter
+                if ws.column_dimensions[buchstabe_jb].width:
+                    ws.column_dimensions[buchstabe].width = ws.column_dimensions[buchstabe_jb].width
+                sp[art] = spalte
+                sp["koepfe"] = sp["koepfe"] + [""] * (spalte + 1 - len(sp["koepfe"]))
+                sp["koepfe"][spalte] = art
+                neu.append((ws.title, art))
+        return neu
+
     def hat_spalte(self, schluessel, art):
         """Hat das Blatt dieser Zeile (auch „+b:Name“ für neu anzulegende) eine Spalte art (RL, JB, AB, ...)?"""
         return art in self.blaetter[int(str(schluessel).split(":")[0].lstrip("+"))][2]
