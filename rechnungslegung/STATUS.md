@@ -62,6 +62,7 @@ Scan-Assistenten.
   mit "ok"/"fehler". Vorschlag mit id „<Blatt>:<Zeile>:<RL|JB>“ und „warum“ (Dokument, Regel, Zeitraum bzw.
   Versanddatum/Monat RL -> Berichtsjahr, Zahl der Treffer). anwenden nur mit passendem „stand“ (Fingerabdruck von
   Liste, Exporten, Jahr, Einstellungen). Einstellungen wie app.py als JSON-Datei (--einstellungen).
+- paket_bauen.py: baut das Windows-Paket (siehe Offene Punkte 3). rljb.py probe prüft, ob alles läuft.
 - anonym.py auch als Kommandozeile (--liste, --export, --csv, --ziel), CSV z. B. mandanten.csv mit denselben
   Kunstwörtern; alle Dateien in einem Aufruf.
 - kern.py: Logik ohne Netz. Oben EINSTELLUNGEN: STANDARD_REGELN (erster Start), EINTRAG („✓“), ANGEFANGEN („x“ wird ersetzt), Status- und Kopfwörter.
@@ -118,8 +119,11 @@ Scan-Assistenten.
    ersetzt. Gespeicherte alte Regeln (~/.rl_jb_abhaken.json, Anfangsbericht -> JB) dort ggf. löschen.
 2. Abgleich mit mandanten.csv (fehlt in der Übersicht / fehlt im Scan-Assistenten): erst bauen, wenn der Aufbau der
    CSV aus den anonymisierten Daten bekannt ist.
-3. Python-Paket für die PCs bauen (eingebettetes Python + openpyxl + et_xmlfile + kern/rljb) und Probelauf auf einem
-   Büro-PC. Braucht Jans Okay für den Download.
+3. Python-Paket gebaut (Jans Okay 17.12.2026): `paket_bauen.py` -> data/paket/RL-JB/ und RL-JB-<version>.zip
+   (eingebettetes Python 3.14.11 amd64, openpyxl 3.1.5, et_xmlfile 2.0.0, Prüfsummen fest im Skript; app/ im ._pth).
+   Auf dem Server isoliert geprüft (nur app/ im Pfad: probe ok, 132 Vorschläge). Windows-Probelauf steht aus:
+   uebergabe-pc.md Teil C (Jans PC, dann ein zweiter Büro-PC über installieren.bat nach %LOCALAPPDATA%\RL-JB).
+   Nach jeder Änderung an kern/rljb/anonym: Paket neu bauen (Version = Datum + Git-Kürzel).
 4. Oberfläche im Scan-Assistenten (PC-Sitzung), danach Test mit echten Daten auf zwei PCs.
 5. app.py/maske.html (Mac-Maske) bleiben bis dahin, danach mit Jan klären, ob sie weg können. ansicht-neu/ und
    RL-JB-abhaken.zip im Ordner sind alte Reste (nicht im Repo), löschen nach Jans Okay.

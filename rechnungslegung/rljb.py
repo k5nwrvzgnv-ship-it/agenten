@@ -5,6 +5,7 @@
   python rljb.py anwenden     (gleiche Eingaben) --stand <aus vorschlagen> [--auswahl a.json]
   python rljb.py vergleich    (gleiche Eingaben)   Vorschläge gegen die Haken, die schon in der Liste stehen
   python rljb.py rueckgaengig --liste L.xlsx --sicherung <Pfad aus anwenden>
+  python rljb.py probe        Läuft alles? Schreibt und liest eine kleine Excel-Datei im Temp-Ordner.
 
 Weitere Eingaben: --einstellungen e.json ({"regeln": [...], "zuordnung": {...}, "spalten": {...}}, wie app.py),
 --auswahl a.json ({"auslassen": ["0:5:RL", ...], "aufnehmen": {"Name aus dem Export": Blattindex}}).
@@ -127,6 +128,23 @@ def cmd_rueckgaengig(args):
     return {"liste": str(ziel), "wiederhergestellt_aus": str(sicherung)}
 
 
+def cmd_probe(args):
+    import platform
+    import tempfile
+
+    import openpyxl
+    with tempfile.TemporaryDirectory() as ordner:
+        pfad = Path(ordner) / "probe.xlsx"
+        wb = openpyxl.Workbook()
+        wb.active.append(["Betreuung", "RL", "JB"])
+        wb.active.append(["Probe Karl 05.06.1945", None, "x"])
+        wb.save(pfad)
+        liste = kern.Mandantenliste(pfad)
+        gelesen = liste.zeilen == {"0:2": "Probe Karl 05.06.1945"}
+    return {"python": platform.python_version(), "system": platform.platform(), "openpyxl": openpyxl.__version__,
+            "excel_lesen_schreiben": gelesen, "ordner": str(Path(__file__).resolve().parent)}
+
+
 def parser():
     p = argparse.ArgumentParser(prog="rljb", description="RL/JB in der Mandantenliste abhaken")
     unter = p.add_subparsers(dest="befehl", required=True)
@@ -140,6 +158,7 @@ def parser():
         u.add_argument("--aus")
         if name == "anwenden":
             u.add_argument("--stand", required=True)
+    unter.add_parser("probe").add_argument("--aus")
     u = unter.add_parser("rueckgaengig")
     u.add_argument("--liste", required=True)
     u.add_argument("--sicherung", required=True)

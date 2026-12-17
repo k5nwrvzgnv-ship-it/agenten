@@ -42,10 +42,38 @@ laufen lassen. Originale auf dem NAS werden nur gelesen.
    ```
    Dann im Server-Chat Bescheid geben. Der Ordner `data/` ist nicht im Repo.
 
+## C. Jetzt: Python-Paket auf Jans PC und einem zweiten Büro-PC ausprobieren
+
+Das Paket „RL-JB“ (12 MB, eingebettetes Python 3.14 für Windows, openpyxl, kern.py, rljb.py, anonym.py) liegt auf dem
+Server unter `/home/agent/agenten/rechnungslegung/data/paket/` als `RL-JB-<version>.zip` (die neueste nehmen).
+Es braucht keine Installation und keine Adminrechte.
+
+1. In der Arbeitskopie holen und entpacken (SSH-Eintrag wie bisher):
+   ```
+   scp kcalbot:/home/agent/agenten/rechnungslegung/data/paket/RL-JB-*.zip .
+   tar -xf RL-JB-<version>.zip
+   ```
+2. Auf Jans PC ausprobieren:
+   ```
+   RL-JB\rljb.bat probe
+   ```
+   Erwartet: JSON mit `"ok": true` und `"excel_lesen_schreiben": true`. Ausgabe an Jan und den Server-Chat melden
+   (sie enthält keine Mandantendaten).
+3. Nach Jans „ok“ den Ordner `RL-JB` aufs NAS kopieren, Vorschlag: `\\192.168.1.3\Czaja\Skript Scan Beschriftung\_werkzeuge\RL-JB`.
+4. Auf einem zweiten Büro-PC (ohne Python), dort angemeldet als normaler Benutzer:
+   ```
+   "\\192.168.1.3\Czaja\Skript Scan Beschriftung\_werkzeuge\RL-JB\installieren.bat"
+   "%LOCALAPPDATA%\RL-JB\rljb.bat" probe
+   ```
+   installieren.bat kopiert den Ordner nach %LOCALAPPDATA%\RL-JB, nur wenn die Version dort anders ist (version.txt).
+   Melden: Ausgabe von probe, und ob Windows (SmartScreen, Virenscanner) etwas blockiert oder nachfragt.
+5. Erst danach Teil B.
+
 ## B. Später, noch nicht umsetzen: Anbindung im Scan-Assistenten
 
 Der Scan-Assistent (PowerShell 5.1, WinForms) ruft das Werkzeug `rljb.py` auf. Python liegt dann einmal je PC in
-`%LOCALAPPDATA%` (kopiert vom NAS durch „Scan-Assistent auf den Desktop legen.bat“, Details folgen). Ablauf:
+`%LOCALAPPDATA%\RL-JB` (installieren.bat vom NAS, z. B. bei jedem Start des Scan-Assistenten; kopiert nur bei neuer
+Version). Aufruf: `%LOCALAPPDATA%\RL-JB\rljb.bat <befehl> ...`. Ablauf:
 
 ```
 vorschlagen --liste L --export TC --export CC --jahr 2026 --aus v.json   -> Vorschläge mit "id" und "warum", "stand"
