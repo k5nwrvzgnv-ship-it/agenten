@@ -56,7 +56,8 @@ class Ablauf(unittest.TestCase):
         update = SimpleNamespace(message=SimpleNamespace(text=text, reply_text=mock.AsyncMock()))
         asyncio.run(zentrale.auftrag_befehl(update, self.context))
 
-    def datei_kommt(self, name="a.pdf", caption=None, weitergeleitet=False, antwort=False, gruppe=None, kaputt=False):
+    def datei_kommt(self, name="a.pdf", caption=None, weitergeleitet=False, antwort=False, gruppe=None, kaputt=False,
+                    entwurf=None):
         async def laden(pfad):
             if kaputt:
                 raise OSError("Netz")
@@ -68,8 +69,10 @@ class Ablauf(unittest.TestCase):
         datei.get_file = mock.AsyncMock(return_value=mock.Mock(download_to_drive=laden))
         m = mock.Mock(document=datei, caption=caption, media_group_id=gruppe, reply_text=mock.AsyncMock(),
                       forward_origin=object() if weitergeleitet else None,
-                      reply_to_message=object() if antwort else None)
+                      reply_to_message=object() if antwort or entwurf else None)
         with mock.patch.object(zentrale, "beantworteter_auftrag", return_value=None), \
+                mock.patch.object(zentrale, "beantworteter_agent", return_value=None), \
+                mock.patch.object(zentrale, "beantworteter_entwurf", return_value=entwurf), \
                 mock.patch.object(zentrale, "antwort_weitergeben", mock.AsyncMock()) as weiter:
             asyncio.run(zentrale.datei_empfangen(SimpleNamespace(message=m), self.context))
         return m, weiter
@@ -153,6 +156,51 @@ class Weiterleitung(Ablauf):
         self.assertEqual(self.auftraege, [{"agent": "uni", "text": "schick das", "bestaetigen": False,
                                            "dateien": ["a.pdf"]}])
         zentrale.panel_zeigen.assert_awaited_once()
+
+
+class Aendern(Ablauf):
+    """17.12.2026: Jan schickt zum Mail-Entwurf ein Foto mit „bild anhängen ...“, daraus wurde ein neuer Auftrag."""
+
+    def setUp(self):
+        super().setUp()
+        self.aenderungen = []
+
+        async def eintragen(bot, eid, text):
+            self.aenderungen.append((eid, text, [d.name for d in self.eingang.wartende()]))
+        patcher = mock.patch.object(zentrale, "aenderung_eintragen", eintragen)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_foto_mit_text_nach_aendern_knopf(self):
+        self.context.chat_data["aendern"] = "F1"
+        self.datei_kommt("foto.jpg", caption="bild anhängen")
+        self.assertEqual(self.aenderungen, [("F1", "bild anhängen", ["foto.jpg"])])
+        self.assertEqual(self.auftraege, [])
+        self.assertNotIn("aendern", self.context.chat_data)
+
+    def test_foto_mit_text_als_antwort_auf_entwurf(self):
+        self.datei_kommt("foto.jpg", caption="bild anhängen", entwurf="F2")
+        self.assertEqual(self.aenderungen, [("F2", "bild anhängen", ["foto.jpg"])])
+        self.assertEqual(self.auftraege, [])
+
+    def test_foto_ohne_text_wartet_auf_den_kommentar(self):
+        self.datei_kommt("foto.jpg", entwurf="F2")
+        self.assertEqual(self.aenderungen, [])
+        self.assertEqual(self.context.chat_data["aendern"], "F2")
+        self.bot.send_message.assert_awaited_once_with(zentrale.JAN, zentrale.DATEI_ZUM_ENTWURF)
+        update = mock.Mock()
+        update.message.text = "bild anhängen"
+        update.message.reply_to_message = None
+        with mock.patch.object(zentrale, "beantworteter_auftrag", return_value=None), \
+                mock.patch.object(zentrale, "beantwortete_meldung", return_value=None):
+            asyncio.run(zentrale.text_ohne_befehl(update, self.context))
+        self.assertEqual(self.aenderungen, [("F2", "bild anhängen", ["foto.jpg"])])
+
+    def test_befehl_in_der_bildunterschrift_geht_vor(self):
+        self.context.chat_data["aendern"] = "F1"
+        self.datei_kommt("foto.jpg", caption="/uni schick das")
+        self.assertEqual(self.aenderungen, [])
+        self.assertEqual(self.auftraege[0]["agent"], "uni")
 
 
 class Zuordnung(unittest.TestCase):

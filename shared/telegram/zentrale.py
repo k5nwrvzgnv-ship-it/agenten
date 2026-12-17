@@ -66,6 +66,7 @@ from logik import (
     agenten_setzen,
     ist_netzfehler,
     DATEI_NICHT_GELADEN,
+    DATEI_ZUM_ENTWURF,
     DATEI_ZU_GROSS,
     KNOPF_ALT,
     MAX_DATEI_BYTES,
@@ -483,7 +484,7 @@ async def text_ohne_befehl(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         return
     if (eid := beantworteter_entwurf(update)) is not None:  # Antwort auf einen Entwurf = Ändern
         context.chat_data.pop("aendern", None)
-        await aenderung_eintragen(update, eid, text)
+        await aenderung_eintragen(context.bot, eid, text)
         return
     if (agent := beantworteter_agent(update)) is not None:  # Antwort auf irgendeine Nachricht eines Agenten
         await auftrag_anlegen(context.bot, agent, "erledigen", text)
@@ -497,7 +498,7 @@ async def text_ohne_befehl(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     # Wartet ein "Ändern" auf Jans Kommentar?
     aendern_id = context.chat_data.pop("aendern", None)
     if aendern_id:
-        await aenderung_eintragen(update, aendern_id, text)
+        await aenderung_eintragen(context.bot, aendern_id, text)
         return
     # Im Menü einen Agenten gewählt? Dann ist dieser Text der Auftrag.
     ziel = context.chat_data.pop("panel_agent", None)
@@ -517,18 +518,19 @@ async def agent_fragen(bot, chat_data: dict, text: str) -> None:
     await bot.send_message(JAN, AN_WEN, reply_markup=knoepfe)
 
 
-async def aenderung_eintragen(update: Update, eid: str, kommentar: str) -> None:
+async def aenderung_eintragen(bot, eid: str, kommentar: str) -> None:
+    """Ändern-Auftrag an den Agenten des Entwurfs, mit allen wartenden Dateien (z. B. ein Foto als Anhang)."""
     try:
         entwurf = freigabe.entscheide(eid, "aendern", kommentar)
     except freigabe.FreigabeFehler as e:
         logger.warning("Änderung für %s: %s", eid, e)
-        await update.message.reply_text(freigabe_fehler(str(e), abgelaufen=ist_abgelaufen(eid)))
+        await bot.send_message(JAN, freigabe_fehler(str(e), abgelaufen=ist_abgelaufen(eid)))
         return
     dateien = eingang.wartende()
     auftraege.neuer_auftrag(entwurf["agent"], kommentar, quelle="telegram-aendern", bezug=eid, dateien=dateien)
     eingang.aufraeumen()
     logger.info("Entwurf %s: Änderung gewünscht (%d Dateien)", eid, len(dateien))
-    await update.message.reply_text(aenderung_weiter(entwurf["agent"], len(dateien)))
+    await bot.send_message(JAN, aenderung_weiter(entwurf["agent"], len(dateien)))
     await agent_starten(entwurf["agent"])
 
 
@@ -619,15 +621,17 @@ async def datei_empfangen(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return
     if m.media_group_id is None:
         await dateien_zuordnen(context.bot, context.chat_data, m.caption, beantworteter_auftrag(update),
-                               beantworteter_agent(update))
+                               beantworteter_agent(update), beantworteter_entwurf(update))
         return
     # Album: Telegram schickt jede Datei als eigene Nachricht, die Bildunterschrift nur bei einer.
     # Erst ALBUM_WARTEN Sekunden nach der letzten Datei zuordnen, damit alle am Auftrag hängen.
     alben = context.chat_data.setdefault("alben", {})
-    album = alben.setdefault(m.media_group_id, {"caption": None, "alt": None, "agent": None, "job": None})
+    album = alben.setdefault(m.media_group_id, {"caption": None, "alt": None, "agent": None, "entwurf": None,
+                                                "job": None})
     album["caption"] = album["caption"] or m.caption
     album["alt"] = album["alt"] or beantworteter_auftrag(update)
     album["agent"] = album["agent"] or beantworteter_agent(update)
+    album["entwurf"] = album["entwurf"] or beantworteter_entwurf(update)
     if album["job"]:
         album["job"].schedule_removal()
     album["job"] = context.job_queue.run_once(album_fertig, ALBUM_WARTEN, data=m.media_group_id, chat_id=JAN)
@@ -636,16 +640,26 @@ async def datei_empfangen(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 async def album_fertig(context: ContextTypes.DEFAULT_TYPE) -> None:
     album = context.chat_data.get("alben", {}).pop(context.job.data, None)
     if album:
-        await dateien_zuordnen(context.bot, context.chat_data, album["caption"], album["alt"], album.get("agent"))
+        await dateien_zuordnen(context.bot, context.chat_data, album["caption"], album["alt"], album.get("agent"),
+                               album.get("entwurf"))
 
 
 async def dateien_zuordnen(bot, chat_data: dict, caption: str | None, alt: dict | None,
-                           agent: str | None = None) -> None:
-    """Wartende Dateien weitergeben: Antwort auf eine Meldung, /agent ... als Bildunterschrift,
-    Text ohne Befehl (Agent per Knopf wählen), sonst bis zum nächsten Auftrag warten."""
+                           agent: str | None = None, entwurf: str | None = None) -> None:
+    """Wartende Dateien weitergeben: Antwort auf eine Meldung, Änderung eines Entwurfs (Antwort auf ihn oder nach
+    "Ändern"), /agent ... als Bildunterschrift, Text ohne Befehl (Agent per Knopf wählen), sonst bis zum nächsten
+    Auftrag warten."""
     text = (caption or "").strip()
     if alt is not None:
         await antwort_weitergeben(bot, alt, text or "Siehe angehängte Dateien.")
+        return
+    if not text.startswith("/") and (eid := entwurf or chat_data.get("aendern")):
+        if text:  # Bildunterschrift = Kommentar zur Änderung, die Dateien gehen mit
+            chat_data.pop("aendern", None)
+            await aenderung_eintragen(bot, eid, text)
+        else:  # erst der nächste Text sagt, was sich ändern soll (text_ohne_befehl nimmt die Dateien mit)
+            chat_data["aendern"] = eid
+            await bot.send_message(JAN, DATEI_ZUM_ENTWURF)
         return
     if agent is not None and not text.startswith("/"):  # Antwort auf eine Nachricht dieses Agenten
         await auftrag_anlegen(bot, agent, "erledigen", text or "Siehe angehängte Dateien.")

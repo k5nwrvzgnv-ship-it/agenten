@@ -20,6 +20,9 @@ Ausführlicher Stand der Zentrale (Bedienung, Freigabe, Meldungen, Feedback): Ha
 - Antwort auf jede Nachricht eines Agenten geht an diesen Agenten (Kopfzeile, `logik.absender_aus_text`),
   auch mit Dateien. „An wen geht das?“ kommt nur noch bei Text ohne Bezug.
 - Antwort auf einen Entwurf zählt als Ändern (`Gemeldet.entwurf_merken`, gilt für ab jetzt gezeigte Entwürfe).
+- Dateien zum Entwurf (17.12.2026): Foto/Datei nach „Ändern“ oder als Antwort auf einen Entwurf ist eine Änderung
+  (dateien_zuordnen): Bildunterschrift = Kommentar, Dateien gehen mit; ohne Text wartet sie auf den nächsten Text.
+  /befehl in der Bildunterschrift geht vor.
 - Antwort auf ein Ergebnis ohne Gespräch wird ein neuer Auftrag an denselben Agenten (bisher Absage).
 
 ## Nicht geprüft

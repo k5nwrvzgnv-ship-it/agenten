@@ -140,7 +140,8 @@ class NachrichtenTest(unittest.TestCase):
             stand, "sparen", heute, zeit_text)))
 
     def test_jan_hilfe_und_status(self):
-        self.snapshot("jan_hilfe", logik.hilfe_text(logik.AGENTEN))
+        # feste Liste: der Import von zentrale (andere Tests) setzt logik.AGENTEN aus dem echten Server
+        self.snapshot("jan_hilfe", logik.hilfe_text(("uni", "dokumente", "posteingang", "finance")))
         self.snapshot("jan_status_leer", logik.status_text({k: 0 for k in ("offen", "ausfuehrung", "unklar",
                                                                           "auftraege", "am_pc", "dateien")}))
         self.snapshot("jan_status", logik.status_text({"offen": 1, "ausfuehrung": 0, "unklar": 0, "auftraege": 2,

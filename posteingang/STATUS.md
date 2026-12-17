@@ -85,9 +85,5 @@ Termine, Bestellungen) per Telegram melden, Werbung und Newsletter weglassen. St
    heutigen auftrag.py; gesendet kommt jetzt über Postfach(gesendet=GESENDET_ORDNER), nicht als Argument von
    kontext_sammeln. Danach auftrag.py und tests/test_auftrag.py löschen.
 
-10. Zentrale (Hauptordner, offen 17.12.2026): Foto mit Bildunterschrift nach "Ändern" oder als Antwort auf einen
-   Entwurf wird ein neuer Auftrag statt einer Änderung (datei_empfangen/dateien_zuordnen beachten weder
-   chat_data["aendern"] noch beantworteter_entwurf). Bis dahin: Foto ohne Text schicken, dann "Ändern" und Text.
-
 ## Gelernte Regeln
 - 28.10.2026: Absender weglassen: @klarna.de, @klarna.com (Anlass: Jan, Klarna interessiert ihn nicht)
