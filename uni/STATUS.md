@@ -718,8 +718,10 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   (DL 14.09., 21.09., 28.09., 16.11., 23.11.), alle transkribiert. DL 23.11. (Design, DfMA, Mass Customization, Smart
   Factory) fehlte im Lernmaterial (gebaut 22./23.11., Transkript erst 24.11.): am 21.12. *.mp4.seiten.txt erzeugt (gleiche
   Einteilung wie die anderen, 19 Seiten) und als "BFH DL 261123" ins quellen_register.json; Karten, Blatt und
-  dozent_signale dazu stehen aus. DL 07.12. (Maschinenfeedback, Jans Vortragsthema 13) und DL 14.12. (Vision) liegen nicht
-  im Moodle-Kurs (Jack: Aufzeichnung "im Kanal", vermutlich Teams). Folien HB3/HB4 liegen vor.
+  dozent_signale dazu stehen aus. DL 07.12. (Maschinenfeedback, Jans Vortragsthema 13) und DL 14.12. (Vision): keine
+  Aufzeichnung auffindbar (21.12. geprüft). Jack veröffentlicht Aufzeichnungen als Datei im Kursabschnitt
+  Video-Aufzeichnungen und kündigt sie im Forum Ankündigungen an (Forum 91843); für 07.12./14.12. gibt es weder Datei noch
+  Ankündigung. In Jans Teams (nur Konto jkl298@hnee.de, ein Team Lamellen-Scan) nichts zum Kurs. Folien HB3/HB4 liegen vor.
 - Termine ohne Aufnahme (Kalender und BFH-Terminplan gegen Transkripte, Stand 23.11.):
   - CP/BFH Mo 05.10.2026 DL 4 CAD Einführung (Berthoud): keine Aufnahme
   - CP/BFH Mo 12.10.2026 DL 5 CAM-Systeme (Maillard): keine Aufnahme (Lehrvideo Grasshopper-Cadwork-Lignocam als Ersatz)
