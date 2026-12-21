@@ -54,6 +54,7 @@ import mailablauf
 import moodle
 import pilos
 import literatur
+import literatursuche
 import normen
 import postfach
 import protokoll
@@ -1350,6 +1351,38 @@ def projekt_schreiben(a: dict, laufordner: Path) -> None:
         logger.info("Recherche %s: Projekt %s (ort %s)", a["id"], ziel.parent.name, a.get("ort"))
 
 
+def literatur_auftrag(a: dict, laufen=claude_lauf.laufen, netz=None) -> None:
+    """Literatursuche für ein Modul mit Prüfungsplan (literatursuche.py): Lücken aus dem Plan, bis zu drei Suchrunden,
+    DOI-Prüfung, freie PDFs nach data/literatur/open_access/, Literaturliste und Springer-Bestellzettel als Anhang.
+    Ablage data/literatursuche/<auftrag>/ (ein neuer Anlauf setzt fort). Wirft WARTEN und LaufFehler weiter."""
+    if arten.ist_literaturauftrag(a["text"]) and not a.get("felder"):
+        a["felder"] = arten.literatur_felder(a["text"])
+    module = karten.module(karten.LERNEN)
+    modul = arten.modul_suchen(arten.feld(a, "Modul"), module)
+    plan = json.loads((karten.LERNEN / modul / "pruefungsplan.json").read_text(encoding="utf-8"))
+    hinweis = arten.feld(a, "Hinweis", "Schwerpunkt", "Wunsch")
+    auswahl = arten.themen_waehlen(arten.feld(a, "Themen", "Thema"), plan["themen"]) \
+        or literatursuche.themen_aus_hinweis(hinweis, plan["themen"])
+    score_feld = arten.feld(a, "Wichtigkeit ab", "Score ab", "Wichtigkeit")
+    themen = literatursuche.luecken(plan, arten.score_waehlen(score_feld) if score_feld else literatursuche.SCORE_AB,
+                                    auswahl)
+    ordner = HIER / "data" / literatursuche.ORDNER / a["id"]
+    if netz is None:
+        domains = einstellungen.webfetch_domains(einstellungen.lade(), AGENT)
+        roh = ordner / "roh"
+        netz = (literatursuche.openalex_laden(domains, roh), literatursuche.pdf_laden_fuer(domains, roh))
+    try:
+        r = literatursuche.durchfuehren(HIER, ordner, a, module[modul], themen, laufen, *netz, hinweis=hinweis,
+                                        literatur=literatur.ORDNER, heute=datetime.now().strftime("%d.%m.%Y"))
+    except literatursuche.SuchFehler as f:
+        logger.error("Literatursuche %s gescheitert: %s", a["id"], f)
+        auftraege.abschliessen(a["id"], f"Literatursuche gescheitert:\n{f}", status="fehlgeschlagen")
+        return
+    d = literatursuche.daten(module[modul], r, hinweis)
+    logger.info("Literatursuche %s: %d Treffer, %.2f USD", a["id"], len(r.treffer), r.usd)
+    auftraege.abschliessen(a["id"], "\n\n".join([_ergebnis_text(d), *r.zeilen]), dateien=r.dateien, daten=d)
+
+
 def lernkarten_auftrag(a: dict, erzeugen=None) -> None:
     """Lernkarten für ein Modul mit Prüfungsplan (karten.py), auf Wunsch nur einzelne Themen."""
     module = karten.module(karten.LERNEN)
@@ -1463,6 +1496,8 @@ def art_auftrag(a: dict) -> bool:
             recherche_auftrag(a)
         elif art == "lernkarten":
             lernkarten_auftrag(a)
+        elif art == "literatur":
+            literatur_auftrag(a)
         else:
             pruefung_auftrag(a)
     except arten.ArtFehler as f:
@@ -1482,6 +1517,9 @@ def auftrag_bearbeiten(a: dict) -> bool:
     if block := kurse.kommentare_block([HIER / d for d in a.get("dateien") or []], a.get("dateien") or []):
         a["text"] += "\n\n" + block  # nur für die Prompts, der Auftrag in der Ablage bleibt, wie Jan ihn schrieb
     if a.get("art"):  # Arbeitsplatz: gezielt nach Art, ohne Text zu deuten; ohne art alles wie bisher
+        return art_auftrag(a)
+    if arten.ist_literaturauftrag(a["text"]) and not a.get("sitzung"):  # Telegram "Literatur: <Modul>; ..."
+        a["art"] = "literatur"
         return art_auftrag(a)
     if transkripte.ist_transkript(a["text"]) and not a.get("sitzung"):
         try:

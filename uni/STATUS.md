@@ -620,6 +620,24 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
     pruefung: Modul (auswahl "Holzschutz"), Titel (zeile), Transkript (text); oder Datei. Das Formular braucht Dateien.
   - Echter Lauf je Art steht aus (geplant 10.11. 15 Uhr).
 
+## Literatursuche (literatursuche.py, 21.12.2026, Plan von Jan freigegeben)
+- Auslöser: Telegram "Literatur: <Modul>; <Schwerpunkt>" (Modul auch als Namensteil, z. B. "computerbasierte") oder Art
+  "literatur" (Felder Modul, Themen, Wichtigkeit ab, Hinweis). Im Arbeitsplatz-Formular noch nicht angeboten (Bedarf
+  beim Webapp-Chat). Nur Module mit pruefungsplan.json (holzschutz, computerbasierte-planung, nachhaltigkeit).
+- Themen: Score ab 3, sortiert nach Lücke (2*Score, +2 ohne Aufnahme unter den Quellen, +1 bei höchstens 2 Quellen). Nennt
+  der Schwerpunkt ein Thema (ID oder erstes Titelwort), nur dieses.
+- Bis 3 Runden, je Runde ein Claude-Lauf (anspruchsvoll) mit eigener Nachbesserung, Grenze 30 USD, Ziel 2 gültige Treffer je
+  Thema (DOI bei OpenAlex/Crossref bestätigt, oder Buch mit ISBN ohne DOI: ungeprüft, zählt). Folgerunden nur für offene
+  Themen, mit bisherigen Treffern und erfolglosen Suchen. Springer = DOI 10.1007/ oder Verlag/Adresse Springer.
+- Ablage data/literatursuche/<auftrag>/ (runde_<n>.json, runde_<n>.geprueft.json, treffer.json, stand.json, Literaturliste.md,
+  Springer-Bestellzettel.md; beide hängen am Ergebnis). Neuer Anlauf setzt fort.
+- Freie PDFs (OpenAlex best_oa_location, nur Hosts aus [webfetch] uni) nach data/literatur/open_access/; quellen.json
+  bekommt sie und die erwarteten springer/<Dateiname> (nur neue Einträge). Springer-PDFs legt Jan nach
+  data/literatur/springer/ (scp), literatur.py macht die Textfassung, Lernkarten nutzen data/literatur/ ergänzend.
+  Der Zugang der Mitbewohnerin wird nicht benutzt; lizenzierte Werke nur für Jans Lernen.
+- Nicht da: ISBN-Prüfung (DNB nicht auf der Liste), automatisches Einarbeiten neuer PDFs in Blätter und Karten (heute per
+  Lernkarten-Auftrag mit Hinweis). OpenAlex echt geprüft (21.12.), ganzer Lauf noch nicht.
+
 ## Holzschutz-Lernmaterial (Nachtauftrag 22./23.11.2026)
 - Transkript IHS 17.11. (data/kurse/Integrierter Holzschutz/transkripte/): .pdf.txt mit "--- Seite N" neu erzeugt (vorher ohne
   Seiten); S. 34-66 ist ein zweiter Erkennungslauf derselben Aufnahme. Dazu _bereinigt.md (alle Stellen, Fachbegriffe
@@ -696,6 +714,12 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   blatt_<n>.belege.json, alle Quellen als art "norm" mit Kürzel.
 - belege.py-Aufruf mit Glob blatt_*.json erfasst auch die .belege.json und meldet sie als "unbekannte Dateiart": blatt_?.json
   und blatt_??.json übergeben.
+- BFH-Aufnahmen (Abgleich 21.12.2026, BFH-Moodle Abschnitt Video-Aufzeichnungen, Übersicht vom 21.12. 19 Uhr): 5 Aufnahmen
+  (DL 14.09., 21.09., 28.09., 16.11., 23.11.), alle transkribiert. DL 23.11. (Design, DfMA, Mass Customization, Smart
+  Factory) fehlte im Lernmaterial (gebaut 22./23.11., Transkript erst 24.11.): am 21.12. *.mp4.seiten.txt erzeugt (gleiche
+  Einteilung wie die anderen, 19 Seiten) und als "BFH DL 261123" ins quellen_register.json; Karten, Blatt und
+  dozent_signale dazu stehen aus. DL 07.12. (Maschinenfeedback, Jans Vortragsthema 13) und DL 14.12. (Vision) liegen nicht
+  im Moodle-Kurs (Jack: Aufzeichnung "im Kanal", vermutlich Teams). Folien HB3/HB4 liegen vor.
 - Termine ohne Aufnahme (Kalender und BFH-Terminplan gegen Transkripte, Stand 23.11.):
   - CP/BFH Mo 05.10.2026 DL 4 CAD Einführung (Berthoud): keine Aufnahme
   - CP/BFH Mo 12.10.2026 DL 5 CAM-Systeme (Maillard): keine Aufnahme (Lehrvideo Grasshopper-Cadwork-Lignocam als Ersatz)

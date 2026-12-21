@@ -6,7 +6,9 @@ uni nimmt diese Arten gezielt an, ohne den Auftragstext zu deuten:
 - lernkarten: karten.py für ein Modul mit Prüfungsplan,
 - protokoll: Besprechungsprotokoll mit Vorschlag für die nächste Besprechung aus einem Transkript (protokoll.py),
 - pruefung: Auswertung eines Transkripts der mündlichen Übung über den vorhandenen Weg des Portals
-  (portal/auswertung_agent.auswerten, Agent uniportal, ohne Werkzeuge).
+  (portal/auswertung_agent.auswerten, Agent uniportal, ohne Werkzeuge),
+- literatur: Literatursuche für ein Modul mit Prüfungsplan (literatursuche.py), auch per Telegram
+  "Literatur: <Modul>; <Schwerpunkt>".
 
 Hier steht nur Logik ohne Netz und ohne Claude: Felder lesen, Werte prüfen, daten fürs Ergebnis bauen
 ({"titel", "kern", "punkte", "pruefen"}). Den Ablauf macht agent.art_auftrag. Ohne art bleibt alles wie bisher.
@@ -14,7 +16,8 @@ Hier steht nur Logik ohne Netz und ohne Claude: Felder lesen, Werte prüfen, dat
 
 import re
 
-ARTEN = ("recherche", "expose", "protokoll", "lernkarten", "pruefung")
+ARTEN = ("recherche", "expose", "protokoll", "lernkarten", "pruefung", "literatur")
+LITERATUR = re.compile(r"^\s*literatur(suche)?\s*:\s*", re.I)
 # Nachbesserung (Rückmeldung in derselben Kette) gibt es fürs Exposé und das Protokoll, die anderen brauchen einen
 # neuen Auftrag
 MIT_NACHBESSERUNG = frozenset({"expose", "protokoll"})
@@ -68,6 +71,34 @@ def modul_waehlen(wert: str, module: dict[str, str]) -> str:
             return ordner
     bekannt = ", ".join(module.values()) or "keins"
     raise ArtFehler(f"Modul {wert!r} unbekannt. Möglich: {bekannt}." if wert else f"Modul fehlt. Möglich: {bekannt}.")
+
+
+def modul_suchen(wert: str, module: dict[str, str]) -> str:
+    """Wie modul_waehlen, aber auch mit Teil des Namens ("Holzschutz", "computerbasierte"), wenn eindeutig."""
+    try:
+        return modul_waehlen(wert, module)
+    except ArtFehler:
+        if not wert:
+            raise
+    treffer = [o for o, n in module.items() if _norm(wert) in _norm(o) or _norm(wert) in _norm(n)]
+    if len(treffer) == 1:
+        return treffer[0]
+    bekannt = ", ".join(module.values()) or "keins"
+    raise ArtFehler(f"Modul {wert!r} {'mehrdeutig' if treffer else 'unbekannt'}. Möglich: {bekannt}.")
+
+
+def ist_literaturauftrag(text: str) -> bool:
+    return bool(LITERATUR.match(text or ""))
+
+
+def literatur_felder(text: str) -> dict[str, str]:
+    """Felder aus "Literatur: <Modul>; <Schwerpunkt>" (Telegram). Trenner ; oder Zeilenumbruch, sonst alles Modul."""
+    rest = LITERATUR.sub("", text or "", count=1).strip()
+    teile = [t.strip() for t in re.split(r"[;\n]", rest, maxsplit=1)]
+    felder = {"Modul": teile[0] if teile else ""}
+    if len(teile) > 1 and teile[1]:
+        felder["Hinweis"] = teile[1]
+    return felder
 
 
 def themen_waehlen(wert: str, themen: list[dict]) -> set[str] | None:
