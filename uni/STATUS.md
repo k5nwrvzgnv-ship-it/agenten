@@ -722,6 +722,11 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   Aufzeichnung auffindbar (21.12. geprüft). Jack veröffentlicht Aufzeichnungen als Datei im Kursabschnitt
   Video-Aufzeichnungen und kündigt sie im Forum Ankündigungen an (Forum 91843); für 07.12./14.12. gibt es weder Datei noch
   Ankündigung. In Jans Teams (nur Konto jkl298@hnee.de, ein Team Lamellen-Scan) nichts zum Kurs. Folien HB3/HB4 liegen vor.
+  Nachgesucht 21.12. abends: HNEE-Teams-Kalender hat die Serie "[External] Computerbasierte Planung [BBHbf01]" (Organisator
+  Jack, Mo 14:30-16:00), am 07.12.: Chat deaktiviert, Freigegeben leer, Zusammenfassung gesperrt ("nicht Teil derselben
+  Organisation"). Einladungstext: "Zur Sicherheit werde ich die Doppellektion vom 14.9.26 aufzeichnen und in Moodle verfügbar
+  machen." BFH-Konto kleij4@bfh.ch (Teams im Web): keine Teams, keine Chats, OneDrive Geteilt/Besprechungen/Medien leer,
+  Kalender leer. HNEE-Postfach seit 28.11.: keine Mail zu Aufzeichnungen. Bleibt nur eine Nachfrage bei Jack.
 - Termine ohne Aufnahme (Kalender und BFH-Terminplan gegen Transkripte, Stand 23.11.):
   - CP/BFH Mo 05.10.2026 DL 4 CAD Einführung (Berthoud): keine Aufnahme
   - CP/BFH Mo 12.10.2026 DL 5 CAM-Systeme (Maillard): keine Aufnahme (Lehrvideo Grasshopper-Cadwork-Lignocam als Ersatz)
