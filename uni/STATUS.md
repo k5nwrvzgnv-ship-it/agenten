@@ -726,7 +726,10 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   Jack, Mo 14:30-16:00), am 07.12.: Chat deaktiviert, Freigegeben leer, Zusammenfassung gesperrt ("nicht Teil derselben
   Organisation"). Einladungstext: "Zur Sicherheit werde ich die Doppellektion vom 14.9.26 aufzeichnen und in Moodle verfügbar
   machen." BFH-Konto kleij4@bfh.ch (Teams im Web): keine Teams, keine Chats, OneDrive Geteilt/Besprechungen/Medien leer,
-  Kalender leer. HNEE-Postfach seit 28.11.: keine Mail zu Aufzeichnungen. Bleibt nur eine Nachfrage bei Jack.
+  Kalender leer. HNEE-Postfach ab 15.08. (Jack/BBHbf01, mit Kalenderteil gelesen): Serie Mo 14:30 ab 14.09. bis 18.01.,
+  abgesagt 19.10., 09.11., 30.11. (Exkursion/IHF), 21.12., 28.12., 04.01.; 26.10. auf 12:45 verlegt. 07.12. und 14.12. sind
+  NICHT abgesagt, fanden also statt. Jack am 17.09.: Aufzeichnung 14.09. "ab sofort verfügbar unter" BFH-Moodle; weitere nur
+  per Moodle-Ankündigung (16.11., 23.11.). Ob 07.12./14.12. aufgezeichnet wurden: unbekannt, bleibt nur Nachfrage bei Jack.
 - Termine ohne Aufnahme (Kalender und BFH-Terminplan gegen Transkripte, Stand 23.11.):
   - CP/BFH Mo 05.10.2026 DL 4 CAD Einführung (Berthoud): keine Aufnahme
   - CP/BFH Mo 12.10.2026 DL 5 CAM-Systeme (Maillard): keine Aufnahme (Lehrvideo Grasshopper-Cadwork-Lignocam als Ersatz)
