@@ -230,6 +230,23 @@ def ist_springer(t: dict) -> bool:
         or "link.springer.com" in (t.get("url") or "")
 
 
+def vergleichen(q: dict, meta: dict) -> dict:
+    """Wie recherche.doi_vergleichen, aber nachsichtiger bei dem, was Literaturangaben üblich unterscheidet: Jahr ±1
+    (Online- gegen Druckfassung) und Titel mit oder ohne Untertitel (Überschneidung bezogen auf den kürzeren Titel)."""
+    abweichungen = []
+    t1, t2 = recherche._woerter(q.get("titel", "")), recherche._woerter(meta.get("titel", ""))
+    if not t1 or not t2 or len(t1 & t2) / min(len(t1), len(t2)) < 0.8:
+        abweichungen.append(f"Titel laut Metadaten: {meta.get('titel', '')!r}")
+    if q.get("jahr") is not None and meta.get("jahr") is not None and abs(q["jahr"] - meta["jahr"]) > 1:
+        abweichungen.append(f"Jahr laut Metadaten: {meta['jahr']}")
+    nachnamen = [n.lower() for n in meta.get("nachnamen", [])]
+    if q.get("autoren") and nachnamen and not any(n in q["autoren"][0].lower() for n in nachnamen):
+        abweichungen.append(f"Autoren laut Metadaten: {', '.join(meta.get('nachnamen', [])[:3])}")
+    if abweichungen:
+        return {"status": "durchgefallen", "vermerk": "; ".join(abweichungen)}
+    return {"status": "bestanden", "vermerk": "DOI, Titel, Jahr und Autor passen zu den Metadaten"}
+
+
 def verifizieren(t: dict, metadaten) -> dict:
     """Treffer mit Prüfvermerk: status bestanden/durchgefallen (DOI gegen OpenAlex/Crossref), ungeprueft (ohne DOI).
     Aus den Metadaten kommen freie PDF-Adresse und Verlag dazu; Springer-DOIs bekommen zugang springer, außer sie
@@ -252,10 +269,10 @@ def verifizieren(t: dict, metadaten) -> dict:
             t["pruefung"] = {"status": "durchgefallen", "vermerk": f"DOI nicht gefunden: {e}"}
         if meta is not None:
             q = {"titel": t["titel"], "jahr": t.get("jahr"), "autoren": t.get("autoren") or []}
-            p = recherche.doi_vergleichen(q, meta)
+            p = vergleichen(q, meta)
             if p["status"] == "durchgefallen" and t.get("buch") and meta.get("titel"):
                 # Kapitel: OpenAlex/Crossref führen bei Buch-DOIs den Buchtitel
-                p = recherche.doi_vergleichen({**q, "titel": t["buch"]}, meta)
+                p = vergleichen({**q, "titel": t["buch"]}, meta)
             t["pruefung"] = p
             if meta.get("pdf_url"):
                 t["pdf_url"] = meta["pdf_url"]

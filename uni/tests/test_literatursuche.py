@@ -91,6 +91,14 @@ class TestLogik(unittest.TestCase):
         self.assertTrue(ls.gilt(h))
         self.assertFalse(ls.gilt(ls.verifizieren({**HANSER, "isbn": "", "url": "https://x.de"}, metadaten)))
 
+    def test_vergleich_nachsichtig(self):
+        meta = {"titel": "Edge Computing und Industrie 4.0: Anwendungsbereiche in der Schweizer Fertigungsindustrie",
+                "jahr": 2022, "nachnamen": ["Appius"]}
+        q = {"titel": "Edge Computing und Industrie 4.0", "jahr": 2021, "autoren": ["Appius, Dominik"]}
+        self.assertEqual(ls.vergleichen(q, meta)["status"], "bestanden")
+        self.assertEqual(ls.vergleichen({**q, "jahr": 2019}, meta)["status"], "durchgefallen")
+        self.assertEqual(ls.vergleichen({**q, "titel": "Brückenbau aus Beton"}, meta)["status"], "durchgefallen")
+
     def test_kapitel_mit_buchtitel(self):
         kap = {**BUCH, "art": "kapitel", "titel": "Stücklistenwesen", "buch": "Produktionsplanung und -steuerung"}
         self.assertEqual(ls.verifizieren(kap, metadaten)["pruefung"]["status"], "bestanden")
