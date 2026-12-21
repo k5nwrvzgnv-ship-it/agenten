@@ -362,6 +362,7 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
     (auf keinem Feld), 30 (Fach nicht erkennbar), 42 (stattdessen Trotzkopf aus der Vitrine). karten.json: 245 Karten.
   - Praxis-Modul (Exkursion + Integrale Planung): in data/lernen/stand.md aufgenommen. Exkursionsbericht laut Moodle
     Prüfungsleistung (Frist und Abgabe offen); emma Klausur 18.02.2027, Moodle Integrale Planung sagt mündlich (Widerspruch).
+    Jans Exkursionsbericht (Stand 13.10.2026) liegt in data/lernen/praxis-modul/; Lücken stehen in stand.md.
   - Praxis-Handbuch Holzschutz (Binker u. a., Rudolf Müller 2014, ISBN 978-3-481-02990-6): kein E-Book gefunden.
   - Nachhaltigkeit im Holzingenieurwesen (emma: Sustainability in wood engineering, M.03.R.2505.P): LCA +
     Eilbacher, Vortrag mit mündlicher Prüfung, beide Teilleistungen nötig. Offen: ob die LCA-Teamabgabe GEG
