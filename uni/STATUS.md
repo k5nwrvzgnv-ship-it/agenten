@@ -342,10 +342,19 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   Menü: MYEXAMS, EXAMREGISTRATION (Prüfungen mit Termin und Anmeldestatus), MYREGISTRATIONS, MYMODULES, EXAMRESULTS.
 - Prüfungen WS 26/27 (emma + Modulhandbuch-Msc_aktualisiert.pdf, 24.10.), Lernstrategie für alle geplant:
   - Fachplanung im Hochbau 2 / HSS (M.03.R.2515.W, IHS + SHB): Vortrag mit mündlicher Prüfung. Pilot Lernsystem.
-  - Computerbasierte Planung (M.03.R.2513.W): Teile BFH "Fertigung im Holzbau 1" und CAM (keine eigene Prüfung).
+  - Computerbasierte Planung (M.03.R.2513.W): Teile BFH "Fertigung im Holzbau 1" und CAM (CAM jetzt mit eigener mündlicher Prüfung, siehe unten).
     Lernmaterial seit 23.11.2026: data/lernen/computerbasierte-planung/ (siehe Abschnitt unten).
-    Widerspruch offen: HNEE-Modulhandbuch/emma Vortrag mit mündlicher Prüfung 100 %, BFH-Intro Folie 15
-    Modulprüfung 75 min 80 % + Vortrag Eberswalde 20 %.
+    Prüfungsablauf laut Mail Baier/Jack 15.12.2026: Vortrag Mi 27.01.2027 ab 8 Uhr HNEE 12.202 (10 + 5 min,
+    Reihenfolge nach Themennummer), Klausur 03.02.2027 bleibt, dazu mündliche Prüfungen BIM und CAM in der
+    3. Prüfungswoche (Termin offen). Jans Vortragsthema Nr. 13 „Produktion Holzbau 3 – Maschinenfeedback“
+    (Themenliste im Anhang der Mail). Gewichtung BFH-Moodle (Kompetenznachweis): CAD-Übung 10 %, Vortrag 20 %,
+    Modulprüfung 70 %. Der vorbereitete Vortrag (Thema 7, Material- und Datenpfad) passt nicht zu Jans Thema.
+  - Zusammenstellung je Modul (Moodle, Postfach seit 01.09., emma Stand 22.11.): data/lernen/stand.md, Stand
+    21.12.2026, Handarbeit im Chat. Nicht abgedeckt: Nachhaltigkeit und Praxis-Modul nur kurz, FP1/FP2 gar nicht.
+  - Feiertagssperre HNEE: emma und lms.hnee.de vom 21.12.2026 bis 02.01.2027 nur per VPN (503 von außen). Der
+    HNEE-Teil des Agentenlaufs scheitert bis dahin (nur Log, keine Meldung), BFH läuft weiter.
+  - HNEE verlangt Passwortwechsel bis 31.12.2026 (sonst Konto gesperrt). Nach dem Wechsel HNEE_KENNWORT in
+    uni/.env und in der Kopie für Rüdiger (fehlstellenscan) anpassen.
   - Nachhaltigkeit im Holzingenieurwesen (emma: Sustainability in wood engineering, M.03.R.2505.P): LCA +
     Eilbacher, Vortrag mit mündlicher Prüfung, beide Teilleistungen nötig. Offen: ob die LCA-Teamabgabe GEG
     (fällig 16.10., nicht abgegeben) eine Teilleistung ist.
