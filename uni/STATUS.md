@@ -353,8 +353,11 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
     21.12.2026, Handarbeit im Chat. Nicht abgedeckt: Nachhaltigkeit und Praxis-Modul nur kurz, FP1/FP2 gar nicht.
   - Feiertagssperre HNEE: emma und lms.hnee.de vom 21.12.2026 bis 02.01.2027 nur per VPN (503 von außen). Der
     HNEE-Teil des Agentenlaufs scheitert bis dahin (nur Log, keine Meldung), BFH läuft weiter.
-  - HNEE verlangt Passwortwechsel bis 31.12.2026 (sonst Konto gesperrt). Nach dem Wechsel HNEE_KENNWORT in
-    uni/.env und in der Kopie für Rüdiger (fehlstellenscan) anpassen.
+  - Hochschulpasswort (Pflichtwechsel bis 31.12.2026) ist geändert, die Agenten haben es (Jan 21.12.2026).
+  - BFH-Übungen (CAD/CAM, BTLx, Bericht ImW5.2) gelten nicht für HNEE-Studierende (Jan 21.12.2026).
+  - Bestimmungskästen Holzschutz: Fotos und Lösungsblatt in data/lernen/holzschutz/bilder/bestimmungskasten/
+    (zuordnung.md, handschriftlich gelesen, unsichere Nummern mit [?]). Noch keine Bildkarten daraus.
+  - Praxis-Handbuch Holzschutz (Binker u. a., Rudolf Müller 2014, ISBN 978-3-481-02990-6): kein E-Book gefunden.
   - Nachhaltigkeit im Holzingenieurwesen (emma: Sustainability in wood engineering, M.03.R.2505.P): LCA +
     Eilbacher, Vortrag mit mündlicher Prüfung, beide Teilleistungen nötig. Offen: ob die LCA-Teamabgabe GEG
     (fällig 16.10., nicht abgegeben) eine Teilleistung ist.
