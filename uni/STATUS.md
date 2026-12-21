@@ -356,7 +356,12 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   - Hochschulpasswort (Pflichtwechsel bis 31.12.2026) ist geändert, die Agenten haben es (Jan 21.12.2026).
   - BFH-Übungen (CAD/CAM, BTLx, Bericht ImW5.2) gelten nicht für HNEE-Studierende (Jan 21.12.2026).
   - Bestimmungskästen Holzschutz: Fotos und Lösungsblatt in data/lernen/holzschutz/bilder/bestimmungskasten/
-    (zuordnung.md, handschriftlich gelesen, unsichere Nummern mit [?]). Noch keine Bildkarten daraus.
+    (zuordnung.md, handschriftlich gelesen, unsichere Nummern mit [?]). Daraus 43 Bildkarten (21.12.2026, einmaliges
+    Skript im Chat, nicht im Repo): Ausschnitte bilder/kasten/kasten-<nr>-frage.jpg, ganzes Kastenfoto als -ganz.jpg,
+    Antworten aus dem Lösungsblatt plus Merkmale aus den vorhandenen Karten (gleiche Quellen). Ohne Karte: Nr. 8
+    (auf keinem Feld), 30 (Fach nicht erkennbar), 42 (stattdessen Trotzkopf aus der Vitrine). karten.json: 245 Karten.
+  - Praxis-Modul (Exkursion + Integrale Planung): in data/lernen/stand.md aufgenommen. Exkursionsbericht laut Moodle
+    Prüfungsleistung (Frist und Abgabe offen); emma Klausur 18.02.2027, Moodle Integrale Planung sagt mündlich (Widerspruch).
   - Praxis-Handbuch Holzschutz (Binker u. a., Rudolf Müller 2014, ISBN 978-3-481-02990-6): kein E-Book gefunden.
   - Nachhaltigkeit im Holzingenieurwesen (emma: Sustainability in wood engineering, M.03.R.2505.P): LCA +
     Eilbacher, Vortrag mit mündlicher Prüfung, beide Teilleistungen nötig. Offen: ob die LCA-Teamabgabe GEG
