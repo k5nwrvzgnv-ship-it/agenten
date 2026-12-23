@@ -166,6 +166,18 @@ class Planen(Fall):
         self.schicht("2027-02-06", 540, 900, None, fest=False)
         self.assertEqual(self.p.woche(CHEF, "cafe", "2027-02-01")["tage"][5]["schichten"][0]["passt"], {JONAS: [2, "9 h Ruhe"], NELE: [1, "kann nicht"]})
 
+    def test_vorschlaege_unter_dem_tag(self):
+        tag = lambda n=5: [(v["id"], v["zeit"], v["rang"]) for v in self.p.woche(CHEF, "cafe", "2027-02-01")["tage"][n]["vorschlaege"]]  # noqa: E731
+        offen = self.schicht("2027-02-06", 540, 900, None, fest=False)
+        self.assertEqual({v[0] for v in tag()}, {MIRA, JONAS, NELE})
+        self.um(IM_FENSTER).verfuegbar_setzen(NELE, NELE, [{"tag": "2027-02-06", "kann": False}])
+        self.um(IM_FENSTER).verfuegbar_setzen(MIRA, MIRA, [{"tag": "2027-02-06", "kann": True, "von": 960, "bis": 1440}])
+        self.assertEqual(tag(), [(JONAS, None, 0), (MIRA, (960, 1440), 1)])  # Nele kann nicht, Mira erst ab 16 Uhr
+        self.schicht("2027-02-05", 1080, 1440, JONAS, fest=False)  # zu wenig Ruhe bis zur Frühschicht
+        self.assertEqual([v[0] for v in tag()], [MIRA])
+        self.p.aendern(CHEF, offen, {"person": MIRA})
+        self.assertEqual((tag(), tag(0)), ([], []))  # nichts offen, nichts vorzuschlagen
+
     def test_ruhezeit_ueber_beide_betriebe(self):
         """Spät in der Halle, früh im Café: Das sieht nur ein gemeinsames Programm."""
         abend = self.p.anlegen(9, "halle", "2027-02-05", "Abend", 960, 1380)

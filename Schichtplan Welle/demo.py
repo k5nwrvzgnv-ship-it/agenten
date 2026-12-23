@@ -55,6 +55,9 @@ def fuellen(db) -> dict[str, int]:
     nicht("Finja", datetime(2027, 1, 12, 20), date(2027, 2, 8), range(14))
     nicht("Deniz", datetime(2027, 1, 13, 9), date(2027, 2, 1), range(0, 28, 7))
     nicht("Carla", datetime(2027, 1, 13, 12), date(2027, 2, 2), range(0, 28, 7), von=840, bis=1440)
+    nicht("Alma", datetime(2027, 1, 14, 8), date(2027, 2, 6), range(1), von=840, bis=1440)
+    nicht("Bruno", datetime(2027, 1, 14, 9), date(2027, 2, 7), range(1), von=0, bis=1080)
+    nicht("Deniz", datetime(2027, 1, 14, 9), date(2027, 2, 5), range(1))
     for name in ("Alma", "Bruno", "Carla", "Deniz", "Finja", "Goran", "Ivo"):
         Planer(db, datetime(2027, 1, 14, 12)).gesehen(ids[name])
 

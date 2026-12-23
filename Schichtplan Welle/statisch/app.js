@@ -10,7 +10,7 @@ const ZEICHEN = { cafe: "tasse", halle: "griff" };
 let zugang = "";
 let ich = null;
 let sicht = { art: "", betrieb: "", montag: "", monat: null };
-let gewaehlt = null; // Tag, der im Monat gerade bearbeitet wird
+let gewaehlt = null; // [erster, letzter] Tag, der im Monat gerade markiert ist
 
 // --- Hilfen ---------------------------------------------------------------------------------------------------
 
@@ -52,6 +52,9 @@ const minuten = (t) => { const [a, b] = t.split(":").map(Number); return a * 60 
 const stunden = (m) => (m / 60).toLocaleString("de-DE", { maximumFractionDigits: 1 });
 const von_soll = (ist, soll) => `${stunden(ist)} / ${Math.round(soll / 60)} h`;
 const euro = (cent) => Math.round(cent / 100).toLocaleString("de-DE") + " €";
+
+// Verfügbarkeit in Kurzform: "ab 14", "bis 18", "10–14"
+const nurzeit = (von, bis) => (bis >= 1440 ? `ab ${uhr(von)}` : von === 0 ? `bis ${uhr(bis)}` : spanne(von, bis));
 
 let uhrMeldung;
 function melde(text) {
@@ -99,7 +102,6 @@ function zeige(...inhalt) {
   const fokus = document.activeElement?.dataset?.f;
   $("app").replaceChildren(...inhalt.flat().filter(Boolean));
   $("app").removeAttribute("aria-busy");
-  document.body.classList.toggle("hat-leiste", Boolean(document.querySelector(".team")));
   if (fokus && !$("blatt").open) document.querySelector(`#app [data-f="${CSS.escape(fokus)}"]`)?.focus({ preventScroll: true });
 }
 
@@ -141,9 +143,48 @@ const fuellung = (ist, soll) => h("span", { class: `balken ${ist > soll * 1.05 ?
 
 let woche = null;
 
+const VORSCHLAEGE = 6;
+const ausgeklappt = new Set();
+
+// Wer an diesem Tag kann, steht direkt unter den Schichten: hochziehen, oder antippen und dann die Schicht antippen
+function vorschlaege(t) {
+  const zeigen = ausgeklappt.has(t.tag) || t.vorschlaege.length <= VORSCHLAEGE ? t.vorschlaege : t.vorschlaege.slice(0, VORSCHLAEGE - 1);
+  const rest = t.vorschlaege.length - zeigen.length;
+  return h("div", { class: "vorschlaege", role: "group", "aria-label": `Kann am ${kurz(t.tag)}` }, zeigen.map((v) => {
+    const m = woche.team.find((x) => x.id === v.id);
+    const el = h("button", { type: "button", class: "passend", "data-person": m.id, "data-nur": t.tag, "data-f": `v-${t.tag}-${m.id}`, "aria-pressed": "false",
+      title: `${m.name}${v.zeit ? `, kann ${nurzeit(...v.zeit)}` : ""}, ${stunden(m.minuten)} von ${stunden(m.soll)} Stunden`, onclick: () => nimm(m, t.tag) },
+    h("span", { class: "name" }, m.name), v.zeit && h("small", {}, nurzeit(...v.zeit)), fuellung(m.minuten, m.soll));
+    ziehbar(el, "person", m);
+    return el;
+  }), rest > 0 && h("button", { type: "button", class: "passend mehr", "aria-label": `${rest} weitere zeigen`, title: `${rest} weitere zeigen`, onclick: () => { ausgeklappt.add(t.tag); zeichne(); } }, `+${rest}`));
+}
+
+// Angetippte Person: Die offenen Schichten des Tages zeigen, ob sie passen, der nächste Tipp darauf teilt ein
+let griff = null;
+function nimm(m, tag) {
+  const gleich = griff?.id === m.id && griff.tag === tag;
+  legeWeg();
+  if (gleich) return;
+  griff = { id: m.id, tag };
+  const bereich = document.querySelector(`section[data-tag="${tag}"]`);
+  bereich.classList.add("waehlt");
+  bereich.querySelector(`[data-person="${m.id}"]`).setAttribute("aria-pressed", "true");
+  bereich.querySelectorAll(".schicht.offen").forEach((s) => markiere(s, s.daten.passt[m.id]));
+}
+function legeWeg() {
+  if (!griff) return;
+  griff = null;
+  document.querySelectorAll('.passend[aria-pressed="true"]').forEach((x) => x.setAttribute("aria-pressed", "false"));
+  document.querySelectorAll(".waehlt").forEach((x) => x.classList.remove("waehlt"));
+  raeumeAuf();
+}
+document.addEventListener("click", (e) => { if (griff && !e.target.closest(".passend, .schicht")) legeWeg(); });
+
 async function zeichneWoche() {
   woche = await ruf(`woche?betrieb=${sicht.betrieb}&montag=${sicht.montag}`);
   document.documentElement.dataset.betrieb = sicht.betrieb;
+  griff = null;
   const alle = woche.tage.flatMap((t) => t.schichten);
   const von = Math.floor(Math.min(540, ...alle.map((s) => s.von)) / 120) * 2;
   const bis = Math.ceil(Math.max(1320, ...alle.map((s) => s.bis)) / 120) * 2;
@@ -192,7 +233,11 @@ async function zeichneWoche() {
       const text = `${s.wer || "offen"}, ${s.name} ${spanne(s.von, s.bis)}${warnt ? `, ${s.hinweise.map((x) => x.text).join(", ")}` : ""}${s.entwurf ? ", noch nicht veröffentlicht" : ""}`;
       const vorbei = t.tag < woche.heute;
       const el = h("button", { type: "button", class: `schicht ${s.wer ? "" : "offen"} ${warnt ? "warn" : ""} ${s.neu ? "neu" : ""} ${s.entwurf ? "entwurf" : ""}`, title: text, "aria-label": `${kurz(t.tag)}, ${text}`, disabled: vorbei,
-        "data-f": `s-${s.id}`, "--spur": spur, "--links": `${((s.von / 60 - von) / breite) * 100}%`, "--breite": `${((s.bis - s.von) / 60 / breite) * 100}%`, onclick: () => schichtBlatt(s.id) },
+        "data-f": `s-${s.id}`, "--spur": spur, "--links": `${((s.von / 60 - von) / breite) * 100}%`, "--breite": `${((s.bis - s.von) / 60 / breite) * 100}%`, onclick: () => {
+          if (!s.person && griff?.tag === s.tag) return tu("schicht", { id: s.id, neu: { person: griff.id } });
+          legeWeg();
+          return schichtBlatt(s.id);
+        } },
       h("span", {}, s.wer && h("b", {}, s.wer), h("small", {}, `${s.name} ${spanne(s.von, s.bis)}`)), warnt && z("warnung"));
       el.daten = s;
       if (!vorbei) ziehbar(el, "schicht", s);
@@ -202,10 +247,10 @@ async function zeichneWoche() {
       h("div", { class: "tag-kopf" }, h("h2", {}, kurz(t.tag)),
         t.minuten > 0 && h("span", { class: "summe klein leise", title: `Kosten geschätzt, ${stunden(t.minuten)} h` }, euro(t.kosten)),
         t.tag >= woche.heute && knopf("plus", `Schicht am ${kurz(t.tag)}`, () => neueSchicht(t), { "data-f": `plus-${t.tag}`, class: `knopf ${t.minuten > 0 ? "" : "aussen"}` })),
-      h("div", { class: "bahn", "--spuren": Math.max(1, spuren.length), "--stunden": breite, "data-von": von * 60, "data-breite": breite * 60 }, balken));
+      h("div", { class: "bahn", "--spuren": Math.max(1, spuren.length), "--stunden": breite, "data-von": von * 60, "data-breite": breite * 60 }, balken),
+      t.vorschlaege.length > 0 && vorschlaege(t));
   });
 
-  const rollen = document.querySelector(".team ul")?.scrollLeft || 0;
   const team = h("section", { class: "team", "aria-label": `Team im ${monatsname(woche.monat)}` }, h("h2", {}, monatsname(woche.monat)),
     h("ul", {}, woche.team.map((m) => {
       const el = h("button", { type: "button", class: "zeile mensch", "data-person": m.id, "data-f": `m-${m.id}`, onclick: () => personBlatt(m.id, woche.monat),
@@ -217,7 +262,6 @@ async function zeichneWoche() {
     })));
 
   zeige(kopf, h("main", {}, bitten.length > 0 && h("ul", { class: "zeilen bitten" }, bitten), h("div", { class: "zwei" }, h("div", {}, tage), team)));
-  document.querySelector(".team ul").scrollLeft = rollen;
 }
 
 function blaettere(tage) {
@@ -228,7 +272,7 @@ function blaettere(tage) {
 // --- Ziehen (Finger, Stift, Maus) ---
 // Person auf Schicht: einteilen. Schicht auf Schicht: Personen tauschen. Schicht auf Person: einteilen.
 // Schicht auf einen anderen Tag: verschieben, am selben Tag seitlich: andere Uhrzeit. Antippen kann alles auch.
-// Am Handy hebt Hochziehen eine Person an und Halten oder seitliches Ziehen eine Schicht, senkrecht bleibt Scrollen.
+// Mit dem Finger hebt kurzes Halten oder seitliches Ziehen an, senkrecht bleibt Scrollen.
 
 let zug = null;
 const RASTER = 30;
@@ -251,15 +295,14 @@ function ziehbar(el, art, daten) {
     gezogen = false;
     if (e.button || !e.isPrimary) return;
     start = { id: e.pointerId, x: e.clientX, y: e.clientY, jetztX: e.clientX, jetztY: e.clientY, finger: e.pointerType === "touch" };
-    if (start.finger && art === "schicht") halten = setTimeout(heben, 250);
+    if (start.finger) halten = setTimeout(heben, 250);
   });
   el.addEventListener("pointermove", (e) => {
     if (!start || e.pointerId !== start.id) return;
     Object.assign(start, { jetztX: e.clientX, jetztY: e.clientY });
     if (!zug) {
       const dx = Math.abs(e.clientX - start.x), dy = Math.abs(e.clientY - start.y);
-      const seitlich = art === "schicht" || matchMedia("(min-width: 900px)").matches; // sonst liegt das Team als Leiste unten
-      if (start.finger ? (seitlich ? dx > 10 && dx > dy : dy > 10 && dy > dx) : Math.hypot(dx, dy) > 5) heben();
+      if (start.finger ? dx > 10 && dx > dy : Math.hypot(dx, dy) > 5) heben();
       else if (Math.hypot(dx, dy) > 10) clearTimeout(halten);
     }
     if (zug) bewege(e.clientX, e.clientY);
@@ -272,7 +315,19 @@ function ziehbar(el, art, daten) {
   el.addEventListener("click", (e) => { if (gezogen) { e.stopImmediatePropagation(); gezogen = false; } }, true);
 }
 
+const markiere = (knoten, [rang] = [0]) => {
+  knoten.classList.add(["passt", "hakt", "zu"][rang]);
+  if (rang) (knoten.querySelector(".name") || knoten).append(h("span", { class: "marke" }, z(rang === 2 ? "sperre" : "warnung")));
+};
+const raeumeAuf = () => {
+  document.querySelectorAll(".marke").forEach((m) => m.remove());
+  document.querySelectorAll(".passt, .hakt, .zu, .ziel").forEach((m) => m.classList.remove("passt", "hakt", "zu", "ziel"));
+};
+// Kann diese Person die gezogene Schicht bekommen? Ein Vorschlag gilt nur für seinen Tag
+const nimmt = (el, schicht) => +el.dataset.person !== schicht.person && (!el.dataset.nur || el.dataset.nur === schicht.tag);
+
 function hebe(el, art, daten, start) {
+  legeWeg();
   $("meldung").replaceChildren();
   const text = h("span"), bild = h("div", { class: "hand", "aria-hidden": "true" }, h("b", {}, art === "person" ? daten.name : daten.wer || daten.name), text);
   const vorschau = h("div", { class: "vorschau", hidden: true });
@@ -281,12 +336,8 @@ function hebe(el, art, daten, start) {
   document.body.classList.add("zieht");
   el.classList.add("gehoben");
   // Sofort zeigen, wo es passt
-  const zeichen = (knoten, [rang] = [0]) => {
-    knoten.classList.add(["passt", "hakt", "zu"][rang]);
-    if (rang) (knoten.querySelector(".name") || knoten).append(h("span", { class: "marke" }, z(rang === 2 ? "sperre" : "warnung")));
-  };
-  if (art === "person") document.querySelectorAll(".schicht:not(:disabled)").forEach((s) => s.daten.person !== daten.id && zeichen(s, s.daten.passt[daten.id]));
-  else document.querySelectorAll("[data-person]").forEach((m) => +m.dataset.person !== daten.person && zeichen(m, daten.passt[m.dataset.person]));
+  if (art === "person") document.querySelectorAll(".schicht:not(:disabled)").forEach((s) => s.daten.person !== daten.id && markiere(s, s.daten.passt[daten.id]));
+  else document.querySelectorAll("[data-person]").forEach((m) => nimmt(m, daten) && markiere(m, daten.passt[m.dataset.person]));
   // Vom Server geprüft ist nur der jetzige Stand. Beim Umsetzen wird die alte Schicht frei, darum hier nur, was sicher passt
   if (art === "schicht" && daten.person) document.querySelectorAll(".schicht.offen:not(:disabled)").forEach((s) => !s.daten.passt[daten.person] && s.classList.add("passt"));
   navigator.vibrate?.(12);
@@ -331,9 +382,8 @@ function suche(x, y) {
     return { el: bester, rang, text: grund || (bester.daten.wer ? `statt ${bester.daten.wer}` : `${bester.daten.name} ${spanne(bester.daten.von, bester.daten.bis)}`), tu: ["schicht", { id: bester.daten.id, neu: { person: daten.id } }] };
   }
   const mensch = unten?.closest("[data-person]");
-  if (mensch) {
+  if (mensch && nimmt(mensch, daten)) {
     const id = +mensch.dataset.person;
-    if (id === daten.person) return null;
     const [rang, grund] = daten.passt[id] || [0, ""];
     return { el: mensch, rang, text: grund || mensch.querySelector(".name").textContent, tu: ["schicht", { id: daten.id, neu: { person: id } }] };
   }
@@ -354,15 +404,12 @@ function suche(x, y) {
   return { el: tag, bahn, lage: lage(von), text: spanne(von, bis), tu: ["schicht", { id: daten.id, neu: { von, bis, pause: daten.pause } }] };
 }
 
-// Am Rand weiterscrollen, solange etwas in der Hand ist. Erst nach kurzem Verweilen: Wer eine Person aus der Leiste
-// nach oben zieht, kommt durch den unteren Rand, und die Ziele sollen dabei stehen bleiben.
+// Am Rand weiterscrollen, solange etwas in der Hand ist. Erst nach kurzem Verweilen, damit die Ziele beim Anheben stehen bleiben.
 function rolle() {
   if (!zug) return;
   const oben = document.querySelector("header").getBoundingClientRect().bottom + 40;
-  const leiste = document.querySelector(".team").getBoundingClientRect();
-  const unten = (leiste.width > innerWidth * 0.9 ? leiste.top : innerHeight) - 50;
-  const leisteTreffer = zug.art === "schicht" && zug.y > unten + 50; // über den Personen nicht scrollen
-  const weg = zug.y < oben ? zug.y - oben : zug.y > unten && !leisteTreffer && (zug.art === "schicht" || zug.y < unten + 50) ? zug.y - unten : 0;
+  const unten = innerHeight - 60;
+  const weg = zug.y < oben ? zug.y - oben : zug.y > unten ? zug.y - unten : 0;
   if (!weg) zug.amRand = 0;
   else if (!zug.amRand) zug.amRand = performance.now();
   if (weg && performance.now() - zug.amRand > 350) {
@@ -379,14 +426,17 @@ function lasse(ablegen) {
   bild.remove();
   vorschau.remove();
   el.classList.remove("gehoben");
-  document.querySelectorAll(".marke").forEach((m) => m.remove());
-  document.querySelectorAll(".passt, .hakt, .zu, .ziel").forEach((m) => m.classList.remove("passt", "hakt", "zu", "ziel"));
+  raeumeAuf();
   if (!ablegen || !ziel) return zeichne();
   if (ziel.rang === 2) { melde(ziel.text); return zeichne(); }
   return tu(...ziel.tu);
 }
 
-addEventListener("keydown", (e) => { if (e.key === "Escape" && zug) lasse(false); });
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (zug) lasse(false);
+  else legeWeg();
+});
 
 async function neueSchicht(tag) {
   // Vorschlag: gleiche Länge wie die letzte Schicht des Tages, direkt danach oder abends
@@ -499,12 +549,12 @@ async function personBlatt(id, monat) {
     const m = await ruf(`mein?person=${id}&monat=${monat}`);
     blatt(`${m.name}, ${monatsname(monat)}`, monatsraster(m, async (eintraege) => {
       try { await ruf("verfuegbar", { person: id, eintraege }); } finally { await zeichneHier(); zeichne(); }
-    }, zeichneHier));
+    }));
   };
   await zeichneHier();
 }
 
-function monatsraster(m, speichere, neu) {
+function monatsraster(m, speichere) {
   const erster = `${m.monat}-01`;
   const anzahl = new Date(Date.UTC(+m.monat.slice(0, 4), +m.monat.slice(5), 0)).getUTCDate();
   const tage = Array.from({ length: anzahl }, (_, i) => plus(erster, i));
@@ -515,11 +565,11 @@ function monatsraster(m, speichere, neu) {
     const e = m.eintraege[tag];
     const schichten = m.schichten.filter((s) => s.tag === tag);
     const nicht = e && e[0] === null;
-    const zustand = nicht ? "kann nicht" : e ? `kann ${spanne(...e)}` : "kann";
+    const zustand = nicht ? "kann nicht" : e ? `kann ${nurzeit(...e)}` : "kann";
     const vorbei = tag < m.heute;
-    const el = h(m.darf ? "button" : "div", { type: m.darf && "button", "data-tag": tag, "data-f": `t-${tag}`, disabled: m.darf && vorbei, "aria-pressed": m.darf && String(Boolean(nicht)),
+    const el = h(m.darf ? "button" : "div", { type: m.darf && "button", "data-tag": tag, "data-f": `t-${tag}`, disabled: m.darf && vorbei, "aria-pressed": m.darf && "false",
       role: m.darf ? false : "img", title: `${kurz(tag)}: ${zustand}`, "aria-label": `${kurz(tag)}: ${[zustand, ...schichten.map((s) => `${s.name} ${spanne(s.von, s.bis)}`)].join(", ")}`,
-      class: `zelle ${nicht ? "nicht" : ""} ${vorbei ? "vorbei" : ""} ${tag === m.heute ? "heute" : ""} ${tag === gewaehlt && m.darf ? "gewaehlt" : ""}` },
+      class: `zelle ${nicht ? "nicht" : ""} ${vorbei ? "vorbei" : ""} ${tag === m.heute ? "heute" : ""}` },
     h("span", { class: "nr" }, String(+tag.slice(8))),
     schichten.length > 0 ? schichten.slice(0, 1).map((s) => h("em", {}, spanne(s.von, s.bis)))
       : e && !nicht && h("span", { class: "teil", "--links": `${e[0] / 14.4}%`, "--breite": `${(e[1] - e[0]) / 14.4}%` }, h("i")));
@@ -529,54 +579,69 @@ function monatsraster(m, speichere, neu) {
   }
   if (!m.darf) return raster;
 
-  // Tippen schaltet einen Tag um. Zur Seite wischen (und dann weiter nach unten) nimmt den ganzen Zeitraum.
-  let start = null, ende = null, ziel = false;
-  const istNicht = (t) => Boolean(m.eintraege[t]) && m.eintraege[t][0] === null;
-  const bereich = () => { const [a, b] = [start, ende].sort(); return tage.filter((t) => t >= a && t <= b && t >= m.heute); };
-  const male = () => zellen.forEach((el, t) => el.classList.toggle("nicht", start && bereich().includes(t) ? ziel : istNicht(t)));
-  const fertig = () => {
-    const eintraege = bereich().map((tag) => ({ tag, kann: !ziel }));
-    gewaehlt = eintraege.length === 1 ? eintraege[0].tag : null;
-    start = null;
-    if (eintraege.length) speichere(eintraege);
+  // Erst markieren, dann entscheiden: Tippen markiert einen Tag, Wischen zur Seite (und dann weiter nach unten) mehrere.
+  // Gespeichert wird erst mit einem der drei Felder darunter.
+  const auswahl = h("div", { class: "wahl" });
+  const tippbar = tage.filter((t) => t >= m.heute);
+  const drin = ([a, b]) => tippbar.filter((t) => t >= (a < b ? a : b) && t <= (a < b ? b : a));
+  let start = null, bereich = null;
+  const zeige = (markiert) => zellen.forEach((el, t) => {
+    const an = Boolean(markiert) && drin(markiert).includes(t);
+    el.classList.toggle("gewaehlt", an);
+    el.setAttribute("aria-pressed", String(an));
+  });
+  const setze = (wahl) => { gewaehlt = wahl; zeige(wahl); auswahl.replaceChildren(...(wahl ? entscheiden(drin(wahl)) : [])); };
+
+  // Die drei Felder sehen aus wie der Tag danach im Monat: frei, teils schraffiert, ganz schraffiert
+  const entscheiden = (gemeint) => {
+    const e = gemeint.length === 1 ? m.eintraege[gemeint[0]] : null;
+    const art = !e ? "" : e[0] === null ? "nicht" : "zeit";
+    const fertig = (neu) => { gewaehlt = null; speichere(gemeint.map((tag) => ({ tag, ...neu }))); };
+    const zeit = h("div", { class: "felder" });
+    const zeigeZeit = ([von, bis]) => {
+      const eingabe = (name, wert) => feld(null, name, { type: "time", step: 900, value: feldzeit(wert) });
+      const [ab, ende] = [eingabe("Kann ab", von), eingabe("Kann bis", bis)];
+      const wert = (x) => minuten(x.querySelector("input").value || "00:00");
+      zeit.replaceChildren(h("span", { class: "leise" }, "kann"), ab, "–", ende,
+        knopf("haken", "Diese Zeit eintragen", () => fertig({ kann: true, von: wert(ab), bis: wert(ende) || 1440 }), { class: "knopf haupt", "data-f": "w-ok" }));
+    };
+    const wahl = (k, zeichen, name, tun) => h("button", { type: "button", class: `art ${k}`, title: name, "aria-label": name, "aria-pressed": art === k, "data-f": `w-${k}`,
+      onclick: (x) => {
+        auswahl.querySelectorAll(".art").forEach((el) => el.setAttribute("aria-pressed", String(el === x.currentTarget)));
+        tun();
+      } }, z(zeichen), k === "zeit" && h("span", { class: "teil", "--links": "60%", "--breite": "40%" }, h("i")));
+    if (art === "zeit") zeigeZeit(e);
+    return [h("div", { class: "entscheiden" },
+      h("div", { class: "haupttext" }, h("b", {}, gemeint.length === 1 ? kurz(gemeint[0]) : `${kurz(gemeint[0])} – ${kurz(gemeint.at(-1))}`),
+        art && h("div", { class: "klein leise" }, art === "nicht" ? "kann nicht" : `kann ${nurzeit(...e)}`)),
+      h("div", { class: "gruppe", role: "group", "aria-label": "Verfügbarkeit" }, wahl("kann", "haken", "Kann", () => fertig({ kann: true })),
+        wahl("zeit", "uhr", "Kann nur zu einer Zeit", () => zeigeZeit(art === "zeit" ? e : [960, 1440])), wahl("nicht", "sperre", "Kann nicht", () => fertig({ kann: false })))), zeit];
   };
+
   raster.addEventListener("pointerdown", (e) => {
     const t = e.target.closest(".zelle")?.dataset.tag;
     if (!t || t < m.heute || e.button) return;
-    start = ende = t;
-    ziel = !istNicht(t);
+    start = t;
+    bereich = [t, t];
     raster.setPointerCapture(e.pointerId);
-    male();
+    zeige(bereich);
   });
   raster.addEventListener("pointermove", (e) => {
     const t = start && document.elementFromPoint(e.clientX, e.clientY)?.closest(".zelle")?.dataset.tag;
-    if (t && t !== ende) { ende = t; male(); }
+    if (t && t !== bereich[1]) { bereich = [start, t]; zeige(bereich); }
   });
-  raster.addEventListener("pointerup", () => start && fertig());
-  raster.addEventListener("pointercancel", () => { start = null; male(); }); // Der Browser scrollt: nichts ändern
+  const nochmal = (t) => gewaehlt?.[0] === t && gewaehlt[1] === t; // derselbe Tag noch einmal: Markierung weg
+  raster.addEventListener("pointerup", () => {
+    if (!start) return;
+    start = null;
+    setze(bereich[0] === bereich[1] && nochmal(bereich[0]) ? null : drin(bereich).length ? bereich : null);
+  });
+  raster.addEventListener("pointercancel", () => { start = null; zeige(gewaehlt); }); // Der Browser scrollt: nichts ändern
   raster.addEventListener("keydown", (e) => {
     const t = e.target.dataset.tag;
-    if (t && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); start = ende = t; ziel = !istNicht(t); fertig(); }
+    if (t && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setze(nochmal(t) ? null : [t, t]); }
   });
-
-  // Für den zuletzt angetippten Tag: kann, nur zu einer Zeit, kann nicht
-  const auswahl = h("div", { class: "felder wahl" });
-  if (gewaehlt?.startsWith(m.monat)) {
-    const e = m.eintraege[gewaehlt];
-    const tag = gewaehlt;
-    const setze = (neu) => speichere([{ tag, ...neu }]);
-    const art = !e ? "kann" : e[0] === null ? "nicht" : "zeit";
-    const wahl = (k, zeichen, name, neu) => knopf(zeichen, name, () => setze(neu), { role: "radio", "aria-checked": String(art === k), "data-f": `w-${k}` });
-    const zeit = (name, i) => feld(i ? null : "haken", name, { type: "time", step: 900, value: feldzeit(e[i]), onchange: (x) => {
-      if (!x.target.value) return;
-      const neu = [...e];
-      neu[i] = minuten(x.target.value) || (i ? 1440 : 0);
-      setze({ kann: true, von: neu[0], bis: neu[1] });
-    } });
-    auswahl.append(h("b", { class: "datum" }, kurz(tag)), h("div", { class: "gruppe", role: "radiogroup", "aria-label": kurz(tag) },
-      wahl("kann", "haken", "Kann", { kann: true }), wahl("zeit", "uhr", "Kann nur zu einer Zeit", { kann: true, von: 960, bis: 1440 }), wahl("nicht", "sperre", "Kann nicht", { kann: false })),
-    ...(art === "zeit" ? [zeit("Kann ab", 0), "–", zeit("Kann bis", 1)] : []));
-  }
+  setze(gewaehlt?.[0].startsWith(m.monat) ? gewaehlt : null);
   return [raster, auswahl];
 }
 

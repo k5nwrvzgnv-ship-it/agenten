@@ -315,6 +315,9 @@ class Planer:
                 **{f: z[f] for f in ("id", "tag", "name", "von", "bis", "pause", "person")},
                 "wer": team[z["person"]]["name"] if z["person"] is not None else None,
                 "entwurf": self._geaendert(z), "neu": self._geaendert(z) and self._veroeffentlicht(betrieb, z["tag"][:7]), "hinweise": funde, "passt": passt})
+        verfuegbar = self._verfuegbar(start, ende)
+        for ziel in tage:
+            ziel["vorschlaege"] = self._vorschlaege(ziel, [m for m in team.values() if m["aktiv"]], verfuegbar) if ziel["tag"] >= self.heute.isoformat() else []
         aenderungen = self._aenderungen(betrieb, monat)
         fertig = self._veroeffentlicht(betrieb, monat)
         return {
@@ -328,6 +331,19 @@ class Planer:
                 """SELECT n.id, n.text, p.name FROM nachricht n LEFT JOIN person p ON p.id = n.person
                    WHERE n.betrieb = ? AND n.erledigt IS NULL ORDER BY n.id""", betrieb)],
         }
+
+    @staticmethod
+    def _vorschlaege(tag: dict, team: list[dict], verfuegbar: dict) -> list[dict]:
+        """Wer kann an einem Tag mit offenen Schichten? Erst wer ohne Hinweis passt, darin die mit den meisten offenen Stunden."""
+        offen = [s["passt"] for s in tag["schichten"] if s["person"] is None]
+        liste = []
+        for m in team:
+            zeit = verfuegbar.get((m["id"], tag["tag"]))
+            rang = min((passt.get(m["id"], [0])[0] for passt in offen), default=2)
+            if rang < 2 and zeit != (None, None):
+                liste.append({"id": m["id"], "zeit": zeit, "rang": rang, "voll": m["minuten"] / m["soll"]})
+        liste.sort(key=lambda v: (v["rang"], v["voll"]))
+        return [{k: v[k] for k in ("id", "zeit", "rang")} for v in liste]
 
     def kandidaten(self, wer: int, nummer: int) -> dict:
         """Wer kann diese Schicht übernehmen? Passende zuerst, darin die mit den meisten offenen Stunden."""

@@ -77,21 +77,22 @@ main { max-width: 1180px; margin: auto; padding: 0 16px max(48px, env(safe-area-
 .schicht.entwurf:not(.offen) { background: var(--haupt-zart); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--haupt); }
 .schicht.offen { background: var(--flaeche); color: var(--text); border: 1.5px dashed var(--sperre); }
 .schicht.offen:hover { border-color: var(--haupt); background: var(--haupt-zart); color: var(--text); }
-.schicht, .team .mensch { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
-.schicht { touch-action: pan-y; }
+.schicht, .team .mensch, .passend { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.schicht, .team .mensch, .passend { touch-action: pan-y; }
 
 /* Ziehen: was passt, tritt vor, was nicht geht, tritt zurück und trägt das Sperrzeichen */
 .zieht, .zieht * { cursor: grabbing !important; }
 .gehoben { opacity: .35; }
-.zieht .schicht.offen.passt { border: 2.5px solid var(--haupt); }
+:is(.zieht, .waehlt) .schicht.offen.passt { border: 2.5px solid var(--haupt); }
 .zieht .name > svg { display: none; }
 .zieht .name > .marke svg { display: block; }
-.zieht .zu { opacity: .45; }
+:is(.zieht, .waehlt) .zu { opacity: .45; }
 .zieht .ziel:not(.tag) { outline: 3px solid var(--haupt); outline-offset: 2px; opacity: 1; }
 .zieht .ziel.zu { outline-color: var(--fehler); }
 .zieht .tag.ziel .bahn { box-shadow: inset 0 0 0 2px var(--haupt); }
 .marke { flex: none !important; }
 .marke svg { width: 18px; height: 18px; }
+.schicht > .marke { margin: 0 -4px 0 -3px; }
 .zieht .schicht.warn > svg { display: none; }
 .vorschau { position: absolute; inset: 6px auto 6px var(--links); width: calc(var(--breite) - 3px); border-radius: 8px; border: 2px solid var(--haupt); background: color-mix(in srgb, var(--haupt) 22%, transparent); pointer-events: none; }
 .hand { position: fixed; z-index: 60; left: 0; top: 0; pointer-events: none; background: var(--text); color: var(--grund); border-radius: 10px; padding: 8px 14px; box-shadow: var(--schatten); white-space: nowrap; will-change: transform; text-align: center; line-height: 1.25; }
@@ -105,23 +106,25 @@ main { max-width: 1180px; margin: auto; padding: 0 16px max(48px, env(safe-area-
 .schicht.neu svg { margin-right: 8px; }
 
 .team ul { list-style: none; padding: 0; }
+
+/* Wer kann, direkt unter den Schichten des Tages. Der Strich zeigt die Stunden im Monat */
+.vorschlaege { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; margin-top: 6px; }
+.passend { position: relative; min-height: 44px; padding: 4px 10px 9px; border-radius: 8px; border: 1px solid var(--linie); background: var(--grund); text-align: left; line-height: 1.2;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; overflow: hidden; }
+.passend .name { font-weight: 550; font-size: .9375rem; display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.passend small { font-size: .75rem; color: var(--leise); white-space: nowrap; }
+.passend .balken { position: absolute; inset: auto 10px 5px; height: 3px; margin: 0; }
+.passend:hover { border-color: var(--haupt); }
+.passend[aria-pressed="true"] { border-color: var(--haupt); background: var(--haupt-zart); box-shadow: inset 0 0 0 1px var(--haupt); }
+.passend.mehr { justify-content: center; padding: 4px; color: var(--leise); font-weight: 600; }
 @media (max-width: 899px) {
   .leiste-achse { display: none; } /* jede Schicht nennt ihre Uhrzeit selbst */
   header { padding-bottom: 6px; }
-  /* Am Handy liegt das Team als Leiste unterm Daumen: seitlich blättern, nach oben ziehen */
-  .hat-leiste main { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
-  .team { position: fixed; z-index: 25; inset: auto 0 0; background: var(--flaeche); box-shadow: 0 -4px 20px rgb(9 40 38 / .14); padding: 8px 0 max(10px, env(safe-area-inset-bottom)); }
-  .team h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .team ul { display: flex; gap: 8px; overflow-x: auto; padding: 2px 16px; scrollbar-width: none; overscroll-behavior-x: contain; }
-  .team .mensch { touch-action: pan-x; flex-direction: column; align-items: stretch; justify-content: center; gap: 0; width: 104px; min-height: 60px; padding: 6px 10px; border: 1px solid var(--linie); border-radius: 12px; }
-  .team .mensch .name { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .team .stunden { width: 100%; text-align: left; white-space: nowrap; font-size: .75rem; }
-  .team .balken { margin-top: 3px; }
-  .team .marke { position: absolute; top: 4px; right: 6px; }
-  .team .mensch { position: relative; }
-  /* Rückgängig dort, wo gerade der Daumen war */
-  [data-f="zurueck"] { position: fixed; z-index: 24; right: 16px; bottom: calc(100px + env(safe-area-inset-bottom)); width: 52px; height: 52px; border-radius: 26px; background: var(--flaeche); box-shadow: var(--schatten); }
-  .hat-leiste #meldung { bottom: calc(104px + env(safe-area-inset-bottom)); right: 84px; }
+  main { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .team { margin-top: 16px; }
+  /* Rückgängig unterm Daumen */
+  [data-f="zurueck"] { position: fixed; z-index: 24; right: 16px; bottom: calc(20px + env(safe-area-inset-bottom)); width: 52px; height: 52px; border-radius: 26px; background: var(--flaeche); box-shadow: var(--schatten); }
+  #meldung { right: 84px; }
 }
 .mensch { width: 100%; text-align: left; padding: 0; gap: 12px; }
 .mensch:hover:not(:disabled) { background: var(--haupt-zart); }
@@ -183,10 +186,24 @@ dialog .innen { padding: 8px 16px max(24px, env(safe-area-inset-bottom)); }
 .zelle.heute .nr { color: var(--haupt); text-decoration: underline; text-underline-offset: 3px; }
 .zelle.gewaehlt { box-shadow: inset 0 0 0 2px var(--haupt); }
 .zelle em { font-style: normal; font-size: .6875rem; font-weight: 600; background: var(--haupt); color: var(--auf-haupt); border-radius: 5px; padding: 2px 3px; width: calc(100% - 4px); text-align: center; white-space: nowrap; }
-.zelle .teil { width: calc(100% - 8px); height: 7px; border-radius: 3px; margin-bottom: 4px; position: relative; overflow: hidden;
+:is(.zelle, .art) .teil { width: calc(100% - 8px); height: 7px; border-radius: 3px; margin-bottom: 4px; position: relative; overflow: hidden;
   background: repeating-linear-gradient(135deg, var(--sperre) 0 2px, transparent 2px 5px); }
-.zelle .teil i { position: absolute; inset: 0 auto 0 var(--links); width: var(--breite); background: var(--haupt); }
-.wahl { min-height: 60px; }
+:is(.zelle, .art) .teil i { position: absolute; inset: 0 auto 0 var(--links); width: var(--breite); background: var(--haupt); }
+.wahl { min-height: 72px; padding: 4px 0 8px; }
+.entscheiden { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+.entscheiden .haupttext { flex: 1; min-width: 0; line-height: 1.3; }
+.art { position: relative; width: 56px; height: 52px; border-radius: 8px; background: var(--flaeche); border: 1px solid var(--linie); display: grid; place-items: center; }
+.art svg { width: 22px; height: 22px; }
+.art.zeit svg { margin-bottom: 8px; }
+.art .teil { position: absolute; left: 5px; bottom: 2px; }
+.art.nicht { background: repeating-linear-gradient(135deg, var(--linie) 0 5px, var(--flaeche) 5px 10px); }
+.art.nicht svg { background: var(--flaeche); border-radius: 50%; padding: 1px; box-sizing: content-box; }
+.art:hover, .art[aria-pressed="true"] { border-color: var(--haupt); box-shadow: inset 0 0 0 1px var(--haupt); }
+.wahl .felder { padding: 8px 0 0; gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
+.wahl .felder .feld { flex: 0 1 132px; min-width: 0; }
+.wahl .felder .feld input { width: 100%; }
+.wahl .felder .knopf { flex: none; margin-left: auto; }
+.wahl .feld input::-webkit-calendar-picker-indicator { display: none; }
 .schmal { max-width: 560px; }
 .punkt { width: 8px; height: 8px; border-radius: 50%; background: var(--haupt); flex: none; }
 .datum { width: 5.2em; font-weight: 600; flex: none; }
@@ -200,8 +217,8 @@ dialog .innen { padding: 8px 16px max(24px, env(safe-area-inset-bottom)); }
   .blaettern { flex: 0 1 360px; order: 0; margin-left: 24px; }
   .zwei { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 32px; }
   .zwei .team { position: sticky; top: 96px; align-self: start; }
-  .team .mensch { touch-action: pan-y; cursor: grab; }
-  .schicht:not(:disabled) { cursor: grab; }
+  .team .mensch, .schicht:not(:disabled), .passend:not(.mehr) { cursor: grab; }
+  .vorschlaege { grid-column: 2; }
   .leiste-achse { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 32px; max-width: 1148px; margin: auto; }
   .leiste-achse .achse { width: 100%; }
   .tag { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 0 12px; padding: 0 0 10px; }
