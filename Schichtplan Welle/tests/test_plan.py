@@ -219,6 +219,26 @@ class Planen(Fall):
         self.assertEqual((w["tage"][5]["minuten"], w["tage"][5]["kosten"]), (360, 9990))
         self.assertEqual([m["name"] for m in w["team"]], ["Jonas", "Mira", "Nele"])
 
+    def test_monat_auf_einen_blick(self):
+        self.schicht(fest=False)
+        self.schicht("2027-02-06", 540, 900, None, fest=False)
+        self.schicht("2027-02-28", 540, 900, JONAS, fest=False)
+        self.schicht("2027-03-01", 540, 900, JONAS, fest=False)
+        self.um(IM_FENSTER).verfuegbar_setzen(JONAS, JONAS, [{"tag": "2027-02-28", "kann": False}])
+        m = self.p.monat(CHEF, "cafe", "2027-02")
+        self.assertEqual((len(m["tage"]), sum(len(t["schichten"]) for t in m["tage"]), m["monat_offen"]), (28, 3, 1))
+        self.assertEqual([(s["wer"], s["entwurf"], s["hinweis"]) for s in m["tage"][5]["schichten"]], [(None, True, False), ("Mira", True, False)])
+        self.assertEqual([(s["wer"], s["hinweis"]) for s in m["tage"][27]["schichten"]], [("Jonas", True)])
+        self.scheitert(403, self.p.monat, MIRA, "cafe", "2027-02")
+        self.scheitert(400, self.p.monat, CHEF, "cafe", "2027-13")
+
+    def test_monat_und_woche_haben_denselben_stand(self):
+        self.schicht(fest=False)
+        w, m = self.p.woche(CHEF, "cafe", "2027-02-01"), self.p.monat(CHEF, "cafe", "2027-02")
+        gemeinsam = set(w) & set(m) - {"tage"}
+        self.assertLessEqual({"fenster", "aenderungen", "monat_offen", "tausch", "nachrichten", "zurueck"}, gemeinsam)
+        self.assertEqual({k: w[k] for k in gemeinsam}, {k: m[k] for k in gemeinsam})
+
     def test_team_pflegen(self):
         neu = {"name": "Olga", "art": "minijob", "wochenstunden": 10, "lohn": 1460}
         spaeter = self.um(datetime(2027, 2, 1, 9))

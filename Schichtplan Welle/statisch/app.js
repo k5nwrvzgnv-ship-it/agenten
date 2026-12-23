@@ -141,7 +141,7 @@ const fuellung = (ist, soll) => h("span", { class: `balken ${ist > soll * 1.05 ?
 
 // --- Leitung: Woche -------------------------------------------------------------------------------------------
 
-let woche = null;
+let woche = null; // Daten der gezeigten Woche oder des gezeigten Monats (beide tragen denselben Stand, siehe _stand in plan.py)
 
 const VORSCHLAEGE = 6;
 const ausgeklappt = new Set();
@@ -183,7 +183,6 @@ document.addEventListener("click", (e) => { if (griff && !e.target.closest(".pas
 
 async function zeichneWoche() {
   woche = await ruf(`woche?betrieb=${sicht.betrieb}&montag=${sicht.montag}`);
-  document.documentElement.dataset.betrieb = sicht.betrieb;
   griff = null;
   const alle = woche.tage.flatMap((t) => t.schichten);
   const von = Math.floor(Math.min(540, ...alle.map((s) => s.von)) / 120) * 2;
@@ -197,31 +196,9 @@ async function zeichneWoche() {
   for (let s = von; s <= bis; s += 4) marken.push(h("span", { ref: s }, uhr(s * 60)));
   marken.forEach((m, i) => { m.style.left = `${(i * 4 / breite) * 100}%`; m.removeAttribute("ref"); });
 
-  const kopf = h("header", {},
-    h("div", { class: "leiste" },
-      ich.leitet.length > 1 && h("div", { class: "gruppe" }, ich.leitet.map((b) =>
-        knopf(ZEICHEN[b.id] || "kalender", b.name, () => { sicht.betrieb = b.id; merke(); zeichne(); }, { "aria-pressed": b.id === sicht.betrieb, "data-f": `b-${b.id}` }))),
-      h("div", { class: "blaettern" },
-        knopf("links", "Woche davor", () => blaettere(-7), { "data-f": "davor" }),
-        h("div", { class: "titel" }, h("h1", {}, `${+woche.montag.slice(8)}.${woche.montag.slice(5, 7) === letzter.slice(5, 7) ? "" : `${+woche.montag.slice(5, 7)}.`}–${+letzter.slice(8)}.${+letzter.slice(5, 7)}.`)),
-        knopf("rechts", "Woche danach", () => blaettere(7), { "data-f": "danach" })),
-      h("div", { class: "gruppe rechts" },
-        woche.zurueck && knopf("zurueck", "Rückgängig", () => tu("rueckgaengig", { betrieb: sicht.betrieb }, (tag) => { sicht.montag = plus(tag, -wochentag(tag)); }), { "data-f": "zurueck" }),
-        woche.aenderungen > 0 && knopf("senden", fertig ? `${woche.aenderungen} Änderungen veröffentlichen` : `${monatsname(woche.monat)} veröffentlichen`, sendenBlatt,
-          { class: "knopf haupt", "data-f": "senden" }, fertig && h("span", { class: "zahl" }, String(woche.aenderungen))),
-        knopf("mehr", "Mehr", menue, { "data-f": "mehr", "aria-haspopup": "dialog" }))),
+  const titel = `${+woche.montag.slice(8)}.${woche.montag.slice(5, 7) === letzter.slice(5, 7) ? "" : `${+woche.montag.slice(5, 7)}.`}–${+letzter.slice(8)}.${+letzter.slice(5, 7)}.`;
+  const kopf = kopfLeitung("Woche", blaettere, titel, "kalender", "zum Monat", () => zeigeMonat(woche.monat),
     h("div", { class: "leiste-achse" }, h("div", { class: "achse", "aria-hidden": "true" }, marken)));
-
-  const bitten = [
-    ...woche.tausch.map((t) => h("li", { class: "zeile" },
-      h("div", { class: "haupttext" }, h("span", { class: "wechsel" }, t.von, z("pfeil"), t.an), h("div", { class: "klein leise" }, `${kurz(t.tag)} ${spanne(t.von_zeit, t.bis_zeit)} ${t.name}`)),
-      knopf("kreuz", `Tausch ablehnen, bleibt bei ${t.von}`, () => tu("tausch", { id: t.id, aktion: "ablehnen" })),
-      knopf("haken", `Tausch bestätigen, ${t.an} übernimmt`, () => tu("tausch", { id: t.id, aktion: "bestaetigen" }), { class: "knopf haupt" }))),
-    ...woche.nachrichten.map((n) => h("li", { class: "zeile" },
-      h("div", { class: "haupttext" }, h("b", {}, n.name || "Alle"), h("div", { class: "klein leise" }, n.text)),
-      knopf("kreuz", "Nicht schicken", () => tu("nachricht", { id: n.id })),
-      knopf("teilen", `An ${n.name || "alle"} schicken`, async () => { if (await teile(n.text)) tu("nachricht", { id: n.id }); }))),
-  ];
 
   const tage = woche.tage.map((t) => {
     const spuren = [];
@@ -261,12 +238,93 @@ async function zeichneWoche() {
       return h("li", {}, el);
     })));
 
-  zeige(kopf, h("main", {}, bitten.length > 0 && h("ul", { class: "zeilen bitten" }, bitten), h("div", { class: "zwei" }, h("div", {}, tage), team)));
+  zeige(kopf, h("main", {}, wartendes(), h("div", { class: "zwei" }, h("div", {}, tage), team)));
 }
 
-function blaettere(tage) {
-  sicht.montag = plus(sicht.montag, tage);
+function blaettere(richtung) {
+  sicht.montag = plus(sicht.montag, 7 * richtung);
   zeichne();
+}
+
+// Woche und Monat haben denselben Kopf. Der Titel wechselt zwischen beiden, sein Zeichen zeigt, wohin
+function kopfLeitung(was, blaettern, titel, zeichen, ziel, wechsle, ...darunter) {
+  document.documentElement.dataset.betrieb = sicht.betrieb;
+  return h("header", {},
+    h("div", { class: "leiste" },
+      ich.leitet.length > 1 && h("div", { class: "gruppe" }, ich.leitet.map((b) =>
+        knopf(ZEICHEN[b.id] || "kalender", b.name, () => { sicht.betrieb = b.id; merke(); zeichne(); }, { "aria-pressed": b.id === sicht.betrieb, "data-f": `b-${b.id}` }))),
+      h("div", { class: "blaettern" },
+        knopf("links", `${was} davor`, () => blaettern(-1), { "data-f": "davor" }),
+        h("h1", { class: "titel" }, h("button", { type: "button", title: ziel, "aria-label": `${titel}, ${ziel}`, "data-f": "titel", onclick: wechsle }, titel, z(zeichen))),
+        knopf("rechts", `${was} danach`, () => blaettern(1), { "data-f": "danach" })),
+      h("div", { class: "gruppe rechts" },
+        woche.zurueck && knopf("zurueck", "Rückgängig", () => tu("rueckgaengig", { betrieb: sicht.betrieb }, (tag) => { sicht.montag = montagVon(tag); sicht.planmonat = tag.slice(0, 7); }), { "data-f": "zurueck" }),
+        woche.aenderungen > 0 && knopf("senden", woche.veroeffentlicht ? `${woche.aenderungen} Änderungen veröffentlichen` : `${monatsname(woche.monat)} veröffentlichen`, sendenBlatt,
+          { class: "knopf haupt", "data-f": "senden" }, woche.veroeffentlicht && h("span", { class: "zahl" }, String(woche.aenderungen))),
+        knopf("mehr", "Mehr", menue, { "data-f": "mehr", "aria-haspopup": "dialog" }))),
+    ...darunter);
+}
+
+// Tausche, die auf die Leitung warten, und Nachrichten, die noch zu verschicken sind
+function wartendes() {
+  const bitten = [
+    ...woche.tausch.map((t) => h("li", { class: "zeile" },
+      h("div", { class: "haupttext" }, h("span", { class: "wechsel" }, t.von, z("pfeil"), t.an), h("div", { class: "klein leise" }, `${kurz(t.tag)} ${spanne(t.von_zeit, t.bis_zeit)} ${t.name}`)),
+      knopf("kreuz", `Tausch ablehnen, bleibt bei ${t.von}`, () => tu("tausch", { id: t.id, aktion: "ablehnen" })),
+      knopf("haken", `Tausch bestätigen, ${t.an} übernimmt`, () => tu("tausch", { id: t.id, aktion: "bestaetigen" }), { class: "knopf haupt" }))),
+    ...woche.nachrichten.map((n) => h("li", { class: "zeile" },
+      h("div", { class: "haupttext" }, h("b", {}, n.name || "Alle"), h("div", { class: "klein leise" }, n.text)),
+      knopf("kreuz", "Nicht schicken", () => tu("nachricht", { id: n.id })),
+      knopf("teilen", `An ${n.name || "alle"} schicken`, async () => { if (await teile(n.text)) tu("nachricht", { id: n.id }); }))),
+  ];
+  return bitten.length > 0 && h("ul", { class: "zeilen bitten" }, bitten);
+}
+
+// --- Leitung: Monat -------------------------------------------------------------------------------------------
+// Nur zum Überblicken: gefüllt = besetzt, gestrichelt = offen, wie in der Woche. Ein Tag öffnet seine Woche, dort wird eingeteilt
+
+const montagVon = (tag) => plus(tag, -wochentag(tag));
+
+function zeigeMonat(monat) {
+  sicht.art = "monat";
+  sicht.planmonat = monat;
+  scrollTo(0, 0);
+  return zeichne();
+}
+
+async function zeigeWoche(tag) {
+  sicht.art = "woche";
+  sicht.montag = montagVon(tag);
+  await zeichne();
+  const ziel = document.querySelector(`section[data-tag="${tag}"]`);
+  if (!ziel) return;
+  scrollTo(0, ziel.getBoundingClientRect().top + scrollY - document.querySelector("header").offsetHeight - 8);
+  ziel.classList.add("ziel"); // leuchtet kurz auf, beim nächsten Zeichnen ist die Klasse weg
+}
+
+async function zeichneMonat() {
+  woche = await ruf(`monat?betrieb=${sicht.betrieb}&monat=${sicht.planmonat}`);
+  const erster = woche.tage[0].tag;
+  // Zurück in die Woche, aus der man kam, sonst in die laufende oder die erste des Monats
+  const zurueck = () => zeigeWoche([sicht.montag, plus(sicht.montag, 6), woche.heute].find((t) => t.slice(0, 7) === woche.monat) || erster);
+  const zellen = woche.tage.map((t, i) => {
+    const offen = t.schichten.filter((s) => !s.wer).length;
+    const vorbei = t.tag < woche.heute;
+    const text = `${kurz(t.tag)}: ${t.schichten.length === 0 ? "keine Schichten" : `${t.schichten.length - offen} besetzt, ${offen} offen`}`;
+    const el = h("button", { type: "button", "data-tag": t.tag, "data-f": `t-${t.tag}`, title: text, "aria-label": text, onclick: () => zeigeWoche(t.tag),
+      class: `zelle ${vorbei ? "vorbei" : ""} ${t.tag === woche.heute ? "heute" : ""}` },
+    h("span", { class: "nr" }, String(i + 1)),
+    h("span", { class: "belegt" }, t.schichten.map((s) =>
+      h("i", { class: `${s.wer ? "" : "offen"} ${s.entwurf ? "entwurf" : ""} ${s.hinweis ? "warn" : ""}` }, h("span", {}, `${s.wer || s.name} ${spanne(s.von, s.bis)}`)))));
+    if (i === 0) el.style.gridColumnStart = wochentag(t.tag) + 1;
+    return el;
+  });
+  zeige(kopfLeitung("Monat", (richtung) => {
+    const [jahr, m] = [+woche.monat.slice(0, 4), +woche.monat.slice(5) - 1 + richtung];
+    sicht.planmonat = iso(new Date(Date.UTC(jahr, m, 1))).slice(0, 7);
+    zeichne();
+  }, monatsname(woche.monat), "woche", "zur Woche", zurueck),
+  h("main", {}, wartendes(), h("div", { class: "monat plan", role: "group", "aria-label": monatsname(woche.monat) }, TAGE.map((t) => h("span", { class: "kopf", "aria-hidden": "true" }, t)), zellen)));
 }
 
 // --- Ziehen (Finger, Stift, Maus) ---
@@ -698,7 +756,7 @@ const merke = () => { speicher.setze("betrieb", sicht.betrieb); speicher.setze("
 async function zeichne() {
   if (zug) return; // nach dem Loslassen wird neu gezeichnet
   try {
-    await (sicht.art === "woche" ? zeichneWoche() : zeichneMein());
+    await (sicht.art === "woche" ? zeichneWoche() : sicht.art === "monat" ? zeichneMonat() : zeichneMein());
   } catch (e) {
     if (e instanceof TypeError || e instanceof ReferenceError) { melde("Anzeige fehlgeschlagen"); throw e; }
   }
@@ -712,7 +770,7 @@ async function start() {
   document.title = `Schichtplan ${ich.name}`;
   const heute = (await ruf("mein")).heute;
   const gemerkt = speicher.lies("betrieb");
-  sicht = { art: ich.leitet.length > 0 ? "woche" : "mein", betrieb: ich.leitet.some((b) => b.id === gemerkt) ? gemerkt : ich.leitet[0]?.id, montag: plus(heute, -wochentag(heute)), monat: null };
+  sicht = { art: ich.leitet.length > 0 ? "woche" : "mein", betrieb: ich.leitet.some((b) => b.id === gemerkt) ? gemerkt : ich.leitet[0]?.id, montag: montagVon(heute), monat: null, planmonat: heute.slice(0, 7) };
   await zeichne();
   ruf("gesehen", {}).catch(() => {});
 }

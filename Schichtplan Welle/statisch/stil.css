@@ -42,6 +42,9 @@ header { position: sticky; top: 0; z-index: 20; background: var(--grund); paddin
 .leiste .rechts { margin-left: auto; gap: 8px; }
 .blaettern { display: flex; align-items: center; flex: 1 0 100%; order: 3; }
 .blaettern .titel { flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.titel button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: 8px; font: inherit; }
+.titel button:hover { background: var(--haupt-zart); }
+.titel button svg { width: 20px; height: 20px; color: var(--haupt); }
 main { max-width: 1180px; margin: auto; padding: 0 16px max(48px, env(safe-area-inset-bottom)); }
 
 .zeilen { list-style: none; padding: 0; }
@@ -189,6 +192,20 @@ dialog .innen { padding: 8px 16px max(24px, env(safe-area-inset-bottom)); }
 :is(.zelle, .art) .teil { width: calc(100% - 8px); height: 7px; border-radius: 3px; margin-bottom: 4px; position: relative; overflow: hidden;
   background: repeating-linear-gradient(135deg, var(--sperre) 0 2px, transparent 2px 5px); }
 :is(.zelle, .art) .teil i { position: absolute; inset: 0 auto 0 var(--links); width: var(--breite); background: var(--haupt); }
+/* Tag, zu dem der Monat gesprungen ist */
+.ziel .bahn { animation: ziel 1.6s ease-out; }
+@keyframes ziel { 0%, 50% { box-shadow: 0 0 0 2px var(--haupt); } 100% { box-shadow: 0 0 0 2px transparent; } }
+/* Monat der Leitung: je Schicht ein Kästchen, am Rechner mit Name und Zeit */
+.plan { margin-top: 8px; }
+.plan .zelle { min-height: 68px; justify-content: flex-start; gap: 6px; border: 1px solid transparent; }
+.plan .zelle:hover { border-color: var(--haupt); }
+.belegt { display: grid; grid-template-columns: repeat(2, 15px); justify-content: center; gap: 3px; width: 100%; }
+.belegt i { font-style: normal; height: 10px; border-radius: 3px; background: var(--haupt); color: var(--auf-haupt); }
+.belegt i > span { display: none; }
+.belegt i.entwurf { background: var(--haupt-zart); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--haupt); }
+.belegt i.warn { background: var(--warn-zart); color: var(--warn); box-shadow: inset 0 0 0 1.5px var(--warn); }
+.belegt i.offen { font-weight: 400; background: none; color: var(--text); box-shadow: none; border: 1.5px dashed var(--sperre); }
+.plan .vorbei .belegt i { background: var(--linie); color: var(--text); box-shadow: none; }
 .wahl { min-height: 72px; padding: 4px 0 8px; }
 .entscheiden { display: flex; align-items: center; gap: 12px; min-height: 56px; }
 .entscheiden .haupttext { flex: 1; min-width: 0; line-height: 1.3; }
@@ -227,6 +244,12 @@ dialog .innen { padding: 8px 16px max(24px, env(safe-area-inset-bottom)); }
   .tag-kopf h2 { grid-area: 1 / 1; white-space: nowrap; line-height: 1.3; }
   .tag-kopf .summe { grid-area: 2 / 1; margin: 0; white-space: nowrap; }
   .tag-kopf > button { grid-area: 1 / 2 / span 2; align-self: center; margin: 0; }
+  .plan .zelle { min-height: 116px; align-items: stretch; padding: 6px; }
+  .plan .nr { padding-left: 4px; text-align: left; }
+  .belegt { grid-template-columns: minmax(0, 1fr); }
+  .belegt i { height: 22px; border-radius: 5px; padding: 0 6px; font-size: .75rem; line-height: 22px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .belegt i.offen { line-height: 19px; }
+  .belegt i > span { display: inline; }
   dialog { margin: 0 0 0 auto; width: 420px; height: 100dvh; max-height: 100dvh; border-radius: 16px 0 0 16px; }
 }
 @media (prefers-reduced-motion: no-preference) {

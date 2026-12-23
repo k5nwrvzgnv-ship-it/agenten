@@ -54,7 +54,7 @@ class Web(unittest.TestCase):
 
     def test_mitarbeitende_kommen_nicht_an_die_leitung(self):
         alma = self.zugang("Alma")
-        for pfad in ("woche?betrieb=cafe&montag=2027-02-01", "team?betrieb=cafe", "vorlagen?betrieb=cafe", "export?betrieb=cafe&monat=2027-01",
+        for pfad in ("woche?betrieb=cafe&montag=2027-02-01", "monat?betrieb=cafe&monat=2027-02", "team?betrieb=cafe", "vorlagen?betrieb=cafe", "export?betrieb=cafe&monat=2027-01",
                      f"mein?person={self.ids['Bruno']}"):
             self.assertEqual(self.ruf("/api/" + pfad, alma)[0], 403, pfad)
         text = json.dumps(self.ruf("/api/mein", alma)[1]) + json.dumps(self.ruf("/api/ich", alma)[1])

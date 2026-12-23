@@ -37,6 +37,9 @@ Adresse der Demo: https://schicht.jan.meldro.de (Jan 23.12.2026: „auf eine von
 - .venv ohne Pakete, data/ (Datenbank und Schlüssel, chmod 600) nicht im Repo
 
 ## Wie es sich verhält
+- Monat der Leitung (`monat` in plan.py, `zeichneMonat` in app.js): Tipp auf den Titel wechselt zwischen Woche und Monat. Je
+  Schicht ein Kästchen, gefüllt = besetzt, umrandet = noch nicht veröffentlicht, gestrichelt = offen; am Rechner mit Name und
+  Zeit. Ein Tag öffnet seine Woche, eingeteilt wird nur dort. Kopf, Tausche und Nachrichten teilen sich beide Ansichten.
 - Unter jedem Tag mit offenen Schichten steht, wer kann (`_vorschlaege` in plan.py): wer ohne Hinweis passt zuerst, darin
   die mit den meisten offenen Stunden. Wer nur zu einer Zeit kann, trägt sie dabei („ab 14“). Wer nicht kann oder an dem Tag
   gesperrt ist, fehlt. Höchstens sechs, der Rest hinter „+n“. Ziehen, oder Person antippen und dann die Schicht.

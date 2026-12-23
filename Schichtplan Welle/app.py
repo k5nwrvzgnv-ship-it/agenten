@@ -52,6 +52,7 @@ LESEN = {
     "ich": _ich,
     "mein": lambda p, wer, a, app: p.mein(wer, _zahl(a, "person") if "person" in a else wer, a.get("monat")),
     "woche": lambda p, wer, a, app: p.woche(wer, a["betrieb"], a["montag"]),
+    "monat": lambda p, wer, a, app: p.monat(wer, a["betrieb"], a["monat"]),
     "kandidaten": lambda p, wer, a, app: p.kandidaten(wer, _zahl(a, "schicht")),
     "kollegen": lambda p, wer, a, app: p.kollegen(wer, _zahl(a, "schicht")),
     "team": _team,

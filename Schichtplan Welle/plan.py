@@ -318,11 +318,17 @@ class Planer:
         verfuegbar = self._verfuegbar(start, ende)
         for ziel in tage:
             ziel["vorschlaege"] = self._vorschlaege(ziel, [m for m in team.values() if m["aktiv"]], verfuegbar) if ziel["tag"] >= self.heute.isoformat() else []
-        aenderungen = self._aenderungen(betrieb, monat)
-        fertig = self._veroeffentlicht(betrieb, monat)
         return {
-            "betrieb": betrieb, "montag": start.isoformat(), "monat": monat, "heute": self.heute.isoformat(), "tage": tage,
+            **self._stand(wer, betrieb, monat), "montag": start.isoformat(), "tage": tage,
             "team": [{k: m[k] for k in ("id", "name", "minuten", "soll", "da")} for m in team.values() if m["aktiv"]],
+        }
+
+    def _stand(self, wer: int, betrieb: str, monat: str) -> dict:
+        """Was Woche und Monat der Leitung gemeinsam zeigen: Fenster, offene Änderungen, wartende Tausche und Nachrichten."""
+        aenderungen, fertig, fenster = self._aenderungen(betrieb, monat), self._veroeffentlicht(betrieb, monat), self.fenster(monat)
+        erster, letzter = grenzen(monat)
+        return {
+            "betrieb": betrieb, "monat": monat, "heute": self.heute.isoformat(),
             "fenster": fenster, "veroeffentlicht": fertig, "aenderungen": len(aenderungen) if fertig or fenster["zustand"] == "zu" else 0,
             "monat_offen": self._eins("SELECT COUNT(*) FROM schicht WHERE betrieb = ? AND weg = 0 AND person IS NULL AND tag BETWEEN ? AND ?",
                                       betrieb, max(erster, self.heute).isoformat(), letzter.isoformat())[0],
@@ -331,6 +337,25 @@ class Planer:
                 """SELECT n.id, n.text, p.name FROM nachricht n LEFT JOIN person p ON p.id = n.person
                    WHERE n.betrieb = ? AND n.erledigt IS NULL ORDER BY n.id""", betrieb)],
         }
+
+    def monat(self, wer: int, betrieb: str, monat: str) -> dict:
+        """Der ganze Monat auf einen Blick: je Tag die Schichten, besetzt oder offen."""
+        self._nur_leitung(wer, betrieb)
+        self._monat_sicherstellen(wer, betrieb, _monat(monat))
+        erster, letzter = grenzen(monat)
+        belegung = self._umfeld(erster)
+        tage = [{"tag": (erster + timedelta(days=n)).isoformat(), "schichten": []} for n in range(letzter.day)]
+        for z in self._alle("""SELECT s.*, b.gaststaette, p.name AS wer, p.aktiv AND v.aktiv AS im_team
+                               FROM schicht s JOIN betrieb b ON b.id = s.betrieb LEFT JOIN person p ON p.id = s.person
+                               LEFT JOIN vertrag v ON v.person = s.person AND v.betrieb = s.betrieb
+                               WHERE s.betrieb = ? AND s.weg = 0 AND s.tag BETWEEN ? AND ? ORDER BY s.von, s.bis, s.id""",
+                            betrieb, erster.isoformat(), letzter.isoformat()):
+            z, tag = dict(z), _tag(z["tag"])
+            pruefen = z["im_team"] and tag >= self.heute
+            tage[tag.day - 1]["schichten"].append({
+                **{f: z[f] for f in ("name", "von", "bis", "wer")}, "entwurf": self._geaendert(z),
+                "hinweis": bool(pruefen and self._pruefe(z, z["person"], belegung))})
+        return {**self._stand(wer, betrieb, monat), "tage": tage}
 
     @staticmethod
     def _vorschlaege(tag: dict, team: list[dict], verfuegbar: dict) -> list[dict]:
