@@ -1,0 +1,657 @@
+// Oberfläche des Schichtplans. Knöpfe nur als Symbol (Name als Tooltip und für Vorleseprogramme),
+// sichtbar nur, wenn sie gerade etwas bewirken. Regeln und Rechte prüft der Server, hier wird nur gezeigt.
+
+const $ = (id) => document.getElementById(id);
+const TAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const ARTEN = { minijob: "Minijob", werkstudent: "Werkstudent", sv: "Fest" };
+const ZEICHEN = { cafe: "tasse", halle: "griff" };
+
+let zugang = "";
+let ich = null;
+let sicht = { art: "", betrieb: "", montag: "", monat: null };
+let gewaehlt = null; // Tag, der im Monat gerade bearbeitet wird
+
+// --- Hilfen ---------------------------------------------------------------------------------------------------
+
+function h(tag, werte = {}, ...kinder) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(werte)) {
+    if (v === null || v === undefined || (v === false && !k.startsWith("aria-"))) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k.startsWith("--")) el.style.setProperty(k, v);
+    else el.setAttribute(k, v === true && !k.startsWith("aria-") ? "" : v);
+  }
+  el.append(...kinder.flat().filter((x) => x !== null && x !== undefined && x !== false));
+  return el;
+}
+
+function z(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "z");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", `/zeichen.svg#${name}`);
+  svg.append(use);
+  return svg;
+}
+
+const knopf = (zeichen, name, onclick, mehr = {}, ...kinder) =>
+  h("button", { type: "button", class: "knopf", title: name, "aria-label": name, onclick, ...mehr }, z(zeichen), ...kinder);
+
+const datum = (text) => new Date(`${text}T00:00:00Z`);
+const iso = (d) => d.toISOString().slice(0, 10);
+const plus = (text, tage) => iso(new Date(datum(text).getTime() + tage * 864e5));
+const wochentag = (text) => (datum(text).getUTCDay() + 6) % 7;
+const kurz = (text) => `${TAGE[wochentag(text)]} ${+text.slice(8)}.${+text.slice(5, 7)}.`;
+const monatsname = (m) => MONATE[+m.slice(5) - 1];
+const uhr = (m) => { const s = Math.floor(m / 60); return (s > 24 ? s - 24 : s) + (m % 60 ? `:${String(m % 60).padStart(2, "0")}` : ""); };
+const spanne = (von, bis) => `${uhr(von)}–${uhr(bis)}`;
+const feldzeit = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const minuten = (t) => { const [a, b] = t.split(":").map(Number); return a * 60 + b; };
+const stunden = (m) => (m / 60).toLocaleString("de-DE", { maximumFractionDigits: 1 });
+const von_soll = (ist, soll) => `${stunden(ist)} / ${Math.round(soll / 60)} h`;
+const euro = (cent) => Math.round(cent / 100).toLocaleString("de-DE") + " €";
+
+let uhrMeldung;
+function melde(text) {
+  $("meldung").replaceChildren(h("div", {}, z("warnung"), text));
+  // Ein offener Dialog liegt über der Seite, darum wandert die Meldung mit hinein
+  ($("blatt").open ? $("blatt") : document.body).append($("meldung"));
+  clearTimeout(uhrMeldung);
+  uhrMeldung = setTimeout(() => $("meldung").replaceChildren(), 5000);
+}
+
+async function ruf(pfad, daten) {
+  let antwort, inhalt;
+  try {
+    antwort = await fetch(`/api/${pfad}`, { method: daten ? "POST" : "GET", body: daten && JSON.stringify(daten), headers: { "X-Zugang": zugang } });
+    inhalt = await antwort.json();
+  } catch {
+    melde("Keine Verbindung");
+    throw new Error("Verbindung");
+  }
+  if (!antwort.ok) {
+    if (antwort.status === 401) ungueltig();
+    else melde(inhalt.fehler);
+    throw new Error(inhalt.fehler);
+  }
+  return daten ? inhalt.ergebnis : inhalt;
+}
+
+// Ändern und danach neu zeichnen. Auch nach einem Fehler, damit der echte Stand dasteht.
+let beschaeftigt = false;
+async function tu(pfad, daten, danach) {
+  if (beschaeftigt) return;
+  beschaeftigt = true;
+  try {
+    const ergebnis = await ruf(pfad, daten);
+    if (danach) await danach(ergebnis);
+  } catch (e) {
+    if (e instanceof TypeError) throw e;
+  } finally {
+    beschaeftigt = false;
+  }
+  await zeichne();
+}
+
+function zeige(...inhalt) {
+  const fokus = document.activeElement?.dataset?.f;
+  $("app").replaceChildren(...inhalt.flat().filter(Boolean));
+  $("app").removeAttribute("aria-busy");
+  document.body.classList.toggle("hat-leiste", Boolean(document.querySelector(".team")));
+  if (fokus && !$("blatt").open) document.querySelector(`#app [data-f="${CSS.escape(fokus)}"]`)?.focus({ preventScroll: true });
+}
+
+let vorBlatt = null;
+function blatt(titel, inhalt, ...knoepfe) {
+  const d = $("blatt");
+  if (!d.open) vorBlatt = document.activeElement?.dataset?.f;
+  d.replaceChildren(h("div", { class: "innen" }, h("div", { class: "blatt-kopf" }, h("h2", { id: "blatt-titel" }, titel), knoepfe,
+    knopf("kreuz", "Schließen", () => d.close())), inhalt));
+  if (!d.open) d.showModal();
+}
+const zu = () => $("blatt").close();
+$("blatt").addEventListener("click", (e) => { if (e.target === $("blatt")) zu(); });
+$("blatt").addEventListener("close", () => {
+  document.body.append($("meldung"));
+  if (vorBlatt) document.querySelector(`#app [data-f="${CSS.escape(vorBlatt)}"]`)?.focus();
+});
+
+async function teile(text) {
+  if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+    try { await navigator.share({ text }); return true; } catch { return false; }
+  }
+  return window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener") !== undefined;
+}
+
+function ungueltig() {
+  if ($("blatt").open) zu();
+  zeige(h("main", { class: "leer" }, z("link"), h("h1", {}, "Link ungültig")));
+}
+
+const feld = (zeichen, name, werte, einheit, klasse = "") =>
+  h("label", { class: `feld ${klasse}`, title: name }, zeichen && z(zeichen), h("input", { "aria-label": name, ...werte }), einheit);
+
+// Über dem Soll wird der Balken nicht länger, dafür rückt die Kerbe nach links: rechts davon ist zu viel
+const fuellung = (ist, soll) => h("span", { class: `balken ${ist > soll * 1.05 ? "ueber" : ""}`, "--voll": `${Math.min(100, soll ? (ist / soll) * 100 : 0)}%`, "--soll": `${ist > soll ? (soll / ist) * 100 : 100}%` },
+  h("i"), ist > soll && h("b"));
+
+// --- Leitung: Woche -------------------------------------------------------------------------------------------
+
+let woche = null;
+
+async function zeichneWoche() {
+  woche = await ruf(`woche?betrieb=${sicht.betrieb}&montag=${sicht.montag}`);
+  document.documentElement.dataset.betrieb = sicht.betrieb;
+  const alle = woche.tage.flatMap((t) => t.schichten);
+  const von = Math.floor(Math.min(540, ...alle.map((s) => s.von)) / 120) * 2;
+  const bis = Math.ceil(Math.max(1320, ...alle.map((s) => s.bis)) / 120) * 2;
+  const breite = bis - von;
+  const letzter = woche.tage[6].tag;
+  const f = woche.fenster;
+  const fertig = woche.veroeffentlicht;
+
+  const marken = [];
+  for (let s = von; s <= bis; s += 4) marken.push(h("span", { ref: s }, uhr(s * 60)));
+  marken.forEach((m, i) => { m.style.left = `${(i * 4 / breite) * 100}%`; m.removeAttribute("ref"); });
+
+  const kopf = h("header", {},
+    h("div", { class: "leiste" },
+      ich.leitet.length > 1 && h("div", { class: "gruppe" }, ich.leitet.map((b) =>
+        knopf(ZEICHEN[b.id] || "kalender", b.name, () => { sicht.betrieb = b.id; merke(); zeichne(); }, { "aria-pressed": b.id === sicht.betrieb, "data-f": `b-${b.id}` }))),
+      h("div", { class: "blaettern" },
+        knopf("links", "Woche davor", () => blaettere(-7), { "data-f": "davor" }),
+        h("div", { class: "titel" }, h("h1", {}, `${+woche.montag.slice(8)}.${woche.montag.slice(5, 7) === letzter.slice(5, 7) ? "" : `${+woche.montag.slice(5, 7)}.`}–${+letzter.slice(8)}.${+letzter.slice(5, 7)}.`)),
+        knopf("rechts", "Woche danach", () => blaettere(7), { "data-f": "danach" })),
+      h("div", { class: "gruppe rechts" },
+        woche.zurueck && knopf("zurueck", "Rückgängig", () => tu("rueckgaengig", { betrieb: sicht.betrieb }, (tag) => { sicht.montag = plus(tag, -wochentag(tag)); }), { "data-f": "zurueck" }),
+        woche.aenderungen > 0 && knopf("senden", fertig ? `${woche.aenderungen} Änderungen veröffentlichen` : `${monatsname(woche.monat)} veröffentlichen`, sendenBlatt,
+          { class: "knopf haupt", "data-f": "senden" }, fertig && h("span", { class: "zahl" }, String(woche.aenderungen))),
+        knopf("mehr", "Mehr", menue, { "data-f": "mehr", "aria-haspopup": "dialog" }))),
+    h("div", { class: "leiste-achse" }, h("div", { class: "achse", "aria-hidden": "true" }, marken)));
+
+  const bitten = [
+    ...woche.tausch.map((t) => h("li", { class: "zeile" },
+      h("div", { class: "haupttext" }, h("span", { class: "wechsel" }, t.von, z("pfeil"), t.an), h("div", { class: "klein leise" }, `${kurz(t.tag)} ${spanne(t.von_zeit, t.bis_zeit)} ${t.name}`)),
+      knopf("kreuz", `Tausch ablehnen, bleibt bei ${t.von}`, () => tu("tausch", { id: t.id, aktion: "ablehnen" })),
+      knopf("haken", `Tausch bestätigen, ${t.an} übernimmt`, () => tu("tausch", { id: t.id, aktion: "bestaetigen" }), { class: "knopf haupt" }))),
+    ...woche.nachrichten.map((n) => h("li", { class: "zeile" },
+      h("div", { class: "haupttext" }, h("b", {}, n.name || "Alle"), h("div", { class: "klein leise" }, n.text)),
+      knopf("kreuz", "Nicht schicken", () => tu("nachricht", { id: n.id })),
+      knopf("teilen", `An ${n.name || "alle"} schicken`, async () => { if (await teile(n.text)) tu("nachricht", { id: n.id }); }))),
+  ];
+
+  const tage = woche.tage.map((t) => {
+    const spuren = [];
+    const balken = t.schichten.map((s) => {
+      let spur = spuren.findIndex((ende) => ende <= s.von);
+      if (spur < 0) spur = spuren.push(0) - 1;
+      spuren[spur] = s.bis;
+      const warnt = s.hinweise.length > 0;
+      const text = `${s.wer || "offen"}, ${s.name} ${spanne(s.von, s.bis)}${warnt ? `, ${s.hinweise.map((x) => x.text).join(", ")}` : ""}${s.entwurf ? ", noch nicht veröffentlicht" : ""}`;
+      const vorbei = t.tag < woche.heute;
+      const el = h("button", { type: "button", class: `schicht ${s.wer ? "" : "offen"} ${warnt ? "warn" : ""} ${s.neu ? "neu" : ""} ${s.entwurf ? "entwurf" : ""}`, title: text, "aria-label": `${kurz(t.tag)}, ${text}`, disabled: vorbei,
+        "data-f": `s-${s.id}`, "--spur": spur, "--links": `${((s.von / 60 - von) / breite) * 100}%`, "--breite": `${((s.bis - s.von) / 60 / breite) * 100}%`, onclick: () => schichtBlatt(s.id) },
+      h("span", {}, s.wer && h("b", {}, s.wer), h("small", {}, `${s.name} ${spanne(s.von, s.bis)}`)), warnt && z("warnung"));
+      el.daten = s;
+      if (!vorbei) ziehbar(el, "schicht", s);
+      return el;
+    });
+    return h("section", { "data-tag": t.tag, class: `tag ${t.tag === woche.heute ? "heute" : ""} ${t.tag < woche.heute ? "vorbei" : ""}` },
+      h("div", { class: "tag-kopf" }, h("h2", {}, kurz(t.tag)),
+        t.minuten > 0 && h("span", { class: "summe klein leise", title: `Kosten geschätzt, ${stunden(t.minuten)} h` }, euro(t.kosten)),
+        t.tag >= woche.heute && knopf("plus", `Schicht am ${kurz(t.tag)}`, () => neueSchicht(t), { "data-f": `plus-${t.tag}`, class: `knopf ${t.minuten > 0 ? "" : "aussen"}` })),
+      h("div", { class: "bahn", "--spuren": Math.max(1, spuren.length), "--stunden": breite, "data-von": von * 60, "data-breite": breite * 60 }, balken));
+  });
+
+  const rollen = document.querySelector(".team ul")?.scrollLeft || 0;
+  const team = h("section", { class: "team", "aria-label": `Team im ${monatsname(woche.monat)}` }, h("h2", {}, monatsname(woche.monat)),
+    h("ul", {}, woche.team.map((m) => {
+      const el = h("button", { type: "button", class: "zeile mensch", "data-person": m.id, "data-f": `m-${m.id}`, onclick: () => personBlatt(m.id, woche.monat),
+        title: `${m.name}: ${stunden(m.minuten)} von ${stunden(m.soll)} Stunden${m.da ? "" : ", seit Beginn des Fensters nicht da gewesen"}` },
+      h("span", { class: "name" }, m.name, !m.da && f.zustand !== "bald" && !fertig && z("auge-aus")),
+      h("span", { class: "stunden klein" }, von_soll(m.minuten, m.soll), fuellung(m.minuten, m.soll)));
+      ziehbar(el, "person", m);
+      return h("li", {}, el);
+    })));
+
+  zeige(kopf, h("main", {}, bitten.length > 0 && h("ul", { class: "zeilen bitten" }, bitten), h("div", { class: "zwei" }, h("div", {}, tage), team)));
+  document.querySelector(".team ul").scrollLeft = rollen;
+}
+
+function blaettere(tage) {
+  sicht.montag = plus(sicht.montag, tage);
+  zeichne();
+}
+
+// --- Ziehen (Finger, Stift, Maus) ---
+// Person auf Schicht: einteilen. Schicht auf Schicht: Personen tauschen. Schicht auf Person: einteilen.
+// Schicht auf einen anderen Tag: verschieben, am selben Tag seitlich: andere Uhrzeit. Antippen kann alles auch.
+// Am Handy hebt Hochziehen eine Person an und Halten oder seitliches Ziehen eine Schicht, senkrecht bleibt Scrollen.
+
+let zug = null;
+const RASTER = 30;
+
+function ziehbar(el, art, daten) {
+  let start = null, halten = 0, gezogen = false;
+  const heben = () => {
+    clearTimeout(halten);
+    if (!start || zug || beschaeftigt || $("blatt").open) return;
+    try { el.setPointerCapture(start.id); } catch { return; }
+    hebe(el, art, daten, start);
+    gezogen = true;
+  };
+  const ende = (ablegen) => {
+    clearTimeout(halten);
+    start = null;
+    if (zug?.el === el) lasse(ablegen);
+  };
+  el.addEventListener("pointerdown", (e) => {
+    gezogen = false;
+    if (e.button || !e.isPrimary) return;
+    start = { id: e.pointerId, x: e.clientX, y: e.clientY, jetztX: e.clientX, jetztY: e.clientY, finger: e.pointerType === "touch" };
+    if (start.finger && art === "schicht") halten = setTimeout(heben, 250);
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    Object.assign(start, { jetztX: e.clientX, jetztY: e.clientY });
+    if (!zug) {
+      const dx = Math.abs(e.clientX - start.x), dy = Math.abs(e.clientY - start.y);
+      const seitlich = art === "schicht" || matchMedia("(min-width: 900px)").matches; // sonst liegt das Team als Leiste unten
+      if (start.finger ? (seitlich ? dx > 10 && dx > dy : dy > 10 && dy > dx) : Math.hypot(dx, dy) > 5) heben();
+      else if (Math.hypot(dx, dy) > 10) clearTimeout(halten);
+    }
+    if (zug) bewege(e.clientX, e.clientY);
+  });
+  // Ist etwas angehoben, darf der Browser nicht mehr scrollen
+  el.addEventListener("touchmove", (e) => { if (zug && e.cancelable) e.preventDefault(); }, { passive: false });
+  el.addEventListener("pointerup", () => ende(true));
+  el.addEventListener("pointercancel", () => ende(false));
+  el.addEventListener("contextmenu", (e) => { if (start?.finger) e.preventDefault(); });
+  el.addEventListener("click", (e) => { if (gezogen) { e.stopImmediatePropagation(); gezogen = false; } }, true);
+}
+
+function hebe(el, art, daten, start) {
+  $("meldung").replaceChildren();
+  const text = h("span"), bild = h("div", { class: "hand", "aria-hidden": "true" }, h("b", {}, art === "person" ? daten.name : daten.wer || daten.name), text);
+  const vorschau = h("div", { class: "vorschau", hidden: true });
+  document.body.append(bild);
+  zug = { el, art, daten, start, bild, text, vorschau, ziel: null, x: start.jetztX, y: start.jetztY };
+  document.body.classList.add("zieht");
+  el.classList.add("gehoben");
+  // Sofort zeigen, wo es passt
+  const zeichen = (knoten, [rang] = [0]) => {
+    knoten.classList.add(["passt", "hakt", "zu"][rang]);
+    if (rang) (knoten.querySelector(".name") || knoten).append(h("span", { class: "marke" }, z(rang === 2 ? "sperre" : "warnung")));
+  };
+  if (art === "person") document.querySelectorAll(".schicht:not(:disabled)").forEach((s) => s.daten.person !== daten.id && zeichen(s, s.daten.passt[daten.id]));
+  else document.querySelectorAll("[data-person]").forEach((m) => +m.dataset.person !== daten.person && zeichen(m, daten.passt[m.dataset.person]));
+  // Vom Server geprüft ist nur der jetzige Stand. Beim Umsetzen wird die alte Schicht frei, darum hier nur, was sicher passt
+  if (art === "schicht" && daten.person) document.querySelectorAll(".schicht.offen:not(:disabled)").forEach((s) => !s.daten.passt[daten.person] && s.classList.add("passt"));
+  navigator.vibrate?.(12);
+  bewege(zug.x, zug.y);
+  requestAnimationFrame(rolle);
+}
+
+function bewege(x, y) {
+  Object.assign(zug, { x, y });
+  zug.bild.style.transform = `translate(${Math.min(innerWidth - 60, Math.max(60, x))}px, ${y}px) translate(-50%, ${zug.start.finger ? "calc(-100% - 22px)" : "12px"})`;
+  const ziel = suche(x, y);
+  if (zug.ziel?.el !== ziel?.el) {
+    zug.ziel?.el.classList.remove("ziel");
+    ziel?.el.classList.add("ziel");
+    if (ziel) navigator.vibrate?.(5);
+  }
+  zug.ziel = ziel;
+  zug.text.replaceChildren(...[ziel?.rang && z(ziel.rang === 2 ? "sperre" : "warnung"), ziel?.text].filter(Boolean));
+  zug.bild.classList.toggle("zu", ziel?.rang === 2);
+  zug.vorschau.hidden = !ziel?.lage;
+  if (ziel?.lage) {
+    ziel.bahn.append(zug.vorschau);
+    zug.vorschau.style.setProperty("--links", `${ziel.lage[0]}%`);
+    zug.vorschau.style.setProperty("--breite", `${ziel.lage[1]}%`);
+  }
+}
+
+function suche(x, y) {
+  const unten = document.elementFromPoint(x, y);
+  const { art, daten } = zug;
+  const tag = unten?.closest("section.tag");
+  if (art === "person") {
+    // Nicht auf den Punkt zielen müssen: Es gilt die nächste Schicht des Tages
+    let bester = null, naehe = 64;
+    for (const s of tag?.querySelectorAll(".schicht:not(:disabled)") || []) {
+      const r = s.getBoundingClientRect();
+      const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      if (d < naehe) [bester, naehe] = [s, d];
+    }
+    if (!bester || bester.daten.person === daten.id) return null;
+    const [rang, grund] = bester.daten.passt[daten.id] || [0, ""];
+    return { el: bester, rang, text: grund || (bester.daten.wer ? `statt ${bester.daten.wer}` : `${bester.daten.name} ${spanne(bester.daten.von, bester.daten.bis)}`), tu: ["schicht", { id: bester.daten.id, neu: { person: daten.id } }] };
+  }
+  const mensch = unten?.closest("[data-person]");
+  if (mensch) {
+    const id = +mensch.dataset.person;
+    if (id === daten.person) return null;
+    const [rang, grund] = daten.passt[id] || [0, ""];
+    return { el: mensch, rang, text: grund || mensch.querySelector(".name").textContent, tu: ["schicht", { id: daten.id, neu: { person: id } }] };
+  }
+  const andere = unten?.closest(".schicht:not(:disabled)");
+  if (andere && andere !== zug.el && (andere.daten.person || daten.person)) {
+    if (andere.daten.person === daten.person) return null;
+    return { el: andere, rang: 0, text: andere.daten.wer ? `tauscht mit ${andere.daten.wer}` : `${andere.daten.name} ${spanne(andere.daten.von, andere.daten.bis)}`, tu: ["schicht/umsetzen", { von: daten.id, auf: andere.daten.id }] };
+  }
+  if (!tag || tag.dataset.tag < woche.heute) return null;
+  const bahn = tag.querySelector(".bahn");
+  const [ab, breite] = [+bahn.dataset.von, +bahn.dataset.breite];
+  const lage = (von) => [((von - ab) / breite) * 100, ((daten.bis - daten.von) / breite) * 100];
+  if (tag.dataset.tag !== daten.tag) return { el: tag, bahn, lage: lage(daten.von), text: `${kurz(tag.dataset.tag)} ${spanne(daten.von, daten.bis)}`, tu: ["schicht", { id: daten.id, neu: { tag: tag.dataset.tag } }] };
+  const schritte = Math.round((((x - zug.start.x) / bahn.clientWidth) * breite) / RASTER) * RASTER;
+  const von = Math.min(1440 - RASTER, Math.max(0, daten.von + schritte));
+  if (von === daten.von) return null;
+  const bis = von + daten.bis - daten.von;
+  return { el: tag, bahn, lage: lage(von), text: spanne(von, bis), tu: ["schicht", { id: daten.id, neu: { von, bis, pause: daten.pause } }] };
+}
+
+// Am Rand weiterscrollen, solange etwas in der Hand ist. Erst nach kurzem Verweilen: Wer eine Person aus der Leiste
+// nach oben zieht, kommt durch den unteren Rand, und die Ziele sollen dabei stehen bleiben.
+function rolle() {
+  if (!zug) return;
+  const oben = document.querySelector("header").getBoundingClientRect().bottom + 40;
+  const leiste = document.querySelector(".team").getBoundingClientRect();
+  const unten = (leiste.width > innerWidth * 0.9 ? leiste.top : innerHeight) - 50;
+  const leisteTreffer = zug.art === "schicht" && zug.y > unten + 50; // über den Personen nicht scrollen
+  const weg = zug.y < oben ? zug.y - oben : zug.y > unten && !leisteTreffer && (zug.art === "schicht" || zug.y < unten + 50) ? zug.y - unten : 0;
+  if (!weg) zug.amRand = 0;
+  else if (!zug.amRand) zug.amRand = performance.now();
+  if (weg && performance.now() - zug.amRand > 350) {
+    scrollBy(0, Math.max(-14, Math.min(14, weg / 4)));
+    bewege(zug.x, zug.y);
+  }
+  requestAnimationFrame(rolle);
+}
+
+function lasse(ablegen) {
+  const { el, bild, vorschau, ziel } = zug;
+  zug = null;
+  document.body.classList.remove("zieht");
+  bild.remove();
+  vorschau.remove();
+  el.classList.remove("gehoben");
+  document.querySelectorAll(".marke").forEach((m) => m.remove());
+  document.querySelectorAll(".passt, .hakt, .zu, .ziel").forEach((m) => m.classList.remove("passt", "hakt", "zu", "ziel"));
+  if (!ablegen || !ziel) return zeichne();
+  if (ziel.rang === 2) { melde(ziel.text); return zeichne(); }
+  return tu(...ziel.tu);
+}
+
+addEventListener("keydown", (e) => { if (e.key === "Escape" && zug) lasse(false); });
+
+async function neueSchicht(tag) {
+  // Vorschlag: gleiche Länge wie die letzte Schicht des Tages, direkt danach oder abends
+  const letzte = tag.schichten.at(-1);
+  const daten = { betrieb: sicht.betrieb, tag: tag.tag, name: letzte?.name || "Schicht", von: letzte ? letzte.von : 540, bis: letzte ? letzte.bis : 900 };
+  await tu("schicht/neu", daten, (id) => schichtBlatt(id));
+}
+
+async function schichtBlatt(id) {
+  const k = await ruf(`kandidaten?schicht=${id}`);
+  const s = k.schicht;
+  const aendere = (neu) => tu("schicht", { id, neu }, () => schichtBlatt(id));
+  const zeit = (name, wert, setze) => feld(null, name, { type: "time", step: 900, value: feldzeit(wert), onchange: (e) => e.target.value && aendere(setze(minuten(e.target.value))) });
+  blatt(kurz(s.tag), [
+    h("div", { class: "felder" },
+      feld(null, "Name der Schicht", { value: s.name, maxlength: 40, onchange: (e) => e.target.value.trim() && aendere({ name: e.target.value }) }, null, "halb"),
+      feld(null, "Tag", { type: "date", min: woche.heute, value: s.tag, onchange: (e) => e.target.value && aendere({ tag: e.target.value }) }, null, "halb"),
+      zeit("Beginn", s.von, (von) => ({ von, bis: s.bis > 1440 ? s.bis - 1440 : s.bis })), "–", zeit("Ende", s.bis, (bis) => ({ bis })),
+      feld("pause", "Pause in Minuten", { type: "number", min: 0, max: 180, step: 5, inputmode: "numeric", value: s.pause, onchange: (e) => aendere({ pause: +e.target.value }) }, "min")),
+    h("ul", { class: "zeilen" }, k.personen.map((p) => {
+      const drin = p.id === s.person;
+      const gesperrt = p.rang === 2 && !drin;
+      return h("li", {}, h("button", { type: "button", class: "zeile mensch", disabled: gesperrt, "aria-pressed": drin,
+        onclick: () => tu("schicht", { id, neu: { person: drin ? null : p.id } }, zu) },
+      h("span", { class: "haupttext" }, h("span", { class: "name" }, p.name, drin && z("haken")),
+        p.hinweise.length > 0 && h("span", { class: "grund klein" }, z(p.rang === 2 ? "sperre" : "warnung"), p.hinweise.map((x) => x.text).join(", "))),
+      h("span", { class: "klein leise" }, euro(p.kosten)),
+      h("span", { class: "stunden klein" }, von_soll(p.minuten, p.soll), fuellung(p.minuten, p.soll))));
+    })),
+  ], knopf("muell", "Schicht löschen", () => tu("schicht", { id, neu: { weg: true } }, zu)));
+}
+
+function sendenBlatt() {
+  const titel = woche.veroeffentlicht ? `${woche.aenderungen} ${woche.aenderungen === 1 ? "Änderung" : "Änderungen"}` : monatsname(woche.monat);
+  blatt(titel, h("div", { class: "felder" },
+    h("span", { class: "leise" }, woche.monat_offen ? `${woche.monat_offen} Schichten im ${monatsname(woche.monat)} noch offen` : `${monatsname(woche.monat)} ist voll besetzt`),
+    knopf("senden", "Veröffentlichen", () => tu("veroeffentlichen", { betrieb: sicht.betrieb, monat: woche.monat }, zu), { class: "knopf haupt rechts-aus" })));
+}
+
+function fensterBlatt() {
+  const f = woche.fenster;
+  const setze = (neu) => tu("fenster", { betrieb: sicht.betrieb, monat: woche.monat, oeffnet: f.oeffnet, schliesst: f.schliesst, ...neu }, () => { zu(); });
+  const eingabe = (name, wert, feldname) => feld(feldname === "oeffnet" ? "schloss-offen" : "schloss", name, { type: "datetime-local", value: wert, onchange: (e) => e.target.value && setze({ [feldname]: e.target.value }) }, null, "breit");
+  blatt(monatsname(woche.monat), h("div", { class: "felder" }, eingabe("Eintragen ab", f.oeffnet, "oeffnet"), eingabe("Eintragen bis", f.schliesst, "schliesst")));
+}
+
+function menue() {
+  const punkt = (name, f) => h("button", { type: "button", onclick: f }, name);
+  blatt(ich.leitet.find((b) => b.id === sicht.betrieb).name, h("div", { class: "menue" },
+    punkt("Team", teamBlatt), punkt("Schichten je Woche", vorlagenBlatt), punkt(`Eintragen ${kurz(woche.fenster.oeffnet.slice(0, 10))} bis ${kurz(woche.fenster.schliesst.slice(0, 10))}`, fensterBlatt), punkt(`Stunden ${monatsname(woche.monat)} als Tabelle`, exportiere)));
+}
+
+async function exportiere() {
+  const { csv } = await ruf(`export?betrieb=${sicht.betrieb}&monat=${woche.monat}`);
+  const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv" }));
+  h("a", { href: url, download: `stunden-${sicht.betrieb}-${woche.monat}.csv` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  zu();
+}
+
+async function teamBlatt() {
+  const t = await ruf(`team?betrieb=${sicht.betrieb}`);
+  blatt("Team", h("ul", { class: "zeilen" }, t.team.map((m) => h("li", { class: "zeile" },
+    h("button", { type: "button", class: "zeile mensch haupttext", onclick: () => menschBlatt(m, t) },
+      h("span", { class: "name" }, m.name), h("span", { class: "klein leise" }, `${ARTEN[m.art]}, ${m.wochenstunden.toLocaleString("de-DE")} h, ${(m.lohn / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 })} €`)),
+    knopf("teilen", `Link an ${m.name} schicken`, () => teile(`Dein Schichtplan: ${location.origin}/#${m.zugang}`))))),
+  knopf("plus", "Person hinzufügen", () => menschBlatt({ name: "", art: "minijob", wochenstunden: 10, lohn: t.mindestlohn }, t)));
+}
+
+function menschBlatt(m, t) {
+  const el = {};
+  const f = (k, ...rest) => { const x = feld(...rest); el[k] = x.querySelector("input"); return x; };
+  const speichern = () => tu("person", { betrieb: sicht.betrieb, id: m.id, name: el.name.value, art: el.art.value, wochenstunden: +el.stunden.value,
+    lohn: Math.round(+el.lohn.value * 100), aufschlag: m.aufschlag ?? null, volljaehrig_ab: el.jung.value || null }, teamBlatt);
+  el.jung = h("input", { type: "date", "aria-label": "Unter 18 bis, nur bei Minderjährigen", value: m.volljaehrig_ab || "" });
+  el.art = h("select", { "aria-label": "Vertragsart" }, Object.entries(ARTEN).map(([k, v]) => h("option", { value: k, selected: k === m.art }, v)));
+  blatt(m.name || "Neu", [
+    h("datalist", { id: "bekannt" }, t.bekannt.map((n) => h("option", { value: n }))),
+    h("div", { class: "felder" },
+      f("name", "person", "Name", { value: m.name, maxlength: 40, list: m.id ? false : "bekannt", autocomplete: "off" }, null, "breit"),
+      h("label", { class: "feld halb" }, el.art),
+      f("stunden", null, "Stunden pro Woche", { type: "number", min: 1, max: 48, step: 0.5, inputmode: "decimal", value: m.wochenstunden }, "h/Woche", "halb"),
+      f("lohn", null, "Stundenlohn", { type: "number", min: 1, step: 0.01, inputmode: "decimal", value: (m.lohn / 100).toFixed(2) }, "€/h", "halb"),
+      h("label", { class: "feld breit" }, h("span", { class: "leise" }, "unter 18 bis"), el.jung),
+      knopf("haken", "Speichern", speichern, { class: "knopf haupt rechts-aus" })),
+  ], m.id && knopf("neu", "Neuen Link vergeben, der alte gilt nicht mehr", () => tu("person/link", { betrieb: sicht.betrieb, id: m.id }, teamBlatt)),
+  m.id && knopf("muell", `${m.name} aus dem Team nehmen`, () => tu("person/entfernen", { betrieb: sicht.betrieb, id: m.id }, teamBlatt)));
+}
+
+async function vorlagenBlatt() {
+  const liste = await ruf(`vorlagen?betrieb=${sicht.betrieb}`);
+  const zeile = (v) => {
+    const speichere = (neu) => tu("vorlage", { betrieb: sicht.betrieb, ...v, pause: null, ...neu }, vorlagenBlatt);
+    const zeit = (name, k) => feld(null, name, { type: "time", step: 900, value: feldzeit(v[k]), onchange: (e) => e.target.value && speichere({ bis: v.bis % 1440, [k]: minuten(e.target.value) }) });
+    return h("li", { class: "vorlage" }, h("div", { class: "felder" },
+      feld(null, "Name der Schicht", { value: v.name, maxlength: 40, onchange: (e) => speichere({ name: e.target.value }) }, null, "neben"),
+      knopf("muell", `${v.name} löschen`, () => tu("vorlage/entfernen", { betrieb: sicht.betrieb, id: v.id }, vorlagenBlatt)), zeit("Beginn", "von"), "–", zeit("Ende", "bis"),
+      h("div", { class: "bedarf" }, TAGE.map((t, i) => h("button", { type: "button", class: v.bedarf[i] ? "an" : "", "aria-label": `${t}: ${v.bedarf[i]} Personen`,
+        onclick: () => speichere({ bedarf: v.bedarf.map((n, j) => (i === j ? (n + 1) % 5 : n)) }) }, h("span", { class: "klein leise" }, t), h("b", {}, String(v.bedarf[i])))))));
+  };
+  blatt("Schichten je Woche", h("ul", { class: "zeilen" }, liste.map(zeile)),
+    knopf("plus", "Neue Schicht", () => tu("vorlage", { betrieb: sicht.betrieb, name: "Schicht", von: 540, bis: 900, bedarf: [0, 0, 0, 0, 0, 0, 0] }, vorlagenBlatt)));
+}
+
+// --- Monat: eigene Tage und Schichten -------------------------------------------------------------------------
+
+async function personBlatt(id, monat) {
+  gewaehlt = null;
+  const zeichneHier = async () => {
+    const m = await ruf(`mein?person=${id}&monat=${monat}`);
+    blatt(`${m.name}, ${monatsname(monat)}`, monatsraster(m, async (eintraege) => {
+      try { await ruf("verfuegbar", { person: id, eintraege }); } finally { await zeichneHier(); zeichne(); }
+    }, zeichneHier));
+  };
+  await zeichneHier();
+}
+
+function monatsraster(m, speichere, neu) {
+  const erster = `${m.monat}-01`;
+  const anzahl = new Date(Date.UTC(+m.monat.slice(0, 4), +m.monat.slice(5), 0)).getUTCDate();
+  const tage = Array.from({ length: anzahl }, (_, i) => plus(erster, i));
+  const zellen = new Map();
+  const raster = h("div", { class: `monat ${m.darf ? "darf" : ""}`, role: "group", "aria-label": monatsname(m.monat) }, TAGE.map((t) => h("span", { class: "kopf", "aria-hidden": "true" }, t)));
+
+  for (const tag of tage) {
+    const e = m.eintraege[tag];
+    const schichten = m.schichten.filter((s) => s.tag === tag);
+    const nicht = e && e[0] === null;
+    const zustand = nicht ? "kann nicht" : e ? `kann ${spanne(...e)}` : "kann";
+    const vorbei = tag < m.heute;
+    const el = h(m.darf ? "button" : "div", { type: m.darf && "button", "data-tag": tag, "data-f": `t-${tag}`, disabled: m.darf && vorbei, "aria-pressed": m.darf && String(Boolean(nicht)),
+      role: m.darf ? false : "img", title: `${kurz(tag)}: ${zustand}`, "aria-label": `${kurz(tag)}: ${[zustand, ...schichten.map((s) => `${s.name} ${spanne(s.von, s.bis)}`)].join(", ")}`,
+      class: `zelle ${nicht ? "nicht" : ""} ${vorbei ? "vorbei" : ""} ${tag === m.heute ? "heute" : ""} ${tag === gewaehlt && m.darf ? "gewaehlt" : ""}` },
+    h("span", { class: "nr" }, String(+tag.slice(8))),
+    schichten.length > 0 ? schichten.slice(0, 1).map((s) => h("em", {}, spanne(s.von, s.bis)))
+      : e && !nicht && h("span", { class: "teil", "--links": `${e[0] / 14.4}%`, "--breite": `${(e[1] - e[0]) / 14.4}%` }, h("i")));
+    if (tag === erster) el.style.gridColumnStart = wochentag(tag) + 1;
+    zellen.set(tag, el);
+    raster.append(el);
+  }
+  if (!m.darf) return raster;
+
+  // Tippen schaltet einen Tag um. Zur Seite wischen (und dann weiter nach unten) nimmt den ganzen Zeitraum.
+  let start = null, ende = null, ziel = false;
+  const istNicht = (t) => Boolean(m.eintraege[t]) && m.eintraege[t][0] === null;
+  const bereich = () => { const [a, b] = [start, ende].sort(); return tage.filter((t) => t >= a && t <= b && t >= m.heute); };
+  const male = () => zellen.forEach((el, t) => el.classList.toggle("nicht", start && bereich().includes(t) ? ziel : istNicht(t)));
+  const fertig = () => {
+    const eintraege = bereich().map((tag) => ({ tag, kann: !ziel }));
+    gewaehlt = eintraege.length === 1 ? eintraege[0].tag : null;
+    start = null;
+    if (eintraege.length) speichere(eintraege);
+  };
+  raster.addEventListener("pointerdown", (e) => {
+    const t = e.target.closest(".zelle")?.dataset.tag;
+    if (!t || t < m.heute || e.button) return;
+    start = ende = t;
+    ziel = !istNicht(t);
+    raster.setPointerCapture(e.pointerId);
+    male();
+  });
+  raster.addEventListener("pointermove", (e) => {
+    const t = start && document.elementFromPoint(e.clientX, e.clientY)?.closest(".zelle")?.dataset.tag;
+    if (t && t !== ende) { ende = t; male(); }
+  });
+  raster.addEventListener("pointerup", () => start && fertig());
+  raster.addEventListener("pointercancel", () => { start = null; male(); }); // Der Browser scrollt: nichts ändern
+  raster.addEventListener("keydown", (e) => {
+    const t = e.target.dataset.tag;
+    if (t && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); start = ende = t; ziel = !istNicht(t); fertig(); }
+  });
+
+  // Für den zuletzt angetippten Tag: kann, nur zu einer Zeit, kann nicht
+  const auswahl = h("div", { class: "felder wahl" });
+  if (gewaehlt?.startsWith(m.monat)) {
+    const e = m.eintraege[gewaehlt];
+    const tag = gewaehlt;
+    const setze = (neu) => speichere([{ tag, ...neu }]);
+    const art = !e ? "kann" : e[0] === null ? "nicht" : "zeit";
+    const wahl = (k, zeichen, name, neu) => knopf(zeichen, name, () => setze(neu), { role: "radio", "aria-checked": String(art === k), "data-f": `w-${k}` });
+    const zeit = (name, i) => feld(i ? null : "haken", name, { type: "time", step: 900, value: feldzeit(e[i]), onchange: (x) => {
+      if (!x.target.value) return;
+      const neu = [...e];
+      neu[i] = minuten(x.target.value) || (i ? 1440 : 0);
+      setze({ kann: true, von: neu[0], bis: neu[1] });
+    } });
+    auswahl.append(h("b", { class: "datum" }, kurz(tag)), h("div", { class: "gruppe", role: "radiogroup", "aria-label": kurz(tag) },
+      wahl("kann", "haken", "Kann", { kann: true }), wahl("zeit", "uhr", "Kann nur zu einer Zeit", { kann: true, von: 960, bis: 1440 }), wahl("nicht", "sperre", "Kann nicht", { kann: false })),
+    ...(art === "zeit" ? [zeit("Kann ab", 0), "–", zeit("Kann bis", 1)] : []));
+  }
+  return [raster, auswahl];
+}
+
+async function zeichneMein() {
+  const m = await ruf(sicht.monat ? `mein?monat=${sicht.monat}` : "mein");
+  sicht.monat = m.monat;
+  const stelle = m.monate.indexOf(m.monat);
+  const blaettern = (n) => { sicht.monat = m.monate[n]; gewaehlt = null; zeichne(); };
+  const f = m.fenster;
+  const schloss = f.zustand === "offen" ? `Eintragen bis ${kurz(f.schliesst.slice(0, 10))}` : f.zustand === "bald" ? `Eintragen ab ${kurz(f.oeffnet.slice(0, 10))}` : "Eintragen beendet";
+
+  const kopf = h("header", {}, h("div", { class: "leiste schmal" },
+    h("span", { class: "leise" }, m.name),
+    h("div", { class: "gruppe rechts" }, ich.leitet.length > 0 && knopf("person", "Zur Planung", () => { sicht.art = "woche"; merke(); zeichne(); }),
+      knopf("kalender", "In meinen Kalender", kalenderAbo, { "data-f": "abo" })),
+    h("div", { class: "blaettern" }, knopf("links", "Monat davor", () => blaettern(stelle - 1), { disabled: stelle < 1, "data-f": "davor" }),
+      h("div", { class: "titel" }, h("h1", {}, monatsname(m.monat))), knopf("rechts", "Monat danach", () => blaettern(stelle + 1), { disabled: stelle < 0 || stelle > 2, "data-f": "danach" }))));
+
+  const anfragen = m.anfragen.map((a) => h("li", { class: "zeile" },
+    h("div", { class: "haupttext" }, h("span", { class: "wechsel" }, a.von, z("pfeil"), "du"), h("div", { class: "klein leise" }, `${kurz(a.tag)} ${spanne(a.von_zeit, a.bis_zeit)} ${a.name}, ${a.betrieb}`)),
+    knopf("kreuz", "Absagen", () => tu("tausch", { id: a.id, aktion: "absagen" })), knopf("haken", "Übernehmen", () => tu("tausch", { id: a.id, aktion: "zusagen" }), { class: "knopf haupt" })));
+
+  const liste = m.kommende.map((s) => h("li", { class: "zeile" }, h("span", { class: "datum" }, kurz(s.tag)),
+    h("div", { class: "haupttext" }, h("b", {}, spanne(s.von, s.bis)), h("div", { class: "klein leise" }, `${s.name}, ${s.betrieb}`),
+      s.tausch && h("div", { class: "wechsel klein" }, z("pfeil"), s.tausch.an, z(s.tausch.zustand === "zugesagt" ? "haken" : "uhr"))),
+    s.neu && h("span", { class: "punkt", role: "img", "aria-label": "neu", title: "neu" }),
+    !s.begonnen && (s.tausch ? knopf("kreuz", "Anfrage zurückziehen", () => tu("tausch", { id: s.tausch.id, aktion: "zurueckziehen" }), { "data-f": `k-${s.id}` })
+      : knopf("tausch", `${kurz(s.tag)} abgeben`, () => tauschBlatt(s), { "data-f": `k-${s.id}` }))));
+
+  zeige(kopf, h("main", { class: "schmal" }, anfragen.length > 0 && h("ul", { class: "zeilen bitten" }, anfragen),
+    h("p", { class: "wechsel klein leise", title: schloss }, z(f.zustand === "offen" ? "schloss-offen" : f.zustand === "bald" ? "uhr" : "schloss"),
+      f.zustand === "offen" ? `bis ${kurz(f.schliesst.slice(0, 10))}` : f.zustand === "bald" ? `ab ${kurz(f.oeffnet.slice(0, 10))}` : ""),
+    monatsraster(m, async (eintraege) => { try { await ruf("verfuegbar", { eintraege }); } catch { /* gemeldet */ } await zeichne(); }), h("ul", { class: "zeilen" }, liste)));
+}
+
+async function tauschBlatt(s) {
+  const frei = await ruf(`kollegen?schicht=${s.id}`);
+  blatt(`${kurz(s.tag)} ${spanne(s.von, s.bis)}`, frei.length === 0 ? h("p", { class: "leise felder" }, "Gerade kann niemand übernehmen") : h("ul", { class: "zeilen" }, frei.map((k) =>
+    h("li", {}, h("button", { type: "button", class: "zeile mensch", onclick: () => tu("tausch/neu", { schicht: s.id, an: k.id }, zu) }, h("span", { class: "name" }, k.name), z("pfeil"))))));
+}
+
+function kalenderAbo() {
+  const ziel = `${location.host}/kalender/${ich.kalender}.ics`;
+  // Android kennt webcal nicht, dort übernimmt der Google Kalender das Abo
+  if (/Android/i.test(navigator.userAgent)) window.open(`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(`webcal://${ziel}`)}`, "_blank", "noopener");
+  else location.href = `webcal://${ziel}`;
+}
+
+// --- Start ----------------------------------------------------------------------------------------------------
+
+const speicher = { lies: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, setze: (k, v) => { try { localStorage.setItem(k, v); } catch { /* privates Fenster */ } } };
+const merke = () => { speicher.setze("betrieb", sicht.betrieb); speicher.setze("art", sicht.art); };
+
+async function zeichne() {
+  if (zug) return; // nach dem Loslassen wird neu gezeichnet
+  try {
+    await (sicht.art === "woche" ? zeichneWoche() : zeichneMein());
+  } catch (e) {
+    if (e instanceof TypeError || e instanceof ReferenceError) { melde("Anzeige fehlgeschlagen"); throw e; }
+  }
+}
+
+async function start() {
+  zugang = decodeURIComponent(location.hash.slice(1)) || speicher.lies("zugang") || "";
+  if (!zugang) return ungueltig();
+  try { ich = await ruf("ich"); } catch { return; }
+  speicher.setze("zugang", zugang);
+  document.title = `Schichtplan ${ich.name}`;
+  const heute = (await ruf("mein")).heute;
+  const gemerkt = speicher.lies("betrieb");
+  sicht = { art: ich.leitet.length > 0 ? "woche" : "mein", betrieb: ich.leitet.some((b) => b.id === gemerkt) ? gemerkt : ich.leitet[0]?.id, montag: plus(heute, -wochentag(heute)), monat: null };
+  await zeichne();
+  ruf("gesehen", {}).catch(() => {});
+}
+
+addEventListener("hashchange", start);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && ich && !$("blatt").open) zeichne(); });
+start();

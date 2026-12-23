@@ -1,0 +1,22 @@
+# Schichtplan (Demo mit erfundenen Daten): hört nur auf 127.0.0.1:8798, von außen nur über Caddy (schicht.jan.meldro.de).
+# Eingerichtet von netz/einrichten.sh. Jeder Neustart legt die Demodaten neu an, die Links bleiben gleich.
+[Unit]
+Description=Schichtplan, Demo (127.0.0.1:8798, hinter Caddy)
+# Bei Ausfall Meldung an Jan (shared/agentkit/ausfall.py)
+OnFailure=ausfall@%n.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=/home/agent/agenten/Schichtplan Welle
+# Die Demo-Links stehen in der Ausgabe und sollen nicht ins Journal
+StandardOutput=null
+ExecStart="/home/agent/agenten/Schichtplan Welle/.venv/bin/python" app.py --demo
+Restart=on-failure
+RestartSec=10
+MemoryMax=200M
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

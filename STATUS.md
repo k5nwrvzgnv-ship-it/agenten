@@ -1362,6 +1362,10 @@ Offen, wartet auf Jan:
     B/C Gleichstand mit claude.ai: Tabellen und Kopierblöcke, Dateien aus dem Gespräch mit Ablage am Ort, Word-Datei
     ändern, Opus als Standard, Websuche ohne Häkchen, mehr Anhänge, Rückfragen mit Auswahl). Wartet auf Jans
     Entscheidung; gebaut wird im lia-Chat bzw. im Chat von shared/webapp.
+51. Bedarf aus Schichtplan Welle (23.12.2026): Der Eintrag `"Schichtplan Welle|.venv/bin/python|tests"` in pruefen.sh ist
+    gemacht, aber nicht committet: Jeder Commit von pruefen.sh prüft alles, und shared ist weiter rot durch den
+    Schreibschutz-Test (Dateien aus fehlstellenscan/, nicht vom Schichtplan). Sobald shared grün ist:
+    `~/agenten/commit.sh "pruefen.sh: Tests von Schichtplan Welle" pruefen.sh`.
 
 ## Gelernte Regeln
 - (noch keine)

@@ -1,0 +1,19 @@
+
+# Schichtplan (Demo). Kein Passwort davor: Zugang ist der persönliche Link, ohne ihn zeigt die Seite nichts.
+schicht.jan.meldro.de {
+	request_body {
+		max_size 100KB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Robots-Tag "noindex"
+		-Server
+	}
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8798 {
+		# kürzer als die 30 s, nach denen die App eine stille Verbindung schließt
+		transport http {
+			keepalive 20s
+		}
+	}
+}
