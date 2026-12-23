@@ -5,8 +5,10 @@ Gemeinsamer Schichtplan für ein Café und eine Boulderhalle mit einer Buchhaltu
 Das Team trägt ein, wann es nicht kann, die Leitung teilt ein und veröffentlicht, danach wird nur noch getauscht.
 
 ## Stand (23.12.2026)
-- Echter Betrieb unter https://schicht.jan.meldro.de seit 23.12.2026 (Jan: „Ja, umschalten“). Erste Leitung ist Jan, für beide
-  Betriebe. Datenbank war beim Start leer.
+- Echter Betrieb unter https://schicht.jan.meldro.de seit 23.12.2026 (Jan: „Ja, umschalten“). Erste Leitung ist Malte, für
+  beide Betriebe (über den Einladungslink, der für Jan angelegt war, Eintrag am selben Tag umbenannt). Jan hat keinen eigenen Zugang.
+- Das Eintragen für Januar 2027 war beim Start schon zu (Standard: zweite Woche des Vormonats). Die Leitung muss die Frist einmal
+  verlängern oder Januar selbst eintragen.
 - Erste Rückmeldung aus dem Ausprobieren eingebaut (23.12.2026): Eintragen markiert erst und speichert danach, Vorschläge
   stehen unter jedem Tag.
 - Anmeldung für das Team ist gebaut (Jan 23.12.2026, Abschnitt „Anmeldung“).
