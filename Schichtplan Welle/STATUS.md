@@ -8,28 +8,54 @@ Das Team trägt ein, wann es nicht kann, die Leitung teilt ein und veröffentlic
 - Die Demo mit erfundenen Daten läuft unter https://schicht.jan.meldro.de (Abschnitt „Im Netz“). Noch keine echten Daten.
 - Erste Rückmeldung aus dem Ausprobieren eingebaut (23.12.2026): Eintragen markiert erst und speichert danach, Vorschläge
   stehen unter jedem Tag.
-- Geprüft: Tests (Regeln, Abläufe, Rechte), Bedienung mit simulierten Fingergesten in Chromium bei 390 px und mit Maus
+- Anmeldung für das Team ist gebaut (Jan 23.12.2026, Abschnitt „Anmeldung“). Der echte Betrieb ist vorbereitet und mit leerer
+  Datenbank durchgespielt, umgeschaltet wird erst nach Jans Okay (Abschnitt „Umschalten auf echt“).
+- Geprüft: Tests (Regeln, Abläufe, Rechte, Anmeldung mit nachgebautem Passkey), Bedienung mit simulierten Fingergesten in Chromium bei 390 px und mit Maus
   bei 1440 px, hell und dunkel, axe ohne Befund (außer dem blassen Original, während man es zieht).
-- Nicht geprüft: echtes iPhone und Android-Gerät, echte Verträge, Kalender-Abo auf einem Handy (braucht eine Adresse im Netz).
+- Nicht geprüft: Face ID und Ziehen auf einem echten iPhone oder Android-Gerät, echte Verträge, Kalender-Abo auf einem Handy.
 
 ## Ausprobieren
-`.venv/bin/python app.py --demo` legt jedes Mal frische Demodaten an (Demo-Tag ist der 20.01.2027) und gibt je Person einen
-Link aus. Februar ist in Planung, für März ist das Eintragen offen. Port 8798, nur 127.0.0.1, mit `--port` änderbar.
+`.venv/bin/python app.py --demo` legt jedes Mal frische Demodaten an (Demo-Tag ist der 20.01.2027) und gibt
+Nutzernamen und Passwort aus. Emil und Hanne haben noch keinen Zugang, an ihnen lässt sich die Einladung ausprobieren. Februar ist in Planung, für März ist das Eintragen offen. Port 8798, nur 127.0.0.1, mit `--port` änderbar.
 
 ## Im Netz
 Adresse der Demo: https://schicht.jan.meldro.de (Jan 23.12.2026: „auf eine von meinen Subdomains“). Der DNS-Platzhalter
 `*.jan.meldro.de` zeigt schon auf den Server. Eingerichtet am 23.12.2026 als root mit `netz/einrichten.sh`: Dienst
 `schichtplan.service` (User agent, Port 8798, `--demo`), Block `netz/caddy-block` in der Caddyfile, Prüfung von außen.
-- Kein Passwort davor, Zugang ist der persönliche Link. Ohne Link zeigt die Seite nichts.
+- Ohne Anmeldung zeigt die Seite nichts außer den Feldern zum Anmelden.
 - Der Dienst liest den Code aus diesem Ordner: statisch/ wirkt sofort, Python nach `systemctl --user restart schichtplan`.
-  Jeder Neustart setzt die Demodaten zurück, die Links bleiben gleich.
+  Jeder Neustart der Demo setzt ihre Daten zurück, auch Zugänge und Passkeys. Das Passwort der Demo bleibt gleich.
+
+## Anmeldung
+- Ablauf: Leitung öffnet „···“, Team, und tippt neben dem Namen auf die Person mit Plus. Der Link (`/#e=…`) gilt einmal und 7 Tage,
+  verschickt wird er übers Teilen-Menü. Die Person richtet Face ID, Fingerabdruck oder Passkey ein oder wählt Nutzername und Passwort.
+  Danach meldet sie sich damit an. Unter „···“, Zugang kommt das jeweils andere dazu.
+- Handy weg oder Passwort vergessen: Leitung öffnet die Person, Kreispfeil, neuer Link. Der alte Zugang (auch Kalender-Link und alle
+  Geräte) endet, sobald der neue eingerichtet ist. Wer aus dem Team genommen wird, ist sofort abgemeldet.
+- Krone am Namen heißt: leitet diesen Betrieb. Vergeben und nehmen kann das jede Leitung des Betriebs, nur nicht bei sich selbst.
+  „Nur Leitung“ statt Vertragsart: plant mit, steht aber selbst nicht im Plan.
+- Einladen darf nur, wer alles leitet, was die Person leitet. Sonst käme die Café-Leitung über einen neuen Link an die Halle.
+- Kommt keine Leitung mehr hinein: `ssh agents-user 'cd "/home/agent/agenten/Schichtplan Welle" && .venv/bin/python app.py --einladen "NAME"'`
+- Technik (anmeldung.py): Einladung und Sitzung nur als Hash gespeichert, Passwörter mit scrypt, Passkey-Unterschrift prüft
+  openssl. Sitzung 30 Tage ab der letzten Nutzung, höchstens 180. Cookie `__Host-`, HttpOnly, SameSite=Strict. Schreiben nur mit
+  passendem Origin, weil alle Seiten unter meldro.de für den Browser zusammengehören. 10 Versuche je Name und 30 je Adresse in 15 Minuten.
+- Passkeys hängen an der Adresse (`ADRESSE` in app.py). Zieht die Seite um, braucht jede Person eine neue Einladung.
+
+## Umschalten auf echt
+1. In `~/.config/systemd/user/schichtplan.service` und netz/schichtplan.service die ExecStart-Zeile auf `app.py` ohne `--demo` und
+   ohne `--adresse` ändern, `StandardOutput=null` entfernen, dann `systemctl --user daemon-reload` und `restart schichtplan`.
+2. `app.py --einladen "NAME"` legt die erste Leitung für beide Betriebe an und gibt den Link aus.
+3. Diese Leitung legt Schichten der Woche und Team an, vergibt weitere Leitungen und lädt alle ein.
+Die Daten liegen in data/schichtplan.db. Der Server legt jeden Tag eine geprüfte Kopie in data/sicherung/ ab und behält 30. Klappt
+das nicht, bekommt Jan eine Meldung. Eine Kopie außerhalb des Servers gibt es noch nicht.
 - Solange der Dienst läuft, braucht eine Demo von Hand einen anderen Port, etwa `--port 8797`.
 - Zurück: `systemctl --user disable --now schichtplan`, als root /etc/caddy/Caddyfile.vor-schichtplan zurückkopieren und
   `systemctl reload caddy`. Vorher prüfen, ob in der Caddyfile seither etwas dazukam.
 
 ## Aufbau
-- app.py: Server (http.server, nur Bordmittel), Routen LESEN und SCHREIBEN, statische Dateien nur aus der Liste STATISCH
-- plan.py: Klasse Planer, alle Abläufe und Rechte. regeln.py: reine Prüfungen und Kosten. speicher.py: SQLite, Zugänge
+- app.py: Server (http.server, nur Bordmittel), Routen LESEN, SCHREIBEN, KONTO und TUER (ohne Anmeldung), tägliche Sicherung, statische Dateien nur aus der Liste STATISCH
+- plan.py: Klasse Planer, alle Abläufe und Rechte. regeln.py: reine Prüfungen und Kosten. speicher.py: SQLite, Sicherung.
+  anmeldung.py: Einladung, Passkey, Passwort, Sitzung
 - netz/: Dienst, Caddy-Block und Einrichtungsskript
 - kalender.py: Kalender-Abo je Person (nur lesen). demo.py: erfundene Daten
 - statisch/: eine Seite ohne Framework. Ziehen ist selbst gebaut (`ziehbar`, `hebe`, `suche`, `lasse` in app.js), weil das
@@ -63,12 +89,15 @@ Adresse der Demo: https://schicht.jan.meldro.de (Jan 23.12.2026: „auf eine von
 
 ## Entscheidungen
 - Dezember 2026, Jan: eigener Bau statt Shiftbase, eine Oberfläche für beide Betriebe.
-- Dezember 2026, Jan: keine iPhone-Kurzbefehle, persönlicher Link im Browser reicht.
+- Dezember 2026, Jan: keine iPhone-Kurzbefehle.
+- 23.12.2026, Jan: Leitung richtet Zugänge ein, danach Anmeldung per Face-Scan, Passkey oder Nutzername und Passwort. Die persönlichen
+  Dauer-Links sind damit abgeschafft.
 - Dezember 2026, Jan: Ziehen und Bedienung am Handy auf hohem Niveau.
 - Nicht gebaut: Warenwirtschaft, Stempeluhr, automatische Verteilung, Chat, Urlaubsverwaltung, Bewertung von Mitarbeitenden.
 
 ## Offene Punkte
-1. Echter Betrieb: Dienst ohne `--demo`, erste Leitung anlegen, Datensicherung für data/. Nur nach Jans Okay.
+1. Umschalten auf echt, nur nach Jans Okay. Vorher klären: Name der ersten Leitung und ob die Adresse so bleibt. Danach eine Kopie der
+   Daten außerhalb des Servers einrichten.
 2. Auf echten Handys weiter ausprobieren, vor allem Halten und Ziehen in Safari.
 3. Mit dem Betreiber klären: eine Firma oder zwei (Minijob-Grenze, Arbeitszeit), wer leitet welchen Betrieb, echte
    Schichten, Verträge und Löhne. Echte Daten nie ins Repo.

@@ -7,7 +7,6 @@ const MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "A
 const ARTEN = { minijob: "Minijob", werkstudent: "Werkstudent", sv: "Fest" };
 const ZEICHEN = { cafe: "tasse", halle: "griff" };
 
-let zugang = "";
 let ich = null;
 let sicht = { art: "", betrieb: "", montag: "", monat: null };
 let gewaehlt = null; // [erster, letzter] Tag, der im Monat gerade markiert ist
@@ -68,14 +67,14 @@ function melde(text) {
 async function ruf(pfad, daten) {
   let antwort, inhalt;
   try {
-    antwort = await fetch(`/api/${pfad}`, { method: daten ? "POST" : "GET", body: daten && JSON.stringify(daten), headers: { "X-Zugang": zugang } });
+    antwort = await fetch(`/api/${pfad}`, { method: daten ? "POST" : "GET", body: daten && JSON.stringify(daten) });
     inhalt = await antwort.json();
   } catch {
     melde("Keine Verbindung");
     throw new Error("Verbindung");
   }
   if (!antwort.ok) {
-    if (antwort.status === 401) ungueltig();
+    if (antwort.status === 401) anmeldeseite();
     else melde(inhalt.fehler);
     throw new Error(inhalt.fehler);
   }
@@ -125,11 +124,6 @@ async function teile(text) {
     try { await navigator.share({ text }); return true; } catch { return false; }
   }
   return window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener") !== undefined;
-}
-
-function ungueltig() {
-  if ($("blatt").open) zu();
-  zeige(h("main", { class: "leer" }, z("link"), h("h1", {}, "Link ungültig")));
 }
 
 const feld = (zeichen, name, werte, einheit, klasse = "") =>
@@ -544,7 +538,7 @@ function fensterBlatt() {
 function menue() {
   const punkt = (name, f) => h("button", { type: "button", onclick: f }, name);
   blatt(ich.leitet.find((b) => b.id === sicht.betrieb).name, h("div", { class: "menue" },
-    punkt("Team", teamBlatt), punkt("Schichten je Woche", vorlagenBlatt), punkt(`Eintragen ${kurz(woche.fenster.oeffnet.slice(0, 10))} bis ${kurz(woche.fenster.schliesst.slice(0, 10))}`, fensterBlatt), punkt(`Stunden ${monatsname(woche.monat)} als Tabelle`, exportiere)));
+    ich.vertrag && punkt("Meine Schichten", () => { zu(); sicht.art = "mein"; zeichne(); }), punkt("Team", teamBlatt), punkt("Schichten je Woche", vorlagenBlatt), punkt(`Eintragen ${kurz(woche.fenster.oeffnet.slice(0, 10))} bis ${kurz(woche.fenster.schliesst.slice(0, 10))}`, fensterBlatt), punkt(`Stunden ${monatsname(woche.monat)} als Tabelle`, exportiere), punkt("Zugang", kontoBlatt), punkt("Abmelden", abmelden)));
 }
 
 async function exportiere() {
@@ -559,29 +553,52 @@ async function teamBlatt() {
   const t = await ruf(`team?betrieb=${sicht.betrieb}`);
   blatt("Team", h("ul", { class: "zeilen" }, t.team.map((m) => h("li", { class: "zeile" },
     h("button", { type: "button", class: "zeile mensch haupttext", onclick: () => menschBlatt(m, t) },
-      h("span", { class: "name" }, m.name), h("span", { class: "klein leise" }, `${ARTEN[m.art]}, ${m.wochenstunden.toLocaleString("de-DE")} h, ${(m.lohn / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 })} €`)),
-    knopf("teilen", `Link an ${m.name} schicken`, () => teile(`Dein Schichtplan: ${location.origin}/#${m.zugang}`))))),
+      h("span", { class: "name" }, m.name, Boolean(m.leitung) && z("leitung")),
+      h("span", { class: "klein leise" }, m.art ? `${ARTEN[m.art]}, ${m.wochenstunden.toLocaleString("de-DE")} h, ${(m.lohn / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 })} €` : "Leitung")),
+    m.zugang !== "da" && m.einladbar && knopf(m.zugang ? "eingeladen" : "einladen", m.zugang ? `${m.name} ist eingeladen, noch einmal einladen` : `${m.name} einladen`, () => einladenBlatt(m))))),
   knopf("plus", "Person hinzufügen", () => menschBlatt({ name: "", art: "minijob", wochenstunden: 10, lohn: t.mindestlohn }, t)));
+}
+
+// Der Link gilt für eine einzige Einrichtung. Teilen ist ein eigener Tipp, sonst öffnet das iPhone das Teilen-Menü nicht
+async function einladenBlatt(m) {
+  const { code, bis } = await ruf("person/einladen", { betrieb: sicht.betrieb, id: m.id });
+  const link = `${location.origin}/#e=${code}`;
+  blatt(m.name, h("div", { class: "felder" }, feld("link", "Einladungslink", { readonly: true, value: link, onfocus: (e) => e.target.select() }, null, "breit"),
+    h("span", { class: "wechsel klein leise" }, z("uhr"), `1 × bis ${kurz(new Date(bis * 1000).toLocaleDateString("sv-SE"))}`),
+    knopf("kopieren", "Link kopieren", async (e) => {
+      const k = e.currentTarget;
+      try { await navigator.clipboard.writeText(link); k.replaceChildren(z("haken")); } catch { melde("Kopieren geht hier nicht"); }
+    }, { class: "knopf rechts-aus" }),
+    knopf("teilen", `Einladung an ${m.name} schicken`, () => teile(`${m.name}, hier richtest du deinen Zugang zum Schichtplan ein: ${link}`), { class: "knopf haupt" })));
 }
 
 function menschBlatt(m, t) {
   const el = {};
   const f = (k, ...rest) => { const x = feld(...rest); el[k] = x.querySelector("input"); return x; };
-  const speichern = () => tu("person", { betrieb: sicht.betrieb, id: m.id, name: el.name.value, art: el.art.value, wochenstunden: +el.stunden.value,
+  const speichern = () => el.art.value === "leitung" ? tu("person/nurleitung", { betrieb: sicht.betrieb, id: m.id ?? null, name: el.name.value }, teamBlatt) : tu("person", { betrieb: sicht.betrieb, id: m.id, name: el.name.value, art: el.art.value, wochenstunden: +el.stunden.value,
     lohn: Math.round(+el.lohn.value * 100), aufschlag: m.aufschlag ?? null, volljaehrig_ab: el.jung.value || null }, teamBlatt);
   el.jung = h("input", { type: "date", "aria-label": "Unter 18 bis, nur bei Minderjährigen", value: m.volljaehrig_ab || "" });
-  el.art = h("select", { "aria-label": "Vertragsart" }, Object.entries(ARTEN).map(([k, v]) => h("option", { value: k, selected: k === m.art }, v)));
+  el.art = h("select", { "aria-label": "Vertragsart" }, Object.entries(m.id && m.art ? ARTEN : { ...ARTEN, leitung: "Nur Leitung" }).map(([k, v]) => h("option", { value: k, selected: k === (m.art || "leitung") }, v)));
+  const vertrag = [
+    f("stunden", null, "Stunden pro Woche", { type: "number", min: 1, max: 48, step: 0.5, inputmode: "decimal", value: m.wochenstunden ?? 10 }, "h/Woche", "halb"),
+    f("lohn", null, "Stundenlohn", { type: "number", min: 1, step: 0.01, inputmode: "decimal", value: ((m.lohn ?? t.mindestlohn) / 100).toFixed(2) }, "€/h", "halb"),
+    h("label", { class: "feld breit" }, h("span", { class: "leise" }, "unter 18 bis"), el.jung)];
+  const passend = () => vertrag.forEach((x) => { x.hidden = el.art.value === "leitung"; });
+  el.art.addEventListener("change", passend);
+  passend();
   blatt(m.name || "Neu", [
     h("datalist", { id: "bekannt" }, t.bekannt.map((n) => h("option", { value: n }))),
     h("div", { class: "felder" },
       f("name", "person", "Name", { value: m.name, maxlength: 40, list: m.id ? false : "bekannt", autocomplete: "off" }, null, "breit"),
       h("label", { class: "feld halb" }, el.art),
-      f("stunden", null, "Stunden pro Woche", { type: "number", min: 1, max: 48, step: 0.5, inputmode: "decimal", value: m.wochenstunden }, "h/Woche", "halb"),
-      f("lohn", null, "Stundenlohn", { type: "number", min: 1, step: 0.01, inputmode: "decimal", value: (m.lohn / 100).toFixed(2) }, "€/h", "halb"),
-      h("label", { class: "feld breit" }, h("span", { class: "leise" }, "unter 18 bis"), el.jung),
+      vertrag,
       knopf("haken", "Speichern", speichern, { class: "knopf haupt rechts-aus" })),
-  ], m.id && knopf("neu", "Neuen Link vergeben, der alte gilt nicht mehr", () => tu("person/link", { betrieb: sicht.betrieb, id: m.id }, teamBlatt)),
-  m.id && knopf("muell", `${m.name} aus dem Team nehmen`, () => tu("person/entfernen", { betrieb: sicht.betrieb, id: m.id }, teamBlatt)));
+  ], m.zugang === "da" && m.einladbar && knopf("neu", `${m.name} neu einladen, danach gilt der alte Zugang nicht mehr`, () => einladenBlatt(m)),
+  m.id && m.art && !m.ich && knopf("leitung", `Leitet ${ich.leitet.find((b) => b.id === sicht.betrieb).name}`, () => tu("person/leitung", { betrieb: sicht.betrieb, id: m.id, an: !m.leitung }, async () => {
+    const neu = await ruf(`team?betrieb=${sicht.betrieb}`);
+    menschBlatt(neu.team.find((x) => x.id === m.id), neu);
+  }), { "aria-pressed": Boolean(m.leitung) }),
+  m.id && !m.ich && knopf("muell", `${m.name} aus dem Team nehmen`, () => tu("person/entfernen", { betrieb: sicht.betrieb, id: m.id }, teamBlatt)));
 }
 
 async function vorlagenBlatt() {
@@ -625,7 +642,7 @@ function monatsraster(m, speichere) {
     const nicht = e && e[0] === null;
     const zustand = nicht ? "kann nicht" : e ? `kann ${nurzeit(...e)}` : "kann";
     const vorbei = tag < m.heute;
-    const el = h(m.darf ? "button" : "div", { type: m.darf && "button", "data-tag": tag, "data-f": `t-${tag}`, disabled: m.darf && vorbei, "aria-pressed": m.darf && "false",
+    const el = h(m.darf ? "button" : "div", { type: m.darf && "button", "data-tag": tag, "data-f": `t-${tag}`, disabled: m.darf && vorbei, "aria-pressed": m.darf ? "false" : null,
       role: m.darf ? false : "img", title: `${kurz(tag)}: ${zustand}`, "aria-label": `${kurz(tag)}: ${[zustand, ...schichten.map((s) => `${s.name} ${spanne(s.von, s.bis)}`)].join(", ")}`,
       class: `zelle ${nicht ? "nicht" : ""} ${vorbei ? "vorbei" : ""} ${tag === m.heute ? "heute" : ""}` },
     h("span", { class: "nr" }, String(+tag.slice(8))),
@@ -713,8 +730,10 @@ async function zeichneMein() {
 
   const kopf = h("header", {}, h("div", { class: "leiste schmal" },
     h("span", { class: "leise" }, m.name),
-    h("div", { class: "gruppe rechts" }, ich.leitet.length > 0 && knopf("person", "Zur Planung", () => { sicht.art = "woche"; merke(); zeichne(); }),
-      knopf("kalender", "In meinen Kalender", kalenderAbo, { "data-f": "abo" })),
+    h("div", { class: "gruppe rechts" }, ich.leitet.length > 0 && knopf("woche", "Zur Planung", () => { sicht.art = "woche"; merke(); zeichne(); }),
+      knopf("kalender", "In meinen Kalender", kalenderAbo, { "data-f": "abo" }),
+      knopf("mehr", "Mehr", () => blatt(m.name, h("div", { class: "menue" }, h("button", { type: "button", onclick: kontoBlatt }, "Zugang"), h("button", { type: "button", onclick: abmelden }, "Abmelden"))),
+        { "data-f": "mehr", "aria-haspopup": "dialog" })),
     h("div", { class: "blaettern" }, knopf("links", "Monat davor", () => blaettern(stelle - 1), { disabled: stelle < 1, "data-f": "davor" }),
       h("div", { class: "titel" }, h("h1", {}, monatsname(m.monat))), knopf("rechts", "Monat danach", () => blaettern(stelle + 1), { disabled: stelle < 0 || stelle > 2, "data-f": "danach" }))));
 
@@ -748,6 +767,128 @@ function kalenderAbo() {
   else location.href = `webcal://${ziel}`;
 }
 
+// --- Anmeldung ------------------------------------------------------------------------------------------------
+// Einmal einrichten mit dem Einladungslink, danach mit Passkey (Face ID, Fingerabdruck) oder Nutzername und Passwort
+
+const ausText = (text) => Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
+const alsText = (puffer) => btoa(String.fromCharCode(...new Uint8Array(puffer))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+const PASSKEY = Boolean(window.PublicKeyCredential && navigator.credentials);
+const GESICHT = /iPhone|iPad/.test(navigator.userAgent) ? "gesicht" : "finger"; // was das Gerät gleich vermutlich sehen will
+
+// Fragen liegen schon bereit, wenn getippt wird: Safari zeigt Face ID nur direkt nach dem Tippen. Nach 4 Minuten kommt eine neue
+function bereit(hole, da) {
+  let frage = da && { am: Date.now(), wert: da };
+  const frisch = async () => { frage = { am: Date.now(), wert: await hole() }; return frage.wert; };
+  if (!frage) frisch().catch(() => {});
+  return async () => (frage && Date.now() - frage.am < 240000 ? frage.wert : frisch());
+}
+
+// Abgebrochen ist kein Fehler, dann passiert einfach nichts
+async function geraet(tun) {
+  try { return await tun(); } catch (e) {
+    if (e.name === "InvalidStateError") melde("Passkey ist schon eingerichtet");
+    else if (e.name !== "NotAllowedError" && e.name !== "AbortError") { melde("Passkey geht hier nicht"); }
+    return null;
+  }
+}
+
+const passkeyNeu = (f) => geraet(async () => {
+  const k = await navigator.credentials.create({ publicKey: {
+    rp: { id: f.rp, name: "Schichtplan" }, user: { id: ausText(f.handle), name: f.anzeige, displayName: f.anzeige }, challenge: ausText(f.frage),
+    pubKeyCredParams: [-7, -257].map((alg) => ({ type: "public-key", alg })), excludeCredentials: f.vorhanden.map((id) => ({ type: "public-key", id: ausText(id) })),
+    authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" }, attestation: "none", timeout: 120000 } });
+  return { id: alsText(k.rawId), schluessel: alsText(k.response.getPublicKey()), daten: alsText(k.response.getAuthenticatorData()), client: alsText(k.response.clientDataJSON) };
+});
+
+const passkeyHolen = (f) => geraet(async () => {
+  const k = await navigator.credentials.get({ publicKey: { challenge: ausText(f.frage), rpId: f.rp, userVerification: "required", timeout: 120000 } });
+  return { id: alsText(k.rawId), daten: alsText(k.response.authenticatorData), client: alsText(k.response.clientDataJSON), signatur: alsText(k.response.signature) };
+});
+
+// Großes Gesicht oder Finger, darunter Nutzername und Passwort. Für neue Passwörter füllt sich der Strich bis zur Mindestlänge
+function zugangsfelder({ nutzer = "", neu, hat = {}, name, mitPasskey, mitPasswort }) {
+  let laeuft = false;
+  const einmal = (tun) => async () => {
+    if (laeuft) return;
+    laeuft = true;
+    try { await tun(); } catch (e) { if (e instanceof TypeError) throw e; } finally { laeuft = false; }
+  };
+  const wort = h("input", { type: "password", name: "password", "aria-label": "Passwort", placeholder: hat.passwort ? "••••••••••" : neu ? "Neues Passwort" : "Passwort", autocomplete: neu ? "new-password" : "current-password", required: true, minlength: neu ? 10 : false, maxlength: 200 });
+  const auge = knopf("auge", "Passwort zeigen", () => {
+    const offen = wort.type === "password";
+    wort.type = offen ? "text" : "password";
+    auge.setAttribute("aria-pressed", String(offen));
+    auge.replaceChildren(z(offen ? "auge-aus" : "auge"));
+  }, { "aria-pressed": "false" });
+  const strich = neu && h("span", { class: "balken", "--voll": "0%" }, h("i"));
+  if (strich) wort.addEventListener("input", () => strich.style.setProperty("--voll", `${Math.min(100, wort.value.length * 10)}%`));
+  const nutzerfeld = h("input", { name: "username", "aria-label": "Nutzername", placeholder: "Nutzername", value: nutzer, autocomplete: "username", autocapitalize: "none", autocorrect: "off", spellcheck: "false", required: true, minlength: 3, maxlength: 60 });
+  return [
+    PASSKEY && mitPasskey && h("button", { type: "button", class: `gesicht ${hat.passkey ? "da" : ""}`, title: name, "aria-label": name, "data-f": "gesicht", onclick: einmal(mitPasskey) }, z(GESICHT), hat.passkey && h("span", { class: "marke" }, z("haken"))),
+    h("form", { class: "zugang", onsubmit: (e) => { e.preventDefault(); einmal(() => mitPasswort({ name: nutzerfeld.value, passwort: wort.value }))(); } },
+      h("label", { class: "feld breit" }, z("person"), nutzerfeld), h("div", { class: "feld breit wort" }, z("schloss"), wort, auge, strich),
+      h("button", { class: "knopf", title: neu ? "Mit Passwort einrichten" : "Anmelden", "aria-label": neu ? "Mit Passwort einrichten" : "Anmelden", "data-f": "passwort" }, z("haken"))),
+  ];
+}
+
+function anmeldefelder(fertig) {
+  const frage = bereit(() => ruf("anmelden/frage", {}));
+  return zugangsfelder({
+    name: "Anmelden mit Gesicht, Fingerabdruck oder Passkey",
+    mitPasskey: async () => {
+      const f = await frage(), antwort = await passkeyHolen(f);
+      if (!antwort) return;
+      try { await ruf("anmelden/passkey", antwort); } catch (e) {
+        // Den Passkey gibt es hier nicht mehr: Das Gerät soll ihn auch nicht mehr anbieten
+        if (e.message === "Passkey unbekannt") PublicKeyCredential.signalUnknownCredential?.({ rpId: f.rp, credentialId: antwort.id }).catch(() => {});
+        throw e;
+      }
+      await fertig();
+    },
+    mitPasswort: async (d) => { await ruf("anmelden/passwort", d); await fertig(); },
+  });
+}
+
+function anmeldeseite() {
+  if ($("blatt").open) zu();
+  ich = null;
+  document.title = "Schichtplan";
+  if (!document.querySelector("#app .tuer")) zeige(h("main", { class: "tuer" }, h("h1", {}, "Schichtplan"), anmeldefelder(start)));
+}
+
+async function einrichten(code) {
+  let e;
+  try { e = await ruf("einladung", { code }); } catch (f) {
+    if (f.message !== "Verbindung") { history.replaceState(null, "", "/"); start(); }
+    return;
+  }
+  const frage = bereit(() => ruf("einladung", { code }), e);
+  const fertig = () => { history.replaceState(null, "", "/"); return start(); };
+  document.title = "Schichtplan";
+  zeige(h("main", { class: "tuer" }, h("div", {}, h("h1", {}, e.name), h("p", { class: "leise" }, e.betriebe.join(" und "))), zugangsfelder({
+    nutzer: e.nutzer, neu: true, name: "Einrichten mit Gesicht, Fingerabdruck oder Passkey",
+    mitPasskey: async () => { const p = await passkeyNeu(await frage()); if (p) { await ruf("einladung/passkey", { code, ...p }); await fertig(); } },
+    mitPasswort: async (d) => { await ruf("einladung/passwort", { code, ...d }); await fertig(); },
+  })));
+}
+
+// Eigener Zugang: Passkey dazu, Passwort setzen oder ändern. Liegt die Anmeldung länger zurück, erst noch einmal anmelden
+async function kontoBlatt() {
+  const k = await ruf("konto", {});
+  if (!k.frisch) return blatt("Zugang", h("div", { class: "tuer klein-tuer" }, anmeldefelder(async () => { ich = await ruf("ich"); await kontoBlatt(); zeichne(); })));
+  const frage = bereit(() => ruf("konto", {}), k);
+  return blatt("Zugang", h("div", { class: "tuer klein-tuer" }, zugangsfelder({
+    nutzer: k.nutzer, neu: true, hat: { passkey: k.passkeys > 0, passwort: k.passwort }, name: k.passkeys ? "Eingerichtet, noch einen Passkey hinzufügen" : "Gesicht, Fingerabdruck oder Passkey einrichten",
+    mitPasskey: async () => { const p = await passkeyNeu(await frage()); if (p) { await ruf("konto/passkey", p); await kontoBlatt(); } },
+    mitPasswort: async (d) => { await ruf("konto/passwort", d); zu(); },
+  })));
+}
+
+async function abmelden() {
+  try { await ruf("abmelden", {}); } catch { return; }
+  anmeldeseite();
+}
+
 // --- Start ----------------------------------------------------------------------------------------------------
 
 const speicher = { lies: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, setze: (k, v) => { try { localStorage.setItem(k, v); } catch { /* privates Fenster */ } } };
@@ -763,10 +904,8 @@ async function zeichne() {
 }
 
 async function start() {
-  zugang = decodeURIComponent(location.hash.slice(1)) || speicher.lies("zugang") || "";
-  if (!zugang) return ungueltig();
+  if (location.hash.startsWith("#e=")) return einrichten(location.hash.slice(3));
   try { ich = await ruf("ich"); } catch { return; }
-  speicher.setze("zugang", zugang);
   document.title = `Schichtplan ${ich.name}`;
   const heute = (await ruf("mein")).heute;
   const gemerkt = speicher.lies("betrieb");

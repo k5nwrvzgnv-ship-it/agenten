@@ -13,7 +13,7 @@ from calendar import monthrange
 from datetime import date, datetime, timedelta
 
 import regeln
-from speicher import schreiben
+from speicher import schreiben, zugang_beenden
 
 MONATE = ("Januar Februar März April Mai Juni Juli August September Oktober November Dezember").split()
 TAGE = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
@@ -232,14 +232,35 @@ class Planer:
     # --- Plan der Leitung -----------------------------------------------------------------------------------------
 
     def _fuellen(self, betrieb: str, monat: str, vorlage: int | None = None) -> None:
-        erster, letzter = grenzen(monat)
         for v in self._alle("SELECT * FROM vorlage WHERE betrieb = ? AND (? IS NULL OR id = ?)", betrieb, vorlage, vorlage):
-            bedarf = json.loads(v["bedarf"])
-            for n in range(letzter.day):
-                tag = erster + timedelta(days=n)
-                for _ in range(bedarf[tag.weekday()] if tag >= self.heute else 0):
-                    self.db.execute("INSERT INTO schicht (betrieb, tag, name, von, bis, pause) VALUES (?,?,?,?,?,?)",
-                                    (betrieb, tag.isoformat(), v["name"], v["von"], v["bis"], v["pause"]))
+            self._vorlage_anwenden(v, json.loads(v["bedarf"]), monat)
+
+    def _vorlage_anwenden(self, v, bedarf: list[int], monat: str) -> None:
+        """Bringt die Schichten einer Vorlage im Monat auf den Bedarf. Angefasst werden nur leere, die noch niemand geändert hat:
+        Besetzte, verschobene und von Hand gelöschte zählen mit, bleiben aber, wie sie sind."""
+        erster, letzter = grenzen(monat)
+        da: dict[str, list] = {}
+        for z in self._alle("""SELECT s.id, s.tag, s.person IS NULL AND s.weg = 0 AND s.p_tag IS NULL
+                                      AND NOT EXISTS (SELECT 1 FROM protokoll p WHERE p.was = 'schicht' AND p.schicht = s.id) AS frei
+                               FROM schicht s WHERE s.vorlage = ? AND s.tag BETWEEN ? AND ? ORDER BY s.id""", v["id"], erster.isoformat(), letzter.isoformat()):
+            da.setdefault(z["tag"], []).append(z)
+        for n in range(letzter.day):
+            tag = erster + timedelta(days=n)
+            if tag < self.heute:
+                continue
+            hier = da.get(tag.isoformat(), [])
+            frei = [z["id"] for z in hier if z["frei"]]
+            offen = max(0, bedarf[tag.weekday()] - (len(hier) - len(frei)))
+            for nummer in frei[:offen]:
+                self.db.execute("UPDATE schicht SET name = ?, von = ?, bis = ?, pause = ? WHERE id = ?", (v["name"], v["von"], v["bis"], v["pause"], nummer))
+            for nummer in frei[offen:]:
+                self.db.execute("DELETE FROM schicht WHERE id = ?", (nummer,))
+            for _ in range(offen - len(frei)):
+                self.db.execute("INSERT INTO schicht (betrieb, tag, name, von, bis, pause, vorlage) VALUES (?,?,?,?,?,?,?)",
+                                (v["betrieb"], tag.isoformat(), v["name"], v["von"], v["bis"], v["pause"], v["id"]))
+
+    def _offene_monate(self, betrieb: str) -> list[str]:
+        return [z["monat"] for z in self._alle("SELECT monat FROM plan WHERE betrieb = ? AND veroeffentlicht IS NULL AND monat >= ?", betrieb, monat_von(self.heute))]
 
     def _monat_sicherstellen(self, wer: int, betrieb: str, monat: str) -> None:
         """Ein neuer Monat füllt sich beim ersten Ansehen selbst mit den leeren Schichten der Vorlagen."""
@@ -668,8 +689,10 @@ class Planer:
         self._nur_leitung(wer, betrieb)
         return {
             "team": [dict(z) for z in self._alle(
-                """SELECT p.id, p.name, p.volljaehrig_ab, p.link, v.art, v.wochenstunden, v.lohn, v.aufschlag FROM vertrag v
-                   JOIN person p ON p.id = v.person WHERE v.betrieb = ? AND v.aktiv = 1 ORDER BY p.name COLLATE NOCASE""", betrieb)],
+                """SELECT p.id, p.name, p.volljaehrig_ab, v.art, v.wochenstunden, v.lohn, v.aufschlag, l.person IS NOT NULL AS leitung
+                   FROM person p LEFT JOIN vertrag v ON v.person = p.id AND v.betrieb = ? AND v.aktiv = 1
+                   LEFT JOIN leitung l ON l.person = p.id AND l.betrieb = ?
+                   WHERE p.aktiv = 1 AND (v.person IS NOT NULL OR l.person IS NOT NULL) ORDER BY p.name COLLATE NOCASE""", betrieb, betrieb)],
             "bekannt": [z["name"] for z in self._alle(
                 """SELECT name FROM person WHERE aktiv = 1 AND id NOT IN (SELECT person FROM vertrag WHERE betrieb = ? AND aktiv = 1)
                    ORDER BY name COLLATE NOCASE""", betrieb)],
@@ -702,7 +725,7 @@ class Planer:
                     raise Fehler("Den Namen gibt es schon")
             elif person is None:
                 person = self.db.execute("INSERT INTO person (name) VALUES (?)", (name,)).lastrowid
-            elif not self._eins("SELECT 1 FROM vertrag WHERE person = ? AND betrieb = ?", person, betrieb):
+            elif not self._eins("SELECT 1 FROM vertrag WHERE person = ? AND betrieb = ?", person, betrieb) and not self.leitet(person, betrieb):
                 raise Fehler("Person gehört nicht zum Team", 404)
             elif gleich is not None and gleich["id"] != person:
                 raise Fehler("Den Namen gibt es schon")
@@ -713,30 +736,79 @@ class Planer:
         return person
 
     def person_entfernen(self, wer: int, betrieb: str, person: int) -> None:
+        """Endet damit alles, was die Person hier hatte, ist sie sofort abgemeldet."""
         self._nur_leitung(wer, betrieb)
+        if person == wer:
+            raise Fehler("Das geht nicht bei dir selbst")
         with schreiben(self.db):
             if self._eins("SELECT 1 FROM schicht WHERE betrieb = ? AND tag >= ? AND weg = 0 AND person = ?", betrieb, self.heute.isoformat(), person):
                 raise Fehler("Ist noch eingeteilt")
             self.db.execute("UPDATE vertrag SET aktiv = 0 WHERE betrieb = ? AND person = ?", (betrieb, person))
-            self.db.execute("""UPDATE person SET aktiv = 0 WHERE id = ? AND id NOT IN (SELECT person FROM vertrag WHERE aktiv = 1)
-                               AND id NOT IN (SELECT person FROM leitung)""", (person,))
+            self.db.execute("DELETE FROM leitung WHERE person = ? AND betrieb = ?", (person, betrieb))
+            self._verabschieden(person)
             self._protokoll(wer, betrieb, "person", vorher={"person": person})
 
-    def link_erneuern(self, wer: int, betrieb: str, person: int) -> None:
-        """Alter Link und alter Kalender gelten danach nicht mehr."""
+    def leitung_setzen(self, wer: int, betrieb: str, person: int, an: bool) -> None:
+        """Wer leitet, plant, sieht Löhne und lädt ein. Sich selbst kann das niemand nehmen, so bleibt immer jemand übrig."""
         self._nur_leitung(wer, betrieb)
-        if not self._eins("SELECT 1 FROM vertrag WHERE person = ? AND betrieb = ? AND aktiv = 1", person, betrieb):
-            raise Fehler("Person gehört nicht zum Team", 404)
+        if person == wer:
+            raise Fehler("Das geht nicht bei dir selbst")
         with schreiben(self.db):
-            self.db.execute("UPDATE person SET link = link + 1 WHERE id = ?", (person,))
-            self._protokoll(wer, betrieb, "link", nachher=person)
+            if an:
+                if not self._eins("SELECT 1 FROM vertrag v JOIN person p ON p.id = v.person WHERE v.person = ? AND v.betrieb = ? AND v.aktiv = 1 AND p.aktiv = 1", person, betrieb):
+                    raise Fehler("Person gehört nicht zum Team", 404)
+                self.db.execute("INSERT OR IGNORE INTO leitung VALUES (?,?)", (person, betrieb))
+            else:
+                self.db.execute("DELETE FROM leitung WHERE person = ? AND betrieb = ?", (person, betrieb))
+                self._verabschieden(person)
+            self._protokoll(wer, betrieb, "leitung", nachher={"person": person, "an": bool(an)})
+
+    def leitung_ohne_vertrag(self, wer: int, betrieb: str, name: str, person: int | None = None) -> int:
+        """Leitet, steht aber selbst nicht im Plan: kein Vertrag, keine Stunden, kein Lohn."""
+        self._nur_leitung(wer, betrieb)
+        name = _text(name, "Name")
+        with schreiben(self.db):
+            gleich = next((z["id"] for z in self._alle("SELECT id, name FROM person WHERE aktiv = 1") if z["name"].casefold() == name.casefold()), None)
+            if person is not None:
+                if not self.leitet(person, betrieb):
+                    raise Fehler("Person gehört nicht zum Team", 404)
+                if gleich not in (None, person):
+                    raise Fehler("Den Namen gibt es schon")
+                self.db.execute("UPDATE person SET name = ? WHERE id = ?", (name, person))
+            else:
+                person = gleich or self.db.execute("INSERT INTO person (name) VALUES (?)", (name,)).lastrowid
+                self.db.execute("INSERT OR IGNORE INTO leitung VALUES (?,?)", (person, betrieb))
+            self._protokoll(wer, betrieb, "leitung", nachher={"person": person, "an": True})
+        return person
+
+    def _verabschieden(self, person: int) -> None:
+        """Ohne Vertrag und ohne Leitung ist niemand mehr dabei: sofort abgemeldet, Zugang gelöscht."""
+        if self.db.execute("""UPDATE person SET aktiv = 0 WHERE id = ? AND id NOT IN (SELECT person FROM vertrag WHERE aktiv = 1)
+                              AND id NOT IN (SELECT person FROM leitung)""", (person,)).rowcount:
+            zugang_beenden(self.db, person)
+
+    def einladbar(self, wer: int, person: int) -> bool:
+        """Mit einer Einladung bekommt man den Zugang der Person. Darum nur, wer alles leitet, was die Person selbst leitet."""
+        return person != wer and not self._eins(
+            "SELECT 1 FROM leitung WHERE person = ? AND betrieb NOT IN (SELECT betrieb FROM leitung WHERE person = ?)", person, wer)
+
+    def einladen(self, wer: int, betrieb: str, person: int) -> None:
+        """Prüft die Rechte und hält die Einladung fest. Den Link selbst macht anmeldung.py."""
+        self._nur_leitung(wer, betrieb)
+        if not self._eins("""SELECT 1 FROM person WHERE id = ? AND aktiv = 1 AND id IN (SELECT person FROM vertrag WHERE betrieb = ? AND aktiv = 1
+                             UNION SELECT person FROM leitung WHERE betrieb = ?)""", person, betrieb, betrieb):
+            raise Fehler("Person gehört nicht zum Team", 404)
+        if not self.einladbar(wer, person):
+            raise Fehler("Kein Zugriff", 403)
+        with schreiben(self.db):
+            self._protokoll(wer, betrieb, "einladung", nachher=person)
 
     def vorlagen(self, wer: int, betrieb: str) -> list[dict]:
         self._nur_leitung(wer, betrieb)
         return [{**dict(z), "bedarf": json.loads(z["bedarf"])} for z in self._alle("SELECT * FROM vorlage WHERE betrieb = ? ORDER BY von, bis, id", betrieb)]
 
     def vorlage_speichern(self, wer: int, betrieb: str, d: dict) -> int:
-        """Eine neue Vorlage füllt auch schon angelegte, noch nicht veröffentlichte Monate. Ändern wirkt ab dem nächsten."""
+        """Neu oder geändert: Wirkt auch in schon angelegten Monaten, solange sie nicht veröffentlicht sind."""
         self._nur_leitung(wer, betrieb)
         name, zeiten, bedarf = _text(d.get("name"), "Name"), _zeiten(d.get("von"), d.get("bis"), d.get("pause")), d.get("bedarf")
         if not isinstance(bedarf, list) or len(bedarf) != 7:
@@ -747,18 +819,21 @@ class Planer:
             if d.get("id") is None:
                 nummer = self.db.execute("INSERT INTO vorlage (betrieb, name, von, bis, pause, bedarf) VALUES (?,?,?,?,?,?)",
                                          (betrieb, name, *zeiten, json.dumps(bedarf))).lastrowid
-                for z in self._alle("SELECT monat FROM plan WHERE betrieb = ? AND veroeffentlicht IS NULL", betrieb):
-                    self._fuellen(betrieb, z["monat"], nummer)
             else:
                 nummer = d["id"]
                 self.db.execute("UPDATE vorlage SET name = ?, von = ?, bis = ?, pause = ?, bedarf = ? WHERE id = ? AND betrieb = ?",
                                 (name, *zeiten, json.dumps(bedarf), nummer, betrieb))
+            for monat in self._offene_monate(betrieb):
+                self._fuellen(betrieb, monat, nummer)
             self._protokoll(wer, betrieb, "vorlage", nachher=[nummer, name, *zeiten, bedarf])
         return nummer
 
     def vorlage_loeschen(self, wer: int, betrieb: str, nummer: int) -> None:
         self._nur_leitung(wer, betrieb)
         with schreiben(self.db):
+            for v in self._alle("SELECT * FROM vorlage WHERE id = ? AND betrieb = ?", nummer, betrieb):
+                for monat in self._offene_monate(betrieb):
+                    self._vorlage_anwenden(v, [0] * 7, monat)
             self.db.execute("DELETE FROM vorlage WHERE id = ? AND betrieb = ?", (nummer, betrieb))
             self._protokoll(wer, betrieb, "vorlage", vorher=nummer)
 

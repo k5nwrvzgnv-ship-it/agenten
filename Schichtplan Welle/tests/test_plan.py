@@ -254,6 +254,64 @@ class Planen(Fall):
         self.schicht()
         self.scheitert(409, self.p.person_entfernen, CHEF, "cafe", MIRA)
 
+    def test_vorlage_aendern_wirkt_im_offenen_monat(self):
+        tag, je_tag = "2027-02-06", lambda: [(z["name"], z["von"], z["person"]) for z in self.db.execute(  # noqa: E731
+            "SELECT * FROM schicht WHERE tag = '2027-02-06' AND weg = 0 ORDER BY id")]
+        v = {"name": "Schicht", "von": 540, "bis": 900, "bedarf": [0] * 7}
+        v["id"] = self.p.vorlage_speichern(CHEF, "cafe", v)
+        self.p.woche(CHEF, "cafe", tag)  # legt den Monat an, noch ohne Bedarf
+        self.assertEqual(je_tag(), [])
+        for n in (1, 2, 3, 0, 2):  # wie beim Durchtippen
+            self.p.vorlage_speichern(CHEF, "cafe", {**v, "bedarf": [n] * 7})
+            self.assertEqual(len(je_tag()), n)
+        erste, zweite = [z["id"] for z in self.db.execute("SELECT id FROM schicht WHERE tag = ? ORDER BY id", (tag,))]
+        self.p.aendern(CHEF, erste, {"person": MIRA})
+        self.p.vorlage_speichern(CHEF, "cafe", {**v, "name": "Früh", "von": 480, "bedarf": [2] * 7})
+        self.assertEqual(je_tag(), [("Schicht", 540, MIRA), ("Früh", 480, None)])  # die besetzte bleibt, wie sie ist
+        self.p.aendern(CHEF, zweite, {"weg": True})
+        self.p.vorlage_speichern(CHEF, "cafe", {**v, "name": "Früh", "von": 480, "bis": 840, "bedarf": [2] * 7})
+        self.assertEqual(je_tag(), [("Schicht", 540, MIRA)])  # von Hand gelöscht heißt gelöscht
+        self.p.rueckgaengig(CHEF, "cafe")
+        self.p.veroeffentlichen(CHEF, "cafe", "2027-02")
+        vorher = je_tag()
+        self.p.vorlage_speichern(CHEF, "cafe", {**v, "bedarf": [4] * 7})
+        self.assertEqual(je_tag(), vorher)
+        self.p.woche(CHEF, "cafe", "2027-03-03")
+        maerz = lambda: self.db.execute("SELECT COUNT(*) FROM schicht WHERE tag LIKE '2027-03-%'").fetchone()[0]  # noqa: E731
+        self.assertEqual(maerz(), 31 * 4)
+        self.p.vorlage_loeschen(CHEF, "cafe", v["id"])
+        self.assertEqual((maerz(), je_tag()), (0, vorher))
+
+    def test_leitung_vergeben_und_nehmen(self):
+        self.scheitert(403, self.p.leitung_setzen, MIRA, "cafe", JONAS, True)
+        self.scheitert(404, self.p.leitung_setzen, CHEF, "cafe", FREMD, True)
+        self.p.leitung_setzen(CHEF, "cafe", MIRA, True)
+        self.assertTrue(self.p.leitet(MIRA, "cafe"))
+        self.assertFalse(self.p.leitet(MIRA, "halle"))
+        self.assertEqual({m["name"] for m in self.p.team(MIRA, "cafe")["team"] if m["leitung"]}, {"Chefin", "Mira"})
+        self.scheitert(409, self.p.leitung_setzen, MIRA, "cafe", MIRA, False)
+        self.scheitert(409, self.p.person_entfernen, MIRA, "cafe", MIRA)
+        self.p.leitung_setzen(CHEF, "cafe", MIRA, False)
+        self.scheitert(403, self.p.team, MIRA, "cafe")
+        self.assertEqual(self.db.execute("SELECT aktiv FROM person WHERE id = ?", (MIRA,)).fetchone()[0], 1)
+
+    def test_leitung_ohne_vertrag(self):
+        nr = self.p.leitung_ohne_vertrag(CHEF, "cafe", "Olga")
+        self.assertEqual([(m["art"], m["leitung"]) for m in self.p.team(CHEF, "cafe")["team"] if m["id"] == nr], [(None, 1)])
+        self.assertNotIn("Olga", [m["name"] for m in self.p.woche(CHEF, "cafe", "2027-02-01")["team"]])
+        self.scheitert(409, self.p.leitung_ohne_vertrag, CHEF, "cafe", "mira", nr)
+        self.p.person_entfernen(CHEF, "cafe", nr)
+        self.assertEqual(self.db.execute("SELECT aktiv FROM person WHERE id = ?", (nr,)).fetchone()[0], 0)
+
+    def test_einladen_nur_wen_man_ganz_leitet(self):
+        self.p.einladen(CHEF, "cafe", MIRA)
+        self.scheitert(403, self.p.einladen, MIRA, "cafe", JONAS)
+        self.scheitert(404, self.p.einladen, CHEF, "cafe", FREMD)
+        self.scheitert(403, self.p.einladen, CHEF, "cafe", CHEF)
+        # Mira leitet die Halle: Die Café-Leitung käme über eine Einladung an deren Löhne
+        self.um(NACHHER).leitung_setzen(9, "halle", MIRA, True)
+        self.scheitert(403, self.p.einladen, CHEF, "cafe", MIRA)
+
     def test_export(self):
         self.schicht()
         self.schicht("2027-02-07", person=None)

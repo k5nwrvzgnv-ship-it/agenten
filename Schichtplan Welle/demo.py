@@ -1,5 +1,6 @@
 """Erfundene Daten zum Ausprobieren und für Tests. Keine echten Personen."""
 
+import secrets
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -21,11 +22,19 @@ TEAM = [  # Name, Betriebe, Vertrag, Wochenstunden, Lohn in Cent, volljährig ab
 ]
 
 
-def anlegen(pfad: Path) -> dict[str, int]:
+OHNE_ZUGANG = ("Emil", "Hanne")  # zum Ausprobieren der Einladung
+
+
+def anlegen(pfad: Path, geheim: str | None = None) -> dict[str, int]:
+    """geheim: Hash des Passworts, mit dem sich alle bis auf OHNE_ZUGANG anmelden können, Nutzername ist der Vorname."""
     for endung in ("", "-wal", "-shm"):
         Path(str(pfad) + endung).unlink(missing_ok=True)
     db = speicher.einrichten(pfad)
     ids = fuellen(db)
+    if geheim:
+        for name, person in ids.items():
+            if name not in OHNE_ZUGANG:
+                db.execute("INSERT INTO konto (person, handle, name, passwort) VALUES (?,?,?,?)", (person, secrets.token_bytes(16), name.casefold(), geheim))
     db.close()
     return ids
 

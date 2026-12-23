@@ -1,5 +1,5 @@
 
-# Schichtplan (Demo). Kein Passwort davor: Zugang ist der persönliche Link, ohne ihn zeigt die Seite nichts.
+# Schichtplan. Kein Passwort davor: Die Anmeldung macht die App selbst, ohne sie zeigt die Seite nichts.
 schicht.jan.meldro.de {
 	request_body {
 		max_size 100KB
