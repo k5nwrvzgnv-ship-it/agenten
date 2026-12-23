@@ -5,11 +5,11 @@ Gemeinsamer Schichtplan für ein Café und eine Boulderhalle mit einer Buchhaltu
 Das Team trägt ein, wann es nicht kann, die Leitung teilt ein und veröffentlicht, danach wird nur noch getauscht.
 
 ## Stand (23.12.2026)
-- Die Demo mit erfundenen Daten läuft unter https://schicht.jan.meldro.de (Abschnitt „Im Netz“). Noch keine echten Daten.
+- Echter Betrieb unter https://schicht.jan.meldro.de seit 23.12.2026 (Jan: „Ja, umschalten“). Erste Leitung ist Jan, für beide
+  Betriebe. Datenbank war beim Start leer.
 - Erste Rückmeldung aus dem Ausprobieren eingebaut (23.12.2026): Eintragen markiert erst und speichert danach, Vorschläge
   stehen unter jedem Tag.
-- Anmeldung für das Team ist gebaut (Jan 23.12.2026, Abschnitt „Anmeldung“). Der echte Betrieb ist vorbereitet und mit leerer
-  Datenbank durchgespielt, umgeschaltet wird erst nach Jans Okay (Abschnitt „Umschalten auf echt“).
+- Anmeldung für das Team ist gebaut (Jan 23.12.2026, Abschnitt „Anmeldung“).
 - Geprüft: Tests (Regeln, Abläufe, Rechte, Anmeldung mit nachgebautem Passkey), Bedienung mit simulierten Fingergesten in Chromium bei 390 px und mit Maus
   bei 1440 px, hell und dunkel, axe ohne Befund (außer dem blassen Original, während man es zieht).
 - Nicht geprüft: Face ID und Ziehen auf einem echten iPhone oder Android-Gerät, echte Verträge, Kalender-Abo auf einem Handy.
@@ -19,12 +19,14 @@ Das Team trägt ein, wann es nicht kann, die Leitung teilt ein und veröffentlic
 Nutzernamen und Passwort aus. Emil und Hanne haben noch keinen Zugang, an ihnen lässt sich die Einladung ausprobieren. Februar ist in Planung, für März ist das Eintragen offen. Port 8798, nur 127.0.0.1, mit `--port` änderbar.
 
 ## Im Netz
-Adresse der Demo: https://schicht.jan.meldro.de (Jan 23.12.2026: „auf eine von meinen Subdomains“). Der DNS-Platzhalter
+Adresse: https://schicht.jan.meldro.de (Jan 23.12.2026: „auf eine von meinen Subdomains“). Der DNS-Platzhalter
 `*.jan.meldro.de` zeigt schon auf den Server. Eingerichtet am 23.12.2026 als root mit `netz/einrichten.sh`: Dienst
-`schichtplan.service` (User agent, Port 8798, `--demo`), Block `netz/caddy-block` in der Caddyfile, Prüfung von außen.
+`schichtplan.service` (User agent, Port 8798), Block `netz/caddy-block` in der Caddyfile, Prüfung von außen.
 - Ohne Anmeldung zeigt die Seite nichts außer den Feldern zum Anmelden.
 - Der Dienst liest den Code aus diesem Ordner: statisch/ wirkt sofort, Python nach `systemctl --user restart schichtplan`.
-  Jeder Neustart der Demo setzt ihre Daten zurück, auch Zugänge und Passkeys. Das Passwort der Demo bleibt gleich.
+  Achtung, hier arbeitet das Team: erst in einer Kopie des Ordners bauen und prüfen, dann übernehmen und sofort neu starten.
+  Ein Neustart lässt Daten und Anmeldungen, wie sie sind. Ändert sich eine Tabelle, braucht die Datenbank eine Umstellung
+  (`CREATE TABLE IF NOT EXISTS` ändert keine vorhandene).
 
 ## Anmeldung
 - Ablauf: Leitung öffnet „···“, Team, und tippt neben dem Namen auf die Person mit Plus. Der Link (`/#e=…`) gilt einmal und 7 Tage,
@@ -41,13 +43,11 @@ Adresse der Demo: https://schicht.jan.meldro.de (Jan 23.12.2026: „auf eine von
   passendem Origin, weil alle Seiten unter meldro.de für den Browser zusammengehören. 10 Versuche je Name und 30 je Adresse in 15 Minuten.
 - Passkeys hängen an der Adresse (`ADRESSE` in app.py). Zieht die Seite um, braucht jede Person eine neue Einladung.
 
-## Umschalten auf echt
-1. In `~/.config/systemd/user/schichtplan.service` und netz/schichtplan.service die ExecStart-Zeile auf `app.py` ohne `--demo` und
-   ohne `--adresse` ändern, `StandardOutput=null` entfernen, dann `systemctl --user daemon-reload` und `restart schichtplan`.
-2. `app.py --einladen "NAME"` legt die erste Leitung für beide Betriebe an und gibt den Link aus.
-3. Diese Leitung legt Schichten der Woche und Team an, vergibt weitere Leitungen und lädt alle ein.
+## Daten und Sicherung
+Erster Schritt für die Leitung: Schichten der Woche und Team anlegen, weitere Leitungen bestimmen (Krone), alle einladen.
 Die Daten liegen in data/schichtplan.db. Der Server legt jeden Tag eine geprüfte Kopie in data/sicherung/ ab und behält 30. Klappt
 das nicht, bekommt Jan eine Meldung. Eine Kopie außerhalb des Servers gibt es noch nicht.
+Zurückspielen: Dienst anhalten, data/schichtplan.db samt -wal und -shm beiseitelegen, die Kopie als data/schichtplan.db ablegen, starten.
 - Solange der Dienst läuft, braucht eine Demo von Hand einen anderen Port, etwa `--port 8797`.
 - Zurück: `systemctl --user disable --now schichtplan`, als root /etc/caddy/Caddyfile.vor-schichtplan zurückkopieren und
   `systemctl reload caddy`. Vorher prüfen, ob in der Caddyfile seither etwas dazukam.
@@ -96,12 +96,11 @@ das nicht, bekommt Jan eine Meldung. Eine Kopie außerhalb des Servers gibt es n
 - Nicht gebaut: Warenwirtschaft, Stempeluhr, automatische Verteilung, Chat, Urlaubsverwaltung, Bewertung von Mitarbeitenden.
 
 ## Offene Punkte
-1. Umschalten auf echt, nur nach Jans Okay. Vorher klären: Name der ersten Leitung und ob die Adresse so bleibt. Danach eine Kopie der
-   Daten außerhalb des Servers einrichten.
+1. Tägliche Kopie der Daten außerhalb des Servers einrichten (Ziel entscheidet Jan).
 2. Auf echten Handys weiter ausprobieren, vor allem Halten und Ziehen in Safari.
 3. Mit dem Betreiber klären: eine Firma oder zwei (Minijob-Grenze, Arbeitszeit), wer leitet welchen Betrieb, echte
    Schichten, Verträge und Löhne. Echte Daten nie ins Repo.
-4. Personenbezogene Daten des Teams: vor dem echten Betrieb klären, wer verantwortlich ist und wo die Daten liegen.
+4. Personenbezogene Daten des Teams: mit dem Betreiber klären, wer verantwortlich ist (Daten liegen auf Jans Server).
 5. Stempelzeiten der Kasse einlesen, sobald das Format bekannt ist. Der Export enthält bis dahin nur geplante Stunden.
 6. Rechtswerte stehen in regeln.py (`WERTE`) und müssen jedes Jahr geprüft werden (Mindestlohn, Minijob-Grenze, Umlagen).
    Die Aufschläge für Festangestellte (22 %) und Werkstudenten (11 %) sind Schätzwerte. Keine Rechtsberatung.

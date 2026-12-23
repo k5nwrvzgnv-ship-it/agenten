@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stellt den Schichtplan (Demo) unter https://schicht.jan.meldro.de ins Netz. Einmal als root, darf wiederholt werden.
+# Stellt den Schichtplan unter https://schicht.jan.meldro.de ins Netz. Einmal als root, darf wiederholt werden.
 # 1. Dienst schichtplan.service für den User agent, 2. Block in der Caddyfile (vorher Sicherung), 3. Prüfung von außen.
 # Zurück: siehe STATUS.md, Abschnitt "Im Netz".
 set -euo pipefail
