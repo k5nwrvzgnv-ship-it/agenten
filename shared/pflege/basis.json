@@ -1,0 +1,12 @@
+{
+ "zeit": "2026-12-24T23:15",
+ "platte_belegt_gb": 76.9,
+ "speicher_frei_mb": 4734,
+ "swap_belegt_mb": 2514,
+ "laeufe": 5939,
+ "fehllaeufe": 3453,
+ "auftraege_erledigt": 18,
+ "usd_je_auftrag": 0.671,
+ "mails_ohne_korrektur": "1 von 5",
+ "hinweis": "Speicher gemessen am selben Abend, bevor 33 der 34 ruhenden Chats beendet wurden"
+}

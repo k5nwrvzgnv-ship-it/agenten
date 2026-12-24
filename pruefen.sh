@@ -13,9 +13,15 @@ FEHLER=0
 # Tests schreiben Ereignisse (agentkit.ereignis) und Logs (agentkit.log) nie in die echten Dateien
 WEGWERF=$(mktemp -d)
 trap 'rm -rf "$WEGWERF"' EXIT
-mkdir "$WEGWERF/ereignisse" "$WEGWERF/logs"
+mkdir "$WEGWERF/ereignisse" "$WEGWERF/logs" "$WEGWERF/tmp"
+# Im Hook gibt git den Index des laufenden Commits mit (GIT_INDEX_FILE). Ein Test mit eigenem Wegwerf-Repo schriebe
+# sonst dort hinein (24.12.2026: Commit abgebrochen, "invalid object").
+unset $(git rev-parse --local-env-vars)
+# Temporäre Ordner der Tests landen hier und verschwinden mit (bis 24.12.2026 blieben je Lauf 469 in /tmp liegen)
+export TMPDIR="$WEGWERF/tmp"
 export AGENTKIT_EREIGNIS_DIR="$WEGWERF/ereignisse"
 export AGENTKIT_LOG_DIR="$WEGWERF/logs"
+export AGENTKIT_VORGAENGE_DIR="$WEGWERF/vorgaenge"
 # Tests starten nie das echte claude: Der Ersatz scheitert sofort und hinterlässt eine Spur,
 # die unten als Fehler zählt (bis 16.11.2026 startete ein uni-Test bei jeder Prüfung einen echten Lauf).
 export CLAUDE_SPUR="$WEGWERF/claude-gestartet"
@@ -28,6 +34,7 @@ TESTS=(
   "shared|python3|agentkit/tests"
   "shared|python3|sicherung/tests"
   "shared|python3|pruefung/tests"
+  "shared|python3|pflege/tests"
   "shared/telegram|.venv/bin/python|tests"
   "shared/feedback|.venv/bin/python|tests"
   "shared/renderer|.venv/bin/python|tests"
@@ -44,6 +51,7 @@ TESTS=(
   "kleinanzeigen|.venv/bin/python|tests"
   "board|.venv/bin/python|tests"
   "rechnungslegung|.venv/bin/python|tests"
+  "Schichtplan Welle|.venv/bin/python|tests"
   "lia/unterricht|.venv/bin/python|tests"
   "lia/auswertung|.venv/bin/python|tests"
   "lia/examen|.venv/bin/python|tests"
@@ -53,6 +61,7 @@ TESTS=(
   "lia/schnell|.venv/bin/python|tests"
   "lia/verwaltung|.venv/bin/python|tests"
   "lia/vabali|.venv/bin/python|tests"
+  "lia/schule|../schnell/.venv/bin/python|tests"
 )
 
 # Bereich eines Eintrags: Ordner, in dem sein Testordner liegt (z. B. shared/agentkit, uni/portal)
@@ -70,6 +79,18 @@ if [ "${1:-}" = "--dateien" ]; then
     echo "Auswahl: alle Tests (gemeinsamer Code oder Datei außerhalb der Bereiche)"
   else
     echo "Auswahl: nur betroffene Tests ($(echo $AUSWAHL | wc -w) von ${#TESTS[@]}), alles prüft der Nachtlauf"
+  fi
+fi
+
+# Der Schreibschutz gilt für die Dateien aller Ordner, auch für .md. Die Auswahl nach Bereich übersieht ihn: Vom
+# 01. bis 24.12.2026 war deshalb jede Nacht rot. Er braucht unter 2 Sekunden und läuft bei jedem Commit.
+if [ "$AUSWAHL" != ALLE ] && ! grep -qxF "shared/agentkit" <<< "$AUSWAHL"; then
+  if ausgabe=$(cd "$WURZEL/shared" && python3 -m unittest agentkit.tests.test_schreibschutz 2>&1); then
+    echo "ok      Schreibschutz aller Agent-Ordner"
+  else
+    echo "FEHLER  Schreibschutz aller Agent-Ordner"
+    echo "$ausgabe" | tail -30
+    FEHLER=1
   fi
 fi
 

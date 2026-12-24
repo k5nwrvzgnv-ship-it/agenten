@@ -15,6 +15,7 @@ Konto ([konto] quelle in einstellungen.toml, gilt für alle Instanzen):
 - "token": eigenes Agenten-Konto. Der Token (CLAUDE_CODE_OAUTH_TOKEN aus `claude setup-token`) steht in
   KONTINGENT_DIR/.env und wird nur in die Umgebung von claude -p gesetzt. Fehlt er, startet kein Lauf
   (KeinKonto), es gibt keinen Rückfall auf Jans Login.
+Nimmt Claude die Anmeldung nicht an, pausieren zeitgesteuerte Läufe aller Agenten (AnmeldungUngueltig, agentkit.anmeldung).
 """
 
 import fcntl
@@ -30,7 +31,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import _ablage, auftraege, einstellungen, ereignis, regeln, verbrauch
+from . import _ablage, anmeldung, auftraege, bremse, einstellungen, ereignis, regeln, verbrauch
 from . import config
 from .config import KONTINGENT_DIR
 
@@ -170,6 +171,19 @@ class KeinPlatz(LaufFehler):
 
 class Pausiert(LaufFehler):
     """Zeitgesteuerter Lauf wegen Stufe ausgelassen."""
+
+
+class AnmeldungUngueltig(Pausiert):
+    """Claude nimmt die Anmeldung nicht an. Nur bei zeitgesteuerten Läufen, wie jede Pause: Wer Pausiert abfängt,
+    wartet einfach. Läufe auf Auftrag bekommen wie bisher ein Ergebnis mit ok=False."""
+
+    def __init__(self, bis: float):
+        self.bis = bis
+        super().__init__(f"Anmeldung bei Claude ungültig, nächster Versuch ab {verbrauch.zeit_text(bis)}")
+
+
+class Gebremst(Pausiert):
+    """Die letzten zeitgesteuerten Läufe dieses Agenten sind alle gescheitert (agentkit.bremse)."""
 
 
 class LimitErreicht(LaufFehler):
@@ -446,7 +460,7 @@ def ausfuehren(cmd: list[str], cwd: Path, env: dict, zeitlimit_s: float, bei_zei
 
 FEHLERGRUND = {"LimitErreicht": "limit", "Pausiert": "pausiert", "Zeitueberschreitung": "zeit",
                "LaeuftSchon": "laeuft_schon", "KeinPlatz": "kein_platz", "KeinKonto": "konto",
-               "Zurueckgezogen": "zurueckgezogen"}
+               "Zurueckgezogen": "zurueckgezogen", "AnmeldungUngueltig": "anmeldung", "Gebremst": "pausiert"}
 
 
 def laufen(
@@ -498,6 +512,18 @@ def laufen(
         raise
 
 
+def _anmeldung_merken(quelle: str, ergebnis: Ergebnis, neben: dict) -> float | None:
+    """Anmeldestand nach einem Lauf fortschreiben. Zeitpunkt des nächsten Versuchs, wenn es an der Anmeldung lag."""
+    try:
+        if anmeldung.ist_fehler(ergebnis.ok, ergebnis.tokens, ergebnis.text):
+            return anmeldung.misslungen(quelle, ergebnis.text, **neben)
+        if ergebnis.ok:
+            anmeldung.geklappt(quelle, **neben)
+    except Exception:  # noqa: BLE001 - ein Fehler beim Merken darf kein fertiges Ergebnis kosten
+        logger.exception("Anmeldestand nicht vermerkt")
+    return None
+
+
 def _laufen(agent, agent_dir, prompt, art, zeitgesteuert, lernsitzung, sitzung_fortsetzen, auftrag_id,
             cfg, slot_dir, protokoll, lauf_id, ev, auftrag_basis=None, lese_ordner=None, suchen=False,
             werkzeuge=None, ohne_projekt=False) -> Ergebnis:
@@ -510,6 +536,14 @@ def _laufen(agent, agent_dir, prompt, art, zeitgesteuert, lernsitzung, sitzung_f
     if lese_ordner is not None:
         lese_ordner = lese_ordner_pruefen(lese_ordner, agent_dir)
     quelle = verbrauch.konto_aus(cfg)
+    # Mit eigenem Protokoll (Tests) liegen auch Anmeldestand und Vorgänge daneben, nie bei den echten
+    neben = {} if protokoll is None else {"datei": Path(protokoll).with_name("anmeldung.json")}
+    if zeitgesteuert and (bis := anmeldung.pausiert_bis(quelle, **neben)):
+        raise AnmeldungUngueltig(bis)
+    wer = f"{config.INSTANZ_NAME}/{agent}" if config.INSTANZ_NAME else agent
+    bremse_datei = {} if protokoll is None else {"datei": Path(protokoll).with_name("bremse.json")}
+    if zeitgesteuert and (bis := bremse.pausiert_bis(wer, **bremse_datei)):
+        raise Gebremst(f"{wer}: zuletzt nur Fehlläufe, nächster Versuch ab {verbrauch.zeit_text(bis)}")
     stand = verbrauch.letzter_stand(protokoll, konto=quelle)
     stufe = verbrauch.stufe(stand, cfg)
     if stufe == "limit":
@@ -564,6 +598,15 @@ def _laufen(agent, agent_dir, prompt, art, zeitgesteuert, lernsitzung, sitzung_f
         "verweigert": len(ergebnis.verweigert), "auslastung": ergebnis.auslastung,
     }, protokoll)
 
+    if protokoll is not None:
+        neben["basis"] = Path(protokoll).with_name("vorgaenge")
+    if (bis := _anmeldung_merken(quelle, ergebnis, neben)) and zeitgesteuert:
+        raise AnmeldungUngueltig(bis)
+    gesperrt = bool(ergebnis.auslastung) and verbrauch.gesperrt(ergebnis.auslastung.get("status"))
+    if not bis and not gesperrt and (zeitgesteuert or ergebnis.ok):
+        # Text nur, wenn Claude gar nicht gearbeitet hat: Sonst könnte er aus Mails oder Dateien stammen
+        grund = ergebnis.text[:300] if not ergebnis.tokens else f"Lauf {lauf_id} endete mit Fehler"
+        bremse.vermerken(wer, ergebnis.ok, grund, basis=neben.get("basis"), **bremse_datei)
     if abbruch == "abbruch":
         raise Zurueckgezogen(f"{agent}: Auftrag {auftrag_id} zurückgezogen, Lauf beendet")
     if ergebnis.text == "Zeitlimit überschritten":

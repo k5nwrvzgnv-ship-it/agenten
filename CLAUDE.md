@@ -63,6 +63,9 @@ Jan baut hier ein System aus Agenten, die seinen Alltag vereinfachen. Diese Rege
   meldungen, _ablage (gemeinsame Ablage der Warteschlangen), regeln, verbrauch, claude_lauf, textfassung (Text aus pdf/docx/pptx/xlsx), imap (Postfach nur lesend),
   mail (Entwurf prüfen und senden), mailauftrag (Mail-Aufträge), entwurfsanzeige (Entwurf als Telegram-HTML, für Zentrale und Rüdiger), ereignis (Ereignisse für den Leitstand, ohne Inhalte),
   fassungen (final und eigene Fassungen einer Auftragskette), recherche (Wissensbasis einer Recherche, docs/recherche-plan.md).
+- `shared/pflege/`: stündliche Kontrolle aus der Zentrale (Jan 24.12.2026, Plan docs/selbstpflege-plan.md). Störungen sind
+  Vorgänge (`agentkit.vorgaenge`): Wer eine bemerkt, ruft `stoerung()` und `behoben()` auf und meldet sie nicht selbst.
+  Reparaturen schlägt Claude in einem getrennten Arbeitsbaum vor, eingebaut wird nur nach Jans Freigabe.
 - `shared/leitstand/`: lesende Web-Ansicht (Netz, Läufe) über Unix-Socket, Zugriff per SSH-Tunnel. Plan: docs/leitstand-plan.md.
 - `shared/telegram/`: Zentrale (Dienst agentenzentrale), einziger Kontakt zu Jan (Ausnahme: Freigaben über Rüdiger,
   siehe Harte Regeln). zentrale.py = Telegram, logik.py = reine, getestete Logik.

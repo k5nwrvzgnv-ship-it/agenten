@@ -144,6 +144,12 @@ class TestAnhaenge(unittest.TestCase):
             mail.senden(CFG, daten)
         self.assertEqual(aufrufe, [])
 
+    def test_gleicher_inhalt_unter_anderem_namen_geht_nur_einmal_raus(self):
+        # 05.11.2026: Jan musste zweimal denselben Anhang aus einem Entwurf nehmen lassen
+        (self.ordner / "data" / "Kopie.pdf").write_bytes(self.pdf.read_bytes())
+        daten = self.pruefen("data/Exposé Holz.pdf", "data/Kopie.pdf", "data/notiz.txt")
+        self.assertEqual([a["name"] for a in daten["anhaenge"]], ["Exposé Holz.pdf", "notiz.txt"])
+
     def test_senden_nennt_anhang_und_kopie_enthaelt_ihn(self):
         aufrufe, kopien = [], []
 

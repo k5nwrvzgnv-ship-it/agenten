@@ -85,8 +85,10 @@ def _anhaenge(dateien, ordner) -> list[dict]:
     ergebnis = []
     for pfad in (wurzel / r for r in relativ):
         inhalt = pfad.read_bytes()
-        ergebnis.append({"pfad": str(pfad), "name": pfad.name, "groesse": len(inhalt),
-                         "sha256": hashlib.sha256(inhalt).hexdigest()})
+        pruefsumme = hashlib.sha256(inhalt).hexdigest()
+        if any(a["sha256"] == pruefsumme for a in ergebnis):
+            continue  # gleicher Inhalt unter anderem Namen: Jan musste das am 05.11.2026 zweimal korrigieren
+        ergebnis.append({"pfad": str(pfad), "name": pfad.name, "groesse": len(inhalt), "sha256": pruefsumme})
     if sum(a["groesse"] for a in ergebnis) > MAX_ANHAENGE_BYTES:
         raise MailFehler(f"Anhänge zusammen größer als {MAX_ANHAENGE_BYTES // 2**20} MB")
     return ergebnis

@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from agentkit import auftraege, claude_lauf, einstellungen, ereignis, verbrauch
+from agentkit import auftraege, claude_lauf, einstellungen, ereignis, verbrauch, vorgaenge
 
 CFG = einstellungen.lade()
 TOKEN_CFG = {**CFG, "konto": {"quelle": "token"}}
@@ -21,6 +21,10 @@ json.dump({k: os.environ.get(k) for k in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_
 modus = os.environ.get("FAKE_MODUS", "ok")
 if modus == "langsam":
     time.sleep(5)
+if modus == "abgelaufen":
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": True, "num_turns": 1, "duration_ms": 900,
+        "result": "Failed to authenticate: OAuth session expired and could not be refreshed", "usage": {}}))
+    sys.exit(1)
 print(json.dumps({"type": "assistant", "message": {"content": [
     {"type": "text", "text": "Ich lese"}, {"type": "tool_use", "name": "Read", "input": {"file_path": "geheim.txt"}}]}}))
 sys.stdout.flush()
@@ -359,6 +363,23 @@ class TestClaudeLauf(unittest.TestCase):
         self.assertEqual(verbrauch._eintraege(self.protokoll)[-1]["konto"], "login")
         with self.assertRaises(claude_lauf.LimitErreicht):  # zurück aufs alte Konto: dessen Limit gilt wieder
             self.lauf(cfg=TOKEN_CFG)
+
+    def test_anmeldung_abgelaufen_haelt_zeitgesteuerte_laeufe_an(self):
+        vorgaenge_dir = self.protokoll.with_name("vorgaenge")
+        os.environ["FAKE_MODUS"] = "abgelaufen"
+        with self.assertRaises(claude_lauf.Pausiert) as f:  # so fangen es alle Agenten ab, die Pausiert kennen
+            self.lauf(zeitgesteuert=True)
+        self.assertIsInstance(f.exception, claude_lauf.AnmeldungUngueltig)
+        (self.agent_dir / "args.json").unlink()
+        with self.assertRaises(claude_lauf.AnmeldungUngueltig):
+            self.lauf(zeitgesteuert=True)
+        self.assertFalse((self.agent_dir / "args.json").exists())  # claude startet gar nicht erst
+        self.assertFalse(self.lauf().ok)  # ein Auftrag versucht es trotzdem und bekommt wie bisher ok=False
+        self.assertEqual([v["anzahl"] for v in vorgaenge.offene(vorgaenge_dir)], [2])
+        os.environ.pop("FAKE_MODUS")
+        self.assertTrue(self.lauf().ok)  # Anmeldung erneuert: der erste gute Lauf hebt die Pause auf
+        self.assertTrue(self.lauf(zeitgesteuert=True).ok)
+        self.assertEqual(vorgaenge.offene(vorgaenge_dir), [])
 
     def test_warnung_kein_limit(self):
         os.environ["FAKE_MODUS"] = "warnung"

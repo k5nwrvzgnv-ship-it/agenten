@@ -41,6 +41,12 @@ shared/auftraege/neu/
 shared/auftraege/erledigt/
 shared/auftraege/ereignisse/
 
+# Vorgänge (agentkit.vorgaenge): Störungen mit Auszügen aus Prüfläufen
+shared/vorgaenge/
+
+# Zeitpunkt der letzten Sicherungen (shared/sicherung)
+shared/sicherung/stand.json
+
 # Verbrauchsprotokoll der claude-Läufe
 shared/verbrauch/
 

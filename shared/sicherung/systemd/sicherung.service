@@ -9,5 +9,6 @@ OnFailure=ausfall@%n.service
 Type=oneshot
 WorkingDirectory=/home/agent/agenten
 ExecStart=/usr/bin/python3 /home/agent/agenten/shared/sicherung/sicherung.py
-TimeoutStartSec=10min
-MemoryMax=300M
+# Datensicherung mit restic dazu (Jan 24.12.2026): läuft nach dem Push, braucht mehr Zeit und Speicher
+TimeoutStartSec=45min
+MemoryMax=700M

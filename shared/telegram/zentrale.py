@@ -123,6 +123,12 @@ FEEDBACK = "feedback"  # Feedback-Dienst (shared/feedback), kein Agent mit Befeh
 UNIT_DIR = Path.home() / ".config" / "systemd" / "user"
 AGENTEN_DIR = auftraege.AGENTEN_DIR
 PRUEF_INTERVALL = 30  # Sekunden
+PFLEGE_INTERVALL = 3600
+# Stündliche Kontrolle (shared/pflege): eigene, einmalige Unit mit Speichergrenze, damit ein Testlauf darin nie die
+# Zentrale mitreißt. Der feste Name verhindert zwei Läufe zugleich, --collect räumt auch einen gescheiterten weg.
+PFLEGE_BEFEHL = ("systemd-run", "--user", "--unit=pflege", "--collect", "--quiet", "-p", "MemoryMax=1500M", "-p", "Nice=10",
+                 "-p", "RuntimeMaxSec=90min", "-p", "OnFailure=ausfall@pflege.service.service",
+                 "/usr/bin/python3", str(config.KONTINGENT_DIR / "pflege" / "pflege.py"))
 ALBUM_WARTEN = 3  # Sekunden nach der letzten Datei eines Albums, dann wird zugeordnet
 AUFTRAG_WARTEN = 3  # Sekunden nach Auftragstext oder letzter Datei, dann wird der Auftrag angelegt
 
@@ -892,6 +898,15 @@ async def pruefen(context: ContextTypes.DEFAULT_TYPE) -> None:
         gemeldet.speichern()
 
 
+async def pflegen(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Stößt die stündliche Kontrolle an und wartet nicht auf ihr Ende."""
+    proc = await asyncio.create_subprocess_exec(*PFLEGE_BEFEHL, stdout=asyncio.subprocess.DEVNULL,
+                                                stderr=asyncio.subprocess.PIPE)
+    _, err = await proc.communicate()
+    if proc.returncode != 0:  # meist: der letzte Lauf arbeitet noch
+        logger.warning("Pflege nicht gestartet: %s", err.decode(errors="replace").strip()[:200])
+
+
 async def fehler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     if ist_netzfehler(context.error):  # die Bibliothek wiederholt selbst: eine Zeile, kein Traceback
         logger.warning("Netzfehler: %s", str(context.error)[:200])
@@ -917,6 +932,7 @@ def main() -> None:
     app.add_handler(CallbackQueryHandler(knopf))
     app.add_error_handler(fehler)
     app.job_queue.run_repeating(pruefen, interval=PRUEF_INTERVALL, first=5)
+    app.job_queue.run_repeating(pflegen, interval=PFLEGE_INTERVALL, first=60)
     logger.info("Zentrale startet")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 

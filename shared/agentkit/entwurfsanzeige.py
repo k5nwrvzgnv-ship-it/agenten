@@ -22,7 +22,7 @@ def anzeigename(agent: str) -> str:
 
 
 TYP_NAMEN = {"mail": "Mail-Entwurf", "nachricht": "Nachrichten-Entwurf", "kauf": "Kauf-Entwurf",
-             "termin": "Termin-Entwurf"}
+             "termin": "Termin-Entwurf", "reparatur": "Reparatur-Vorschlag"}
 
 
 def _steht_im_inhalt(wert, inhalt: str) -> bool:
@@ -168,6 +168,8 @@ def entwurf_als_text(entwurf: dict) -> list[str]:
         zeilen += [f"Anhang: {_esc(anhang_zeile(a))}" for a in daten.get("anhaenge") or []]
     else:
         inhalt, bekannt = entwurf["inhalt"], (*WARUM, *TECHNIK)
+        if entwurf["typ"] == "reparatur":  # die ganze Änderung steht als Unterschied im Inhalt (shared/pflege)
+            bekannt = (*bekannt, "vorgang", "aenderungen")
         zeilen.append(f"<b>{_esc(entwurf['titel'])}</b>")
     zeilen += [f"{_esc(detail_name(k))}: {_esc(detail_wert(v))}" for k, v in daten.items()
                if k not in bekannt and v not in ("", [], {}, None) and not _steht_im_inhalt(v, inhalt)]

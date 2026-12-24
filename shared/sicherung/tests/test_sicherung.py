@@ -1,7 +1,10 @@
+import json
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
+from agentkit import sprache, vorgaenge
 from sicherung import sicherung
 
 STAND = "a" * 40
@@ -43,17 +46,22 @@ class SichernTest(unittest.TestCase):
         laufen = attrappe({"rev-parse": (0, STAND, ""), "push": subprocess.TimeoutExpired("git", 300)})
         self.assertEqual(sicherung.sichern(Path("/r"), laufen), (False, "Zeitüberschreitung nach 300 s"))
 
-    def test_main_meldet_nur_bei_fehler(self):
-        gemeldet = []
-        alt = sicherung.sichern
-        try:
-            sicherung.sichern = lambda: (False, "kaputt")
-            self.assertEqual(sicherung.main(lambda agent, text: gemeldet.append((agent, text))), 0)
-            sicherung.sichern = lambda: (True, "gut")
-            sicherung.main(lambda agent, text: gemeldet.append((agent, text)))
-        finally:
-            sicherung.sichern = alt
-        self.assertEqual(gemeldet, [("sicherung", "Sicherung nach GitHub fehlgeschlagen: kaputt")])
+    def test_main_vorgang_bis_zum_nachweis(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            basis, stand = Path(tmp) / "vorgaenge", Path(tmp) / "stand.json"
+            antwort = {"github": (False, "kaputt"), "daten": (True, "gut")}
+            arten = [(art, lambda art=art: antwort[art]) for art in antwort]
+            for _ in range(3):
+                self.assertEqual(sicherung.main(basis, stand, arten), 0)
+            (v,) = vorgaenge.offene(basis)
+            self.assertEqual((v["schluessel"], v["anzahl"], v["details"]), ("sicherung:github", 3, "kaputt"))
+            self.assertEqual(list(json.loads(stand.read_text())), ["daten"])  # scheitert GitHub, läuft die andere
+            for titel, was in sicherung.TEXTE.values():
+                self.assertEqual(sprache.pruefen(f"{titel}\n{was}", sprache.JAN), [])
+            antwort["github"] = (True, "gut")
+            sicherung.main(basis, stand, arten)
+            self.assertEqual(vorgaenge.offene(basis), [])
+            self.assertIn("github", json.loads(stand.read_text()))
 
 
 sicherung.logger.disabled = True  # Tests sollen nicht ins echte logs/ schreiben

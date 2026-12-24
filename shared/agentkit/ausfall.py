@@ -6,8 +6,10 @@ Jede Unit trägt `OnFailure=ausfall@%n.service`. systemd startet dann
 - Schickt direkt über die Telegram-Schnittstelle (nur Bordmittel, Token aus shared/.env), damit
   die Meldung auch ankommt, wenn die Zentrale selbst ausgefallen ist. Linkvorschau aus.
 - Klappt das nicht, landet die Meldung in shared/meldungen/, die Zentrale schickt sie später.
-- Pro Unit höchstens eine Meldung in SPERRE_S (Stand in shared/ausfall/stand.json), damit ein
-  Dienst mit Timer alle 15 Minuten nicht jedes Mal meldet.
+- Jeder Ausfall ist ein Vorgang (agentkit.vorgaenge, Schlüssel dienst:<unit>). Nur der erste schickt eine Nachricht,
+  weitere zählen mit. shared/pflege schließt ihn, sobald die Unit wieder sauber gelaufen ist. Bis 24.12.2026 kam
+  stattdessen alle 6 Stunden dieselbe Meldung.
+- Nachts wartet die Nachricht bis zum Morgen. Ausnahme ist die Zentrale: Fällt sie aus, meldet sonst niemand etwas.
 - Kurz und ohne Technik (Jan 22.10.): "Zentrale · Störung" (Absender wie alle Systemnachrichten), welcher Dienst,
   Grund in Worten, was zu tun ist. Journal-Zeilen
   stehen nicht in der Meldung, die liest ein Chat am Server (journalctl --user -u <unit>).
@@ -20,17 +22,16 @@ systemd das Neustarten aufgibt. Einzelne Abstürze mit erfolgreichem Neustart me
 import json
 import subprocess
 import sys
-import time
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from html import escape
 from pathlib import Path
 
-from . import _ablage, meldungen, sprache
+from . import _ablage, meldungen, sprache, vorgaenge
 from .config import SHARED_DIR, lies_env
 
-STAND = SHARED_DIR / "ausfall" / "stand.json"
-SPERRE_S = 6 * 3600
+ZENTRALE_UNIT = "agentenzentrale.service"
 KOPF = "<b>Zentrale</b> · Störung\n"
 GRUENDE = {
     "oom-kill": "zu wenig Arbeitsspeicher",
@@ -50,17 +51,12 @@ def agent_aus_unit(unit: str) -> str:
     return name if _ablage.AGENT_MUSTER.match(name) else "ausfall"
 
 
-def darf_melden(stand: dict, unit: str, jetzt: float, sperre_s: float = SPERRE_S) -> bool:
-    return unit not in stand or jetzt - stand[unit] >= sperre_s
-
-
 def text(unit: str, ergebnis: str) -> str:
     """'uni-transkript.service', 'oom-kill' -> 'Uni (transkript) ist ausgefallen: zu wenig Arbeitsspeicher. ...'"""
     teile = unit.split(".", 1)[0].split("@", 1)[0].split("-")
     name = teile[0][:1].upper() + teile[0][1:] + (f" ({' '.join(teile[1:])})" if teile[1:] else "")
     grund = GRUENDE.get(ergebnis, "aus unbekanntem Grund")
-    return (f"{name} ist ausgefallen: {grund}.\n"
-            f"Mehr steht am PC. Ich melde mich dazu erst in {SPERRE_S // 3600} Stunden wieder.")
+    return f"{name} ist ausgefallen: {grund}.\nMehr steht am PC. Ich sage Bescheid, wenn es wieder geht."
 
 
 def _befehl(*args: str) -> str:
@@ -68,13 +64,6 @@ def _befehl(*args: str) -> str:
         return subprocess.run(args, capture_output=True, text=True, timeout=30).stdout.strip()
     except (OSError, subprocess.SubprocessError) as f:
         return f"({args[0]} nicht lesbar: {f})"
-
-
-def _lies_stand(datei: Path) -> dict:
-    try:
-        return json.loads(datei.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
 
 
 def telegram_senden(token: str, chat_id: str, nachricht: str) -> None:
@@ -85,22 +74,25 @@ def telegram_senden(token: str, chat_id: str, nachricht: str) -> None:
             raise OSError("Telegram hat die Nachricht nicht angenommen")
 
 
-def melden(unit: str, jetzt: float | None = None, stand_datei: Path | None = None,
+def melden(unit: str, jetzt: datetime | None = None, basis: Path | None = None,
            senden=telegram_senden, env: dict | None = None) -> str:
-    """Meldet den Ausfall einer Unit. Gibt zurück, was passiert ist (für Log und Tests)."""
-    jetzt = jetzt or time.time()
-    stand_datei = stand_datei or STAND
-    stand = _lies_stand(stand_datei)
-    if not darf_melden(stand, unit, jetzt):
-        return "gesperrt"
-    env = lies_env(SHARED_DIR / ".env") if env is None else env
-    token = env.get("TELEGRAM_BOT_TOKEN", "")
+    """Hält den Ausfall einer Unit fest und meldet den ersten. Gibt zurück, was passiert ist (für Log und Tests)."""
+    jetzt = jetzt or datetime.now().astimezone()
     ergebnis = _befehl("systemctl", "--user", "show", "-p", "Result", "--value", unit)
-    nachricht = text(unit, ergebnis)
     print(f"Ausfall {unit}: Result={ergebnis or '?'}", file=sys.stderr)  # der genaue Grund steht nur im Journal
+    nachricht = text(unit, ergebnis)
+    titel, _, rest = nachricht.partition("\n")
+    vorgang = vorgaenge.stoerung(f"dienst:{unit.lower()}", titel, rest, details=f"Result={ergebnis}", basis=basis)
+    if vorgang["gemeldet"]:
+        return "bekannt"
+    if vorgaenge.ist_ruhe(jetzt) and unit != ZENTRALE_UNIT:
+        return "wartet bis morgens"
     if befunde := sprache.pruefen(nachricht, sprache.JAN):
         print(f"Sprache sendMessage (Störung): {sprache.log_text(befunde)}", file=sys.stderr)
+    token = ""
     try:
+        env = lies_env(SHARED_DIR / ".env") if env is None else env
+        token = env.get("TELEGRAM_BOT_TOKEN", "")
         senden(token, env.get("TELEGRAM_CHAT_ID", ""), KOPF + escape(nachricht, False))
         weg = "telegram"
     except Exception as f:  # noqa: BLE001 – dann eben über die Zentrale
@@ -108,11 +100,7 @@ def melden(unit: str, jetzt: float | None = None, stand_datei: Path | None = Non
         print(f"Direktversand fehlgeschlagen: {type(f).__name__}: {grund}", file=sys.stderr)  # landet im Journal
         meldungen.melden(agent_aus_unit(unit), nachricht)
         weg = "warteschlange"
-    stand[unit] = jetzt
-    stand_datei.parent.mkdir(parents=True, exist_ok=True)
-    tmp = stand_datei.with_suffix(".tmp")
-    tmp.write_text(json.dumps(stand, indent=1), encoding="utf-8")
-    tmp.replace(stand_datei)
+    vorgaenge.aendern(vorgang["id"], basis, gemeldet=jetzt.isoformat(timespec="seconds"))
     return weg
 
 

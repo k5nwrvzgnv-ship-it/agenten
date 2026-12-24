@@ -17,17 +17,23 @@ WURZEL = Path(__file__).resolve().parents[3]
 # Ordner, in denen ein Agent arbeitet (claude läuft dort mit Schreibrecht) oder die als Gerüst dafür dienen.
 # Neue Ordner mit agent.py kommen von selbst dazu.
 WEITERE_ORDNER = ("kleinanzeigen", "shared/feedback", "shared/vorlagen", "lia/auswertung", "lia/examen")
+# Ordner, deren Agent hier nicht mehr läuft: Claude startet dort nie, es gibt nichts zu schützen. test_umgezogen prüft das.
+UMGEZOGEN = {"fehlstellenscan": "seit 11.12.2026 auf dem Projektserver"}
 # Verfolgte Dateien ohne Schutz, jeweils mit Grund. Ein Eintrag mit / am Ende gilt für den ganzen Ordner.
 AUSNAHMEN = {
     "uni/reports/": "Rechercheergebnis, wird von keinem Programm gelesen",
     "uni/research_notes/": "Notizen zur Recherche, werden von keinem Programm gelesen",
     "uni/portal-oberflaeche.md": "Plan, wird von keinem Programm gelesen",
     "uni/webapp-plan.md": "Plan, wird von keinem Programm gelesen",
-    "fehlstellenscan/docs/": "Dokumentation, der Agent läuft ohne Claude",
+    "uni/board-bruecke-plan.md": "Plan, board/agent.py nennt ihn nur im Kommentar",
+    "uni/board-jan-plan.md": "Plan, installieren.sh nennt ihn nur im Kommentar",
+    "uni/board-jan/projekte/": "Vorlagen für Jans Board, installieren.sh startet nur Jan von Hand",
     "lia/auswertung/anleitung-export.md": "Anleitung für Menschen, wird von keinem Programm gelesen",
     "lia/auswertung/einwilligung.md": "Text für Menschen, wird von keinem Programm gelesen",
     "lia/examen/impuls.md": "Notiz, wird von keinem Programm gelesen",
     "lia/chat/plan.md": "Plan, wird von keinem Programm gelesen",
+    "lia/chat/plan-word-im-gespraech.md": "Plan, steht in drei Modulen nur im Kommentar",
+    "lia/auswertung/plan-webapp-gleichstand.md": "Plan, wird von keinem Programm gelesen",
     "shared/vorlagen/STATUS-agent.md": "Gerüst für die STATUS.md neuer Agenten, in shared/vorlagen läuft kein Agent",
 }
 
@@ -58,7 +64,7 @@ def verfolgt() -> list[str]:
 
 def agent_ordner(dateien: list[str]) -> list[str]:
     ordner = {str(PurePosixPath(d).parent) for d in dateien if PurePosixPath(d).name == "agent.py"}
-    return sorted(o for o in ordner | set(WEITERE_ORDNER) if o != ".")
+    return sorted(o for o in ordner | set(WEITERE_ORDNER) if o != "." and o not in UMGEZOGEN)
 
 
 def ist_ausnahme(datei: str) -> bool:
@@ -126,6 +132,12 @@ class TestVerfolgteDateien(unittest.TestCase):
         ungeschuetzt = [d for o, d in self.je_ordner() if not geschuetzt(d[len(o) + 1:], self.liste)]
         for a in AUSNAHMEN:
             self.assertTrue(any(d == a or (a.endswith("/") and d.startswith(a)) for d in ungeschuetzt), a)
+
+    def test_umgezogen(self):
+        """Ein umgezogener Ordner hat keinen eingeschalteten Dienst mehr, sonst gilt der Schutz wieder für ihn."""
+        aktiv = Path.home() / ".config" / "systemd" / "user"
+        for ordner in UMGEZOGEN:
+            self.assertEqual([p.name for p in aktiv.glob(f"*.wants/{ordner}*")], [], ordner)
 
     def test_ausnahmen_sind_nur_texte(self):
         for _, d in self.je_ordner():
