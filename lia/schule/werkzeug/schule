@@ -1,0 +1,4 @@
+#!/bin/sh
+# Einstieg für Claude: startet schule.py mit den eigenen Paketen, egal aus welchem Ordner.
+hier=$(cd "$(dirname "$0")" && pwd)
+exec "$hier/.venv/bin/python" "$hier/schule.py" "$@"

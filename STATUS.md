@@ -7,6 +7,30 @@ Neuer Ordner rechnungslegung/ (Jans Okay 16.12.2026): Maske auf Jans Mac, hakt R
 Butler-Export ab, ohne Claude. In pruefen.sh eingetragen. Gebaut außerhalb des Frameworks, darum offen: Maske an
 Jans Oberflächen angleichen, im Chat `~/agenten/rechnungslegung`. Übergabe: rechnungslegung/STATUS.md.
 
+## Selbstpflege (Stand 24.12.2026, Plan und Tabelle: docs/selbstpflege-plan.md)
+Eine Störung ist ein Vorgang (agentkit.vorgaenge, shared/vorgaenge/): gleiche Ursache = derselbe Vorgang, Nachricht nur
+bei neu und erledigt, sonst höchstens eine Erinnerung je Woche, nichts zwischen 22 und 7 Uhr.
+- Es melden dorthin: Nachtprüfung (je rotem Teil einer), ausfall@, claude_lauf (agentkit.anmeldung: Anmeldung bei
+  Claude; agentkit.bremse: Agent scheitert dauernd), Sicherung, shared/pflege (Zeitgeber, Warteschlangen, Alter der
+  Sicherung). Wer eine Störung bemerkt, ruft stoerung() und behoben() auf und meldet nicht selbst an Jan.
+- shared/pflege/pflege.py: stündlich aus der Zentrale (systemd-run, Unit "pflege"). Bei roten Tests schlägt Claude in
+  einem getrennten Arbeitsbaum eine Reparatur vor (reparatur.py), eingebaut wird sie erst nach Jans Freigabe.
+- shared/sicherung/daten.py: Daten außerhalb von Git, restic, verschlüsselt auf dem Projektserver
+  (neurolign-neu:sicherung-agenten). Kennwort in shared/sicherung/.env. Ohne .env-Dateien, Kursmaterial und Modelle.
+- shared/pflege/fristen.py löscht nichts, solange in shared/sicherung/stand.json "rueckspielprobe" fehlt.
+
+Wartet auf Jan: Neustart der dauerhaft laufenden Dienste, Rückspielprobe auf dem Mac, Token (Anmeldung endet am
+12.01.2027 um 10:51), Konto für das Lebenszeichen, zwei Regelvorschläge für Mails.
+
+Bedarf in anderen Ordnern (24.12.2026):
+- uni: Post-Lauf mit ok=False steht nur im Log (agent.py, post_pruefen). Abgelaufene Anmeldung und Dauerfehler
+  fängt jetzt agentkit ab, einzelne Fehlläufe bleiben unsichtbar.
+- posteingang: schritt_fehler_melden schickt Technikzeilen an Jan. Besser agentkit.vorgaenge.
+- kleinanzeigen: Der Dienst lief seit 20.11. mit altem Code. Sein Text zur Pause spricht vom Kontingent, auch wenn
+  die Anmeldung fehlt (claude_lauf.AnmeldungUngueltig, Gebremst).
+- lia/theater: Im Worktree lia/.claude/worktrees/quirky-engelbart-db8582 liegt eine fertige Rollentabelle (02.11., 8 Dateien
+  mit Tests), die nie in main kam. Übernehmen oder verwerfen, vorher nicht löschen.
+
 ## Umsetzung der Untersuchung 11/2026 (Stand 16.11.2026)
 Bericht: docs/untersuchung-2026-11.md (B1 bis B23). Umgesetzt und committet, pruefen.sh grün:
 - B2, B4: pruefen.sh setzt AGENTKIT_CLAUDE_BIN auf einen Ersatz, der scheitert und eine Spur hinterlässt (ein Test,
@@ -1366,6 +1390,15 @@ Offen, wartet auf Jan:
     gemacht, aber nicht committet: Jeder Commit von pruefen.sh prüft alles, und shared ist weiter rot durch den
     Schreibschutz-Test (Dateien aus fehlstellenscan/, nicht vom Schichtplan). Sobald shared grün ist:
     `~/agenten/commit.sh "pruefen.sh: Tests von Schichtplan Welle" pruefen.sh`.
+52. Lia arbeitet künftig in Claude Code statt in der Web-App (Jan 24.12.2026), Ordner lia/schule/ (Stand dort). Bedarf an den
+    Hauptordner-Chat:
+    a) pruefen.sh hat eine neue Zeile für lia/schule, nicht committet, weil in der Datei gerade andere Änderungen liegen.
+       Bitte mit committen.
+    b) shared/feedback: Beim Eintragen einer Regel landet die neue Zeile nach der ersten Zeile der letzten Regel, auch wenn
+       diese über zwei Zeilen geht. So wurde am 08.11. eine Regel in lia/theater/STATUS.md zerteilt (24.12. im alten
+       Wortlaut wiederhergestellt). Regeln anderer Agenten auf dasselbe prüfen.
+    c) CLAUDE.md, Abschnitt Architektur: lia/schule nachtragen, sobald der Benutzer `lia` angelegt ist (Jans Okay fehlt).
+    Punkt 47, 49 und 50 (Ausbau der Web-App) ruhen bis nach der Probe mit Lia.
 
 ## Gelernte Regeln
 - (noch keine)

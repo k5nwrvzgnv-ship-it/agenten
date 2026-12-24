@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": [
+      "Bash(./werkzeug/schule *)",
+      "Read(./**)"
+    ],
+    "ask": [
+      "Bash(rm *)",
+      "Bash(mv *)"
+    ],
+    "deny": [
+      "Edit(./werkzeug/**)",
+      "Edit(./.claude/**)",
+      "Edit(./CLAUDE.md)"
+    ]
+  }
+}
