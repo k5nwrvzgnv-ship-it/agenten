@@ -50,7 +50,8 @@ Gebaut und als Probe-Ordner getestet, der Benutzer `lia` ist noch NICHT angelegt
 4. Regeln, die Lias Claude in Regeln.md einträgt, meldet niemand an Jan (anders als beim Feedback-Dienst mit
    Stopp-Knopf). Jan entscheiden lassen, ob das für ihren eigenen Ordner so bleiben darf.
 5. Websuche fragt Lia jedes Mal um Erlaubnis. Ohne Nachfrage nur mit Jans Okay (Datenschutz, Plan-Punkt B6).
-6. Die Sicherung liegt auf derselben Platte. Ein zweiter Ort hängt an der offenen Entscheidung zur Datensicherung.
+6. Die Sicherung liegt auf derselben Platte. Der Hauptordner-Chat baut gerade shared/sicherung/daten.py (verschlüsselt auf
+   einen zweiten Server). Der User agent darf /home/lia nicht lesen: Beim Einrichten klären, wie Lias Ordner dort hineinkommt.
 7. Zwischen Aufbau und Umstieg Neues aus der Web-App nachziehen: Der Aufbau läuft erst beim Einrichten, also frisch.
 
 ## Entwickeln
