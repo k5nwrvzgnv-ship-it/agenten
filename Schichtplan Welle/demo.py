@@ -91,13 +91,20 @@ def fuellen(db) -> dict[str, int]:
     # Ein Tausch wartet auf die Leitung, einer auf die Kollegin
     jetzt, fertig, gefragt = Planer(db, JETZT), 0, set()
     for z in db.execute("SELECT id, p_person FROM schicht WHERE betrieb = 'cafe' AND p_tag BETWEEN '2027-01-22' AND '2027-01-31' ORDER BY p_tag, p_von").fetchall():
-        frei = [k for k in (jetzt.kollegen(z["p_person"], z["id"]) if z["p_person"] else []) if k["id"] not in gefragt]
+        frei = [k for k in (jetzt.kollegen(z["p_person"], z["id"]) if z["p_person"] else []) if k["kann"] and k["id"] not in gefragt]
         if frei and fertig < 2:
             tausch = jetzt.tausch_anfragen(z["p_person"], z["id"], frei[0]["id"])
             if fertig == 0:
                 jetzt.tausch_aktion(frei[0]["id"], tausch, "zusagen")
             fertig += 1
             gefragt.add(frei[0]["id"])
+    # Und Finja wird gefragt, ob sie Schicht gegen Schicht tauscht
+    finja = db.execute("SELECT id FROM person WHERE name = 'Finja'").fetchone()["id"]
+    for z in db.execute("SELECT id, p_person FROM schicht WHERE betrieb = 'cafe' AND p_tag BETWEEN '2027-01-22' AND '2027-01-31' AND p_person != ? ORDER BY p_tag, p_von", (finja,)).fetchall():
+        dafuer = next((k["schichten"] for k in jetzt.kollegen(z["p_person"], z["id"]) if k["id"] == finja), [])
+        if dafuer and z["id"] not in jetzt._im_tausch():
+            jetzt.tausch_anfragen(z["p_person"], z["id"], finja, dafuer[0]["id"])
+            break
     return ids
 
 

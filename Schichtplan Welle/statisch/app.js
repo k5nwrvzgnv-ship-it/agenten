@@ -259,13 +259,18 @@ function kopfLeitung(was, blaettern, titel, zeichen, ziel, wechsle, ...darunter)
     ...darunter);
 }
 
+// Je Schicht eine Zeile: von wem zu wem
+const wege = (t, von, an) => h("div", { class: "haupttext" }, h("span", { class: "wechsel" }, von, z("pfeil"), an),
+  h("div", { class: "klein leise" }, `${kurz(t.tag)} ${spanne(t.von_zeit, t.bis_zeit)} ${t.name}${t.betrieb ? `, ${t.betrieb}` : ""}`),
+  t.g_tag && [h("span", { class: "wechsel" }, an, z("pfeil"), von), h("div", { class: "klein leise" }, `${kurz(t.g_tag)} ${spanne(t.g_von, t.g_bis)} ${t.g_name}`)]);
+
 // Tausche, die auf die Leitung warten, und Nachrichten, die noch zu verschicken sind
 function wartendes() {
   const bitten = [
     ...woche.tausch.map((t) => h("li", { class: "zeile" },
-      h("div", { class: "haupttext" }, h("span", { class: "wechsel" }, t.von, z("pfeil"), t.an), h("div", { class: "klein leise" }, `${kurz(t.tag)} ${spanne(t.von_zeit, t.bis_zeit)} ${t.name}`)),
-      knopf("kreuz", `Tausch ablehnen, bleibt bei ${t.von}`, () => tu("tausch", { id: t.id, aktion: "ablehnen" })),
-      knopf("haken", `Tausch bestätigen, ${t.an} übernimmt`, () => tu("tausch", { id: t.id, aktion: "bestaetigen" }), { class: "knopf haupt" }))),
+      wege(t, t.von, t.an),
+      knopf("kreuz", t.g_tag ? "Tausch ablehnen" : `Tausch ablehnen, bleibt bei ${t.von}`, () => tu("tausch", { id: t.id, aktion: "ablehnen" })),
+      knopf("haken", t.g_tag ? "Tausch bestätigen" : `Tausch bestätigen, ${t.an} übernimmt`, () => tu("tausch", { id: t.id, aktion: "bestaetigen" }), { class: "knopf haupt" }))),
     ...woche.nachrichten.map((n) => h("li", { class: "zeile" },
       h("div", { class: "haupttext" }, h("b", {}, n.name || "Alle"), h("div", { class: "klein leise" }, n.text)),
       knopf("kreuz", "Nicht schicken", () => tu("nachricht", { id: n.id })),
@@ -726,7 +731,7 @@ async function zeichneMein() {
   const stelle = m.monate.indexOf(m.monat);
   const blaettern = (n) => { sicht.monat = m.monate[n]; gewaehlt = null; zeichne(); };
   const f = m.fenster;
-  const schloss = f.zustand === "offen" ? `Eintragen bis ${kurz(f.schliesst.slice(0, 10))}` : f.zustand === "bald" ? `Eintragen ab ${kurz(f.oeffnet.slice(0, 10))}` : "Eintragen beendet";
+  const schloss = f.zustand === "offen" ? `Eintragen bis ${kurz(f.schliesst.slice(0, 10))}` : f.zustand === "bald" ? `Eintragen ab ${kurz(f.oeffnet.slice(0, 10))}` : `Eintragen bis ${kurz(f.schliesst.slice(0, 10))}, beendet`;
 
   const kopf = h("header", {}, h("div", { class: "leiste schmal" },
     h("span", { class: "leise" }, m.name),
@@ -738,26 +743,47 @@ async function zeichneMein() {
       h("div", { class: "titel" }, h("h1", {}, monatsname(m.monat))), knopf("rechts", "Monat danach", () => blaettern(stelle + 1), { disabled: stelle < 0 || stelle > 2, "data-f": "danach" }))));
 
   const anfragen = m.anfragen.map((a) => h("li", { class: "zeile" },
-    h("div", { class: "haupttext" }, h("span", { class: "wechsel" }, a.von, z("pfeil"), "du"), h("div", { class: "klein leise" }, `${kurz(a.tag)} ${spanne(a.von_zeit, a.bis_zeit)} ${a.name}, ${a.betrieb}`)),
-    knopf("kreuz", "Absagen", () => tu("tausch", { id: a.id, aktion: "absagen" })), knopf("haken", "Übernehmen", () => tu("tausch", { id: a.id, aktion: "zusagen" }), { class: "knopf haupt" })));
+    wege(a, a.von, "du"),
+    knopf("kreuz", "Absagen", () => tu("tausch", { id: a.id, aktion: "absagen" })), knopf("haken", a.g_tag ? "Tauschen" : "Übernehmen", () => tu("tausch", { id: a.id, aktion: "zusagen" }), { class: "knopf haupt" })));
 
   const liste = m.kommende.map((s) => h("li", { class: "zeile" }, h("span", { class: "datum" }, kurz(s.tag)),
     h("div", { class: "haupttext" }, h("b", {}, spanne(s.von, s.bis)), h("div", { class: "klein leise" }, `${s.name}, ${s.betrieb}`),
-      s.tausch && h("div", { class: "wechsel klein" }, z("pfeil"), s.tausch.an, z(s.tausch.zustand === "zugesagt" ? "haken" : "uhr"))),
+      s.tausch && h("div", { class: "wechsel klein" }, z(s.tausch.gegen ? "tausch" : "pfeil"),
+        h("span", { class: "mit" }, h("span", {}, s.tausch.mit), s.tausch.gegen && h("span", { class: "leise" }, `${kurz(s.tausch.gegen[0])} ${spanne(...s.tausch.gegen.slice(1))}`)), s.tausch.zustand === "zugesagt" && z("haken"), z("uhr"))), // zugesagt wartet noch auf die Leitung
     s.neu && h("span", { class: "punkt", role: "img", "aria-label": "neu", title: "neu" }),
-    !s.begonnen && (s.tausch ? knopf("kreuz", "Anfrage zurückziehen", () => tu("tausch", { id: s.tausch.id, aktion: "zurueckziehen" }), { "data-f": `k-${s.id}` })
-      : knopf("tausch", `${kurz(s.tag)} abgeben`, () => tauschBlatt(s), { "data-f": `k-${s.id}` }))));
+    !s.begonnen && (!s.tausch ? knopf("tausch", `${kurz(s.tag)} tauschen oder abgeben`, () => tauschBlatt(s), { "data-f": `k-${s.id}` })
+      : s.tausch.von_mir && [s.tausch.zustand === "angefragt" && knopf("teilen", `${s.tausch.mit} Bescheid geben`, () => teile(bitte(s)), { "data-f": `b-${s.id}` }),
+        knopf("kreuz", "Anfrage zurückziehen", () => tu("tausch", { id: s.tausch.id, aktion: "zurueckziehen" }), { "data-f": `k-${s.id}` })])));
 
   zeige(kopf, h("main", { class: "schmal" }, anfragen.length > 0 && h("ul", { class: "zeilen bitten" }, anfragen),
     h("p", { class: "wechsel klein leise", title: schloss }, z(f.zustand === "offen" ? "schloss-offen" : f.zustand === "bald" ? "uhr" : "schloss"),
-      f.zustand === "offen" ? `bis ${kurz(f.schliesst.slice(0, 10))}` : f.zustand === "bald" ? `ab ${kurz(f.oeffnet.slice(0, 10))}` : ""),
+      f.zustand === "bald" ? `ab ${kurz(f.oeffnet.slice(0, 10))}` : `bis ${kurz(f.schliesst.slice(0, 10))}`),
     monatsraster(m, async (eintraege) => { try { await ruf("verfuegbar", { eintraege }); } catch { /* gemeldet */ } await zeichne(); }), h("ul", { class: "zeilen" }, liste)));
 }
 
+// Die App kann niemanden benachrichtigen, darum schickt man die Bitte selbst
+function bitte(s) {
+  const [meine, g] = [`${kurz(s.tag)} ${spanne(s.von, s.bis)}`, s.tausch.gegen];
+  return `${s.tausch.mit}, ${g ? `tauschst du? Meine Schicht ${meine} gegen deine ${kurz(g[0])} ${spanne(...g.slice(1))}` : `kannst du meine Schicht ${meine} übernehmen`}? ${location.origin}`;
+}
+
+// Name mit Pfeil: übernimmt die Schicht. Darunter die Schichten, die man dafür bekommen könnte, die nächsten zuerst
+const GEGEN_ZUERST = 4;
 async function tauschBlatt(s) {
-  const frei = await ruf(`kollegen?schicht=${s.id}`);
-  blatt(`${kurz(s.tag)} ${spanne(s.von, s.bis)}`, frei.length === 0 ? h("p", { class: "leise felder" }, "Gerade kann niemand übernehmen") : h("ul", { class: "zeilen" }, frei.map((k) =>
-    h("li", {}, h("button", { type: "button", class: "zeile mensch", onclick: () => tu("tausch/neu", { schicht: s.id, an: k.id }, zu) }, h("span", { class: "name" }, k.name), z("pfeil"))))));
+  const kollegen = await ruf(`kollegen?schicht=${s.id}`);
+  const frage = (an, gegen) => tu("tausch/neu", { schicht: s.id, an, gegen }, zu);
+  const gegen = (k) => {
+    const felder = h("div", { class: "gegen" });
+    const fuelle = (anzahl) => felder.replaceChildren(...k.schichten.slice(0, anzahl).sort((a, b) => a.tag.localeCompare(b.tag) || a.von - b.von).map((g) => {
+      const text = `${kurz(g.tag)} ${spanne(g.von, g.bis)}`;
+      return h("button", { type: "button", title: `Gegen ${text} von ${k.name} tauschen`, "aria-label": `Gegen ${text} ${g.name} von ${k.name} tauschen`, onclick: () => frage(k.id, g.id) }, z("tausch"), h("span", {}, text));
+    }), ...(k.schichten.length > anzahl ? [h("button", { type: "button", class: "mehr", "aria-label": `${k.schichten.length - anzahl} weitere Schichten von ${k.name}`, onclick: () => { fuelle(k.schichten.length); felder.children[anzahl].focus(); } }, `+${k.schichten.length - anzahl}`)] : []));
+    fuelle(k.schichten.length > GEGEN_ZUERST + 1 ? GEGEN_ZUERST : k.schichten.length);
+    return felder;
+  };
+  blatt(`${kurz(s.tag)} ${spanne(s.von, s.bis)}`, kollegen.length === 0 ? h("p", { class: "leise felder" }, "Gerade kann niemand übernehmen") : h("ul", { class: "zeilen" }, kollegen.map((k) =>
+    h("li", { class: "kollege" }, k.kann ? h("button", { type: "button", class: "zeile mensch", title: `${k.name} übernimmt`, "aria-label": `${k.name} übernimmt`, onclick: () => frage(k.id, null) }, h("span", { class: "name" }, k.name), z("pfeil"))
+      : h("div", { class: "zeile mensch" }, h("span", { class: "name" }, k.name)), k.schichten.length > 0 && gegen(k)))));
 }
 
 function kalenderAbo() {

@@ -1,3 +1,4 @@
+import tempfile
 import unittest
 from datetime import datetime, timedelta
 
@@ -370,7 +371,7 @@ class Tausch(Fall):
     def test_kollegen_ohne_gruende(self):
         self.um(IM_FENSTER).verfuegbar_setzen(NELE, NELE, [{"tag": "2027-02-06", "kann": False}])
         nr = self.schicht()
-        self.assertEqual(self.p.kollegen(MIRA, nr), [{"id": JONAS, "name": "Jonas"}])
+        self.assertEqual(self.p.kollegen(MIRA, nr), [{"id": JONAS, "name": "Jonas", "kann": True, "schichten": []}])
         self.scheitert(409, self.p.tausch_anfragen, MIRA, nr, NELE)
 
     def test_aenderung_der_leitung_beendet_die_anfrage(self):
@@ -380,6 +381,98 @@ class Tausch(Fall):
         self.scheitert(409, self.p.tausch_aktion, CHEF, t, "bestaetigen")
         self.p.veroeffentlichen(CHEF, "cafe", "2027-02")
         self.assertEqual(self.zustand(t), "hinfaellig")
+
+    def gegen(self, tag="2027-02-09", von=960, bis=1320):
+        """Mira hat Sa 6.2. 16–22, Jonas die Gegenschicht."""
+        return self.schicht(), self.schicht(tag, von, bis, JONAS)
+
+    def test_schicht_gegen_schicht(self):
+        a, b = self.gegen()
+        self.assertEqual(self.p.kollegen(MIRA, a)[0]["schichten"], [{"id": b, "tag": "2027-02-09", "von": 960, "bis": 1320, "name": "Bar"}])
+        t = self.p.tausch_anfragen(MIRA, a, JONAS, b)
+        self.assertEqual(self.p.mein(JONAS, JONAS, "2027-02")["anfragen"][0]["g_tag"], "2027-02-09")
+        self.p.tausch_aktion(JONAS, t, "zusagen")
+        self.assertEqual((self.zeile(a)["p_person"], self.zeile(b)["p_person"]), (MIRA, JONAS))  # bis zur Bestätigung bleibt alles
+        sicht = {wer: self.p.mein(wer, wer, "2027-02")["kommende"][0]["tausch"] for wer in (MIRA, JONAS)}
+        self.assertEqual([(x["mit"], x["von_mir"], x["gegen"][0]) for x in sicht.values()], [("Jonas", True, "2027-02-09"), ("Mira", False, "2027-02-06")])
+        self.assertEqual(self.p.woche(CHEF, "cafe", "2027-02-01")["tausch"][0]["g_tag"], "2027-02-09")
+        self.p.tausch_aktion(CHEF, t, "bestaetigen")
+        for nr, wer in ((a, JONAS), (b, MIRA)):
+            self.assertEqual((self.zeile(nr)["person"], self.zeile(nr)["p_person"]), (wer, wer))
+        self.assertEqual(self.p.woche(CHEF, "cafe", "2027-02-01")["aenderungen"], 0)
+        texte = {z["text"] for z in self.db.execute("SELECT text FROM nachricht WHERE person IN (?,?) AND text LIKE 'Tausch%'", (MIRA, JONAS))}
+        self.assertEqual(texte, {"Tausch: Sa 6.2. 16–22 Bar übernimmt Jonas, Di 9.2. 16–22 Bar übernimmt Mira."})
+
+    def test_tausch_am_selben_tag_geht_auch_wenn_uebernehmen_nicht_geht(self):
+        a, b = self.gegen("2027-02-06", 540, 1020)  # überschneidet sich, beide zusammen kann niemand arbeiten
+        k = self.p.kollegen(MIRA, a)
+        self.assertEqual([(x["id"], x["kann"], [g["id"] for g in x["schichten"]]) for x in k], [(JONAS, False, [b]), (NELE, True, [])])
+        self.scheitert(409, self.p.tausch_anfragen, MIRA, a, JONAS)
+        t = self.p.tausch_anfragen(MIRA, a, JONAS, b)
+        self.p.tausch_aktion(JONAS, t, "zusagen")
+        self.p.tausch_aktion(CHEF, t, "bestaetigen")
+        self.assertEqual((self.zeile(a)["p_person"], self.zeile(b)["p_person"]), (JONAS, MIRA))
+
+    def test_gegenschicht_nur_wenn_sie_fuer_beide_passt(self):
+        a, b = self.gegen()
+        fremd = self.schicht("2027-02-10", person=NELE)
+        entwurf = self.p.anlegen(CHEF, "cafe", "2027-02-11", "Bar", 960, 1320)
+        self.p.aendern(CHEF, entwurf, {"person": JONAS})
+        for nr in (fremd, entwurf, a, 999):  # gehört ihm nicht, noch nicht veröffentlicht, die eigene, gibt es nicht
+            self.scheitert(409, self.p.tausch_anfragen, MIRA, a, JONAS, nr)
+        for wer, tag in ((MIRA, "2027-02-09"), (JONAS, "2027-02-06")):
+            with self.subTest(wer=wer):
+                self.um(IM_FENSTER).verfuegbar_setzen(wer, wer, [{"tag": tag, "kann": False}])
+                self.assertEqual([k["schichten"] for k in self.p.kollegen(MIRA, a) if k["id"] == JONAS and k["schichten"]], [])
+                self.um(IM_FENSTER).verfuegbar_setzen(wer, wer, [{"tag": tag, "kann": True}])
+
+    def test_gegenschicht_ist_solange_vergeben(self):
+        a, b = self.gegen()
+        nele = self.schicht("2027-02-12", person=NELE)
+        t = self.p.tausch_anfragen(MIRA, a, JONAS, b)
+        self.scheitert(409, self.p.tausch_anfragen, JONAS, b, NELE)
+        self.scheitert(409, self.p.tausch_anfragen, NELE, nele, JONAS, b)
+        self.p.tausch_aktion(JONAS, t, "absagen")
+        self.p.tausch_anfragen(NELE, nele, JONAS, b)
+
+    def test_aendert_die_leitung_die_gegenschicht_endet_die_anfrage(self):
+        a, b = self.gegen()
+        t = self.p.tausch_anfragen(MIRA, a, JONAS, b)
+        self.p.tausch_aktion(JONAS, t, "zusagen")
+        self.p.aendern(CHEF, b, {"von": 900})
+        self.scheitert(409, self.p.tausch_aktion, CHEF, t, "bestaetigen")
+        self.assertEqual((self.zeile(a)["p_person"], self.zeile(b)["p_person"]), (MIRA, JONAS))
+        self.p.veroeffentlichen(CHEF, "cafe", "2027-02")
+        self.assertEqual(self.zustand(t), "hinfaellig")
+
+    def test_bestaetigen_prueft_beide_seiten(self):
+        a, b = self.gegen()
+        t = self.p.tausch_anfragen(MIRA, a, JONAS, b)
+        self.p.tausch_aktion(JONAS, t, "zusagen")
+        self.p.aendern(CHEF, self.p.anlegen(CHEF, "cafe", "2027-02-09", "Tresen", 1200, 1440), {"person": MIRA})
+        self.scheitert(409, self.p.tausch_aktion, CHEF, t, "bestaetigen")
+        self.assertEqual((self.zeile(a)["p_person"], self.zeile(b)["p_person"]), (MIRA, JONAS))
+
+    def test_ist_eine_schicht_vorbei_ist_es_auch_die_anfrage(self):
+        a, b = self.gegen()
+        t = self.p.tausch_anfragen(MIRA, a, JONAS, b)
+        danach = self.um(datetime(2027, 2, 7, 9))
+        self.assertEqual((danach.mein(JONAS, JONAS, "2027-02")["anfragen"], danach._im_tausch()), ([], set()))
+        self.scheitert(409, danach.tausch_aktion, JONAS, t, "zusagen")
+        danach.tausch_anfragen(JONAS, b, NELE)
+
+    def test_alte_datenbank_bekommt_die_spalte(self):
+        with tempfile.TemporaryDirectory() as ordner:
+            pfad = f"{ordner}/alt.db"
+            alt = speicher.einrichten(pfad)
+            alt.execute("ALTER TABLE tausch DROP COLUMN gegen")
+            alt.execute("INSERT INTO person (id, name) VALUES (1, 'Mira')")
+            alt.close()
+            for _ in range(2):  # zweimal starten schadet nicht
+                neu = speicher.einrichten(pfad)
+                self.assertIn("gegen", [z["name"] for z in neu.execute("PRAGMA table_info(tausch)")])
+                self.assertEqual(neu.execute("SELECT name FROM person").fetchone()["name"], "Mira")
+                neu.close()
 
     def test_bestaetigen_prueft_noch_einmal(self):
         nr, t = self.anfrage()

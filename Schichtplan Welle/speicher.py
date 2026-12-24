@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS schicht (id INTEGER PRIMARY KEY, betrieb TEXT NOT NUL
 CREATE INDEX IF NOT EXISTS schicht_tag ON schicht (tag);
 CREATE TABLE IF NOT EXISTS tausch (id INTEGER PRIMARY KEY, schicht INTEGER NOT NULL REFERENCES schicht,
   von INTEGER NOT NULL REFERENCES person, an INTEGER NOT NULL REFERENCES person, zustand TEXT NOT NULL,
-  angefragt TEXT NOT NULL, geaendert TEXT NOT NULL);
+  angefragt TEXT NOT NULL, geaendert TEXT NOT NULL,
+  gegen INTEGER REFERENCES schicht);  -- gegen: Schicht, die man dafür bekommt. Leer heißt nur abgeben
 CREATE TABLE IF NOT EXISTS nachricht (id INTEGER PRIMARY KEY, betrieb TEXT NOT NULL REFERENCES betrieb,
   person INTEGER REFERENCES person, text TEXT NOT NULL, am TEXT NOT NULL, erledigt TEXT);
 CREATE TABLE IF NOT EXISTS protokoll (id INTEGER PRIMARY KEY, am TEXT NOT NULL, wer INTEGER, betrieb TEXT, was TEXT NOT NULL,
@@ -65,6 +66,8 @@ def einrichten(pfad: Path | str) -> sqlite3.Connection:
     if str(pfad) != ":memory:":
         db.execute("PRAGMA journal_mode = WAL")
     db.executescript(SCHEMA)
+    if "gegen" not in {z["name"] for z in db.execute("PRAGMA table_info(tausch)")}:  # Datenbank von vor dem 24.12.2026
+        db.execute("ALTER TABLE tausch ADD COLUMN gegen INTEGER REFERENCES schicht")
     return db
 
 

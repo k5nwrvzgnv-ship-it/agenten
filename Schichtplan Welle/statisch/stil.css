@@ -55,7 +55,10 @@ main { max-width: 1180px; margin: auto; padding: 0 16px max(48px, env(safe-area-
 .bitten { background: var(--flaeche); border-radius: 12px; padding: 0 8px 0 14px; margin: 8px 0 16px; }
 .bitten .zeile:last-child { border: 0; }
 .wechsel { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
-.wechsel svg { width: 18px; height: 18px; }
+.wechsel svg { width: 18px; height: 18px; flex: none; }
+.wechsel .mit { display: flex; flex-wrap: wrap; column-gap: 5px; line-height: 1.3; }
+.wechsel .mit span { white-space: nowrap; }
+.klein + .wechsel { margin-top: 6px; }
 
 /* Woche: je Tag eine Zeitachse, jede Schicht liegt an ihrer Uhrzeit */
 .achse, .bahn { position: relative; background-size: calc(100% / var(--stunden) * 2) 100%; }
@@ -172,6 +175,16 @@ dialog .innen { padding: 8px 16px max(24px, env(safe-area-inset-bottom)); }
 .bedarf button b { display: block; }
 .bedarf button.an { background: var(--haupt-zart); border-color: var(--haupt); }
 .vorlage { border-bottom: 1px solid var(--linie); padding: 6px 0; }
+/* Tauschen: unter dem Namen die Schichten, die man dafür bekommt */
+.kollege { border-bottom: 1px solid var(--linie); }
+.kollege .zeile { border: 0; }
+.kollege div.zeile:hover { background: none; }
+.kollege .zeile > svg { width: 44px; height: 36px; padding: 8px 12px; border: 1px solid var(--linie); border-radius: 8px; color: var(--haupt); }
+.gegen { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 0 0 12px; }
+.gegen button { min-height: 44px; padding: 4px 10px; border: 1px solid var(--linie); border-radius: 8px; display: flex; align-items: center; gap: 8px; font-size: .9375rem; white-space: nowrap; }
+.gegen button:hover { border-color: var(--haupt); }
+.gegen svg { width: 18px; height: 18px; color: var(--haupt); flex: none; }
+.gegen .mehr { justify-content: center; color: var(--leise); font-weight: 600; }
 .menue { display: grid; padding: 4px 0; }
 .menue button { text-align: left; min-height: 48px; border-bottom: 1px solid var(--linie); }
 .menue button:last-child { border: 0; }
@@ -185,6 +198,8 @@ dialog .innen { padding: 8px 16px max(24px, env(safe-area-inset-bottom)); }
 .monat.darf .zelle:hover { box-shadow: inset 0 0 0 1.5px var(--haupt); }
 .zelle.nicht { background: repeating-linear-gradient(135deg, var(--linie) 0 5px, var(--flaeche) 5px 10px); }
 .zelle.nicht .nr { background: var(--flaeche); border-radius: 6px; padding: 0 5px; text-decoration: line-through; }
+/* Nur was sich antippen lässt, sieht aus wie ein Feld */
+.monat:not(.darf, .plan) .zelle { background-color: transparent; }
 .zelle.vorbei { background-color: transparent; color: var(--leise); }
 .zelle.vorbei em { background: var(--linie); color: var(--text); }
 .zelle.heute .nr { color: var(--haupt); text-decoration: underline; text-underline-offset: 3px; }

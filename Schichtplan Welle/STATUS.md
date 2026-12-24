@@ -6,7 +6,8 @@ Das Team trägt ein, wann es nicht kann, die Leitung teilt ein und veröffentlic
 
 ## Stand (23.12.2026)
 - Echter Betrieb unter https://schicht.jan.meldro.de seit 23.12.2026 (Jan: „Ja, umschalten“). Erste Leitung ist Malte, für
-  beide Betriebe (über den Einladungslink, der für Jan angelegt war, Eintrag am selben Tag umbenannt). Jan hat keinen eigenen Zugang.
+  beide Betriebe (über den Einladungslink, der für Jan angelegt war, Eintrag am selben Tag umbenannt). Jan hat
+  seit 24.12.2026 einen eigenen Zugang als Mitarbeiter im Café, ohne Leitung.
 - Das Eintragen für Januar 2027 war beim Start schon zu (Standard: zweite Woche des Vormonats). Die Leitung muss die Frist einmal
   verlängern oder Januar selbst eintragen.
 - Erste Rückmeldung aus dem Ausprobieren eingebaut (23.12.2026): Eintragen markiert erst und speichert danach, Vorschläge
@@ -14,7 +15,8 @@ Das Team trägt ein, wann es nicht kann, die Leitung teilt ein und veröffentlic
 - Anmeldung für das Team ist gebaut (Jan 23.12.2026, Abschnitt „Anmeldung“).
 - Geprüft: Tests (Regeln, Abläufe, Rechte, Anmeldung mit nachgebautem Passkey), Bedienung mit simulierten Fingergesten in Chromium bei 390 px und mit Maus
   bei 1440 px, hell und dunkel, axe ohne Befund (außer dem blassen Original, während man es zieht).
-- Nicht geprüft: Face ID und Ziehen auf einem echten iPhone oder Android-Gerät, echte Verträge, Kalender-Abo auf einem Handy.
+- Passkey: am 24.12.2026 hat sich die erste Person mit ihrem eigenen Gerät eingerichtet, das klappt also.
+- Nicht geprüft: Ziehen und Teilen-Menü auf einem echten iPhone oder Android-Gerät, echte Verträge, Kalender-Abo auf einem Handy.
 
 ## Ausprobieren
 `.venv/bin/python app.py --demo` legt jedes Mal frische Demodaten an (Demo-Tag ist der 20.01.2027) und gibt
@@ -86,6 +88,12 @@ Zurückspielen: Dienst anhalten, data/schichtplan.db samt -wal und -shm beiseite
 - Kein Eintrag heißt „kann“. Ist das Fenster zu, kann niemand aus dem Team mehr etwas eintragen. Standard ist die zweite
   Woche des Vormonats.
 - Aus einem veröffentlichten Plan kommt man nur per Tausch: Kollegin oder Kollege sagt zu, dann bestätigt die Leitung.
+- Tauschen (Jan 24.12.2026): Zeichen mit zwei Pfeilen an der eigenen Schicht. Pfeil am Namen heißt abgeben, die Felder darunter
+  sind Schichten dieser Person, gegen die man tauschen kann (`kollegen` in plan.py, `tauschBlatt` in app.js). Gezeigt wird nur, was
+  für beide passt, höchstens 28 Tage entfernt und im selben Betrieb. Beide Seiten werden bei Zusage und Bestätigung noch einmal
+  geprüft und in einem Schritt getauscht. Eine Schicht steckt immer nur in einer Anfrage. Ändert die Leitung eine der beiden, endet sie.
+- Die App benachrichtigt niemanden: Wer fragt, schickt die Bitte selbst übers Teilen-Zeichen an der wartenden Schicht.
+- Ist das Eintragen zu, sind die Tage im eigenen Monat keine Felder mehr, und am Schloss steht, bis wann es offen war.
 - Nachrichten verschickt niemand automatisch: Der Text liegt bereit und wird übers Teilen-Menü des Handys verschickt.
 - Hell oder dunkel folgt dem Gerät.
 

@@ -81,7 +81,7 @@ SCHREIBEN = {
     "rueckgaengig": lambda p, wer, a: p.rueckgaengig(wer, a["betrieb"]),
     "veroeffentlichen": lambda p, wer, a: p.veroeffentlichen(wer, a["betrieb"], a["monat"]),
     "nachricht": lambda p, wer, a: p.nachricht_erledigt(wer, _zahl(a, "id")),
-    "tausch/neu": lambda p, wer, a: p.tausch_anfragen(wer, _zahl(a, "schicht"), _zahl(a, "an")),
+    "tausch/neu": lambda p, wer, a: p.tausch_anfragen(wer, _zahl(a, "schicht"), _zahl(a, "an"), _zahl(a, "gegen") if a.get("gegen") is not None else None),
     "tausch": lambda p, wer, a: p.tausch_aktion(wer, _zahl(a, "id"), a["aktion"]),
     "fenster": lambda p, wer, a: p.fenster_setzen(wer, a["betrieb"], a["monat"], a["oeffnet"], a["schliesst"]),
     "person": lambda p, wer, a: p.person_speichern(wer, a["betrieb"], a),

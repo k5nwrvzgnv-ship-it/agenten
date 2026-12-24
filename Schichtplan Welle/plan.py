@@ -3,7 +3,7 @@
 Verfügbarkeit: Fenster je Monat für beide Betriebe gemeinsam (bald, offen, zu). Mitarbeitende schreiben nur, solange
 es offen ist, die Leitung immer. Kein Eintrag heißt "kann".
 Plan: Die Leitung ändert die Arbeitsfassung, das Team sieht nur die veröffentlichte (Spalten p_*).
-Tausch: angefragt -> zugesagt -> bestaetigt. Bis zur Bestätigung bleibt die Schicht bei der ersten Person.
+Tausch: angefragt -> zugesagt -> bestaetigt. Abgeben oder Schicht gegen Schicht (gegen). Bis zur Bestätigung bleibt alles, wie es ist.
 """
 
 import csv
@@ -29,6 +29,8 @@ TAUSCH = {
     ("zugesagt", "ablehnen"): ("abgelehnt", "leitung"),
 }
 LAUFEND = ("angefragt", "zugesagt")
+TAUSCH_TAGE = 28  # so weit darf die Gegenschicht höchstens entfernt liegen
+GEGEN = "g.p_tag AS g_tag, g.p_von AS g_von, g.p_bis AS g_bis, g.p_name AS g_name"
 
 
 class Fehler(Exception):
@@ -177,8 +179,10 @@ class Planer:
         """0 passt, 1 geht mit Hinweis, 2 gesperrt."""
         return 2 if any(h["schwere"] == "sperre" for h in funde) else 1 if any(h["regel"] != "kurzfristig" for h in funde) else 0
 
-    def _ohne_sperre(self, schicht: dict, person: int) -> None:
-        sperren = [h["text"] for h in self._pruefe(schicht, person) if h["schwere"] == "sperre"]
+    def _ohne_sperre(self, schicht: dict, person: int, ohne: int | None = None) -> None:
+        """ohne: Schicht, die die Person im selben Zug abgibt."""
+        belegung = {person: [s for s in self._umfeld(_tag(schicht["tag"])).get(person, []) if s.id != ohne]}
+        sperren = [h["text"] for h in self._pruefe(schicht, person, belegung) if h["schwere"] == "sperre"]
         if sperren:
             raise Fehler("Geht nicht: " + ", ".join(sperren))
 
@@ -563,12 +567,21 @@ class Planer:
 
     def _tausche(self, betrieb: str) -> list[dict]:
         return [dict(z) for z in self._alle(
-            """SELECT t.id, s.p_tag AS tag, s.p_von AS von_zeit, s.p_bis AS bis_zeit, s.p_name AS name, a.name AS von, b.name AS an
-               FROM tausch t JOIN schicht s ON s.id = t.schicht JOIN person a ON a.id = t.von JOIN person b ON b.id = t.an
-               WHERE s.betrieb = ? AND t.zustand = 'zugesagt' AND s.p_tag >= ? ORDER BY s.p_tag, s.p_von""", betrieb, self.heute.isoformat())]
+            f"""SELECT t.id, s.p_tag AS tag, s.p_von AS von_zeit, s.p_bis AS bis_zeit, s.p_name AS name, a.name AS von, b.name AS an, {GEGEN}
+                FROM tausch t JOIN schicht s ON s.id = t.schicht JOIN person a ON a.id = t.von JOIN person b ON b.id = t.an
+                LEFT JOIN schicht g ON g.id = t.gegen
+                WHERE s.betrieb = ? AND t.zustand = 'zugesagt' AND MIN(s.p_tag, COALESCE(g.p_tag, s.p_tag)) >= ?
+                ORDER BY s.p_tag, s.p_von""", betrieb, self.heute.isoformat())]
 
     def _hinfaellig(self, schicht: int) -> None:
-        self.db.execute("UPDATE tausch SET zustand = 'hinfaellig', geaendert = ? WHERE schicht = ? AND zustand IN (?,?)", (self.am, schicht, *LAUFEND))
+        self.db.execute("UPDATE tausch SET zustand = 'hinfaellig', geaendert = ? WHERE ? IN (schicht, gegen) AND zustand IN (?,?)", (self.am, schicht, *LAUFEND))
+
+    def _im_tausch(self) -> set[int]:
+        """Schichten, über die gerade verhandelt wird. Ist eine der beiden vorbei, ist es auch die Anfrage."""
+        return {nummer for z in self._alle(
+            """SELECT t.schicht, t.gegen FROM tausch t JOIN schicht s ON s.id = t.schicht LEFT JOIN schicht g ON g.id = t.gegen
+               WHERE t.zustand IN (?,?) AND MIN(s.p_tag, COALESCE(g.p_tag, s.p_tag)) >= ?""", *LAUFEND, self.heute.isoformat())
+            for nummer in z if nummer is not None}
 
     def _meine(self, person: int, nummer: int) -> dict:
         """Veröffentlichte, noch nicht begonnene eigene Schicht, so wie das Team sie sieht."""
@@ -581,29 +594,52 @@ class Planer:
         return z
 
     def kollegen(self, person: int, nummer: int) -> list[dict]:
-        """Wer könnte die Schicht übernehmen? Gründe bleiben privat, gezeigt wird nur, wer passt."""
+        """Wer könnte die Schicht übernehmen (kann), und welche Schichten könnte man dafür bekommen, die nächsten zuerst?
+        Gründe bleiben privat, gezeigt wird nur, was für beide passt."""
         z = self._meine(person, nummer)
-        schicht = {**z, **{f: z["p_" + f] for f in FELDER}}
-        belegung = self._umfeld(_tag(z["p_tag"]))
+        schicht, tag, rand = {**z, **{f: z["p_" + f] for f in FELDER}}, _tag(z["p_tag"]), timedelta(days=TAUSCH_TAGE)
+        belegung = self._belegung(tag - rand - timedelta(days=38), tag + rand + timedelta(days=38))  # ganze Monate für die Minijob-Grenze
+
+        def passt(was: dict, wer: int, ohne: int | None = None) -> bool:
+            funde = self._pruefe(was, wer, {wer: [s for s in belegung.get(wer, []) if s.id != ohne]})
+            return not any(h["schwere"] == "sperre" or h["regel"] == "verfuegbar" for h in funde)
+
+        vergeben, jetzt = self._im_tausch(), self.jetzt.replace(tzinfo=regeln.ZONE)
+        andere: dict[int, list[dict]] = {}
+        for g in map(dict, self._alle(
+                """SELECT s.*, b.gaststaette FROM schicht s JOIN betrieb b ON b.id = s.betrieb
+                   WHERE s.betrieb = ? AND s.p_weg = 0 AND s.p_person != ? AND s.p_tag BETWEEN ? AND ?""",
+                z["betrieb"], person, max(self.heute, tag - rand).isoformat(), (tag + rand).isoformat())):
+            gleich = all(g["p_" + f] == schicht[f] for f in ("tag", "von", "bis", "name"))
+            if g["id"] in vergeben or gleich or self._geaendert(g) or regeln.zeitpunkt(_tag(g["p_tag"]), g["p_von"]) <= jetzt:
+                continue
+            andere.setdefault(g["p_person"], []).append(g)
         liste = []
         for v in self._alle("""SELECT v.person, p.name FROM vertrag v JOIN person p ON p.id = v.person
                                WHERE v.betrieb = ? AND v.aktiv = 1 AND p.aktiv = 1 AND p.id != ? ORDER BY p.name COLLATE NOCASE""", z["betrieb"], person):
-            if not any(h["schwere"] == "sperre" or h["regel"] == "verfuegbar" for h in self._pruefe(schicht, v["person"], belegung)):
-                liste.append({"id": v["person"], "name": v["name"]})
+            dafuer = [g for g in andere.get(v["person"], []) if passt(schicht, v["person"], g["id"]) and passt(g, person, nummer)]
+            dafuer.sort(key=lambda g: (abs((_tag(g["tag"]) - tag).days), g["tag"], g["von"]))
+            kann = passt(schicht, v["person"])
+            if kann or dafuer:
+                liste.append({"id": v["person"], "name": v["name"], "kann": kann, "schichten": [{f: g[f] for f in ("id", "tag", "von", "bis", "name")} for g in dafuer]})
         return liste
 
-    def tausch_anfragen(self, von: int, nummer: int, an: int) -> int:
+    def tausch_anfragen(self, von: int, nummer: int, an: int, gegen: int | None = None) -> int:
+        """Ohne gegen gibt man die Schicht nur ab."""
         with schreiben(self.db):
             z = self._meine(von, nummer)
             if self._geaendert(z):
                 raise Fehler("Die Leitung ändert diese Schicht gerade")
-            if an not in {k["id"] for k in self.kollegen(von, nummer)}:
-                raise Fehler("Diese Person kann nicht übernehmen")
-            if self._eins("SELECT 1 FROM tausch WHERE schicht = ? AND zustand IN (?,?)", nummer, *LAUFEND):
+            if nummer in self._im_tausch():
                 raise Fehler("Es läuft schon eine Anfrage")
-            tausch = self.db.execute("INSERT INTO tausch (schicht, von, an, zustand, angefragt, geaendert) VALUES (?,?,?,'angefragt',?,?)",
-                                     (nummer, von, an, self.am, self.am)).lastrowid
-            self._protokoll(von, z["betrieb"], "tausch", nummer, nachher={"tausch": tausch, "an": an, "zustand": "angefragt"})
+            k = next((k for k in self.kollegen(von, nummer) if k["id"] == an), None)
+            if k is None or (gegen is None and not k["kann"]):
+                raise Fehler("Diese Person kann nicht übernehmen")
+            if gegen is not None and gegen not in {g["id"] for g in k["schichten"]}:
+                raise Fehler("Diese Schicht geht gerade nicht")
+            tausch = self.db.execute("INSERT INTO tausch (schicht, von, an, zustand, angefragt, geaendert, gegen) VALUES (?,?,?,'angefragt',?,?,?)",
+                                     (nummer, von, an, self.am, self.am, gegen)).lastrowid
+            self._protokoll(von, z["betrieb"], "tausch", nummer, nachher={"tausch": tausch, "an": an, "gegen": gegen, "zustand": "angefragt"})
         return tausch
 
     def tausch_aktion(self, wer: int, nummer: int, aktion: str) -> str:
@@ -619,20 +655,29 @@ class Planer:
             neu, rolle = TAUSCH[t["zustand"], aktion]
             if not (self.leitet(wer, z["betrieb"]) if rolle == "leitung" else wer == t[rolle]):
                 raise Fehler("Kein Zugriff", 403)
+            # Je Schicht: bei wem sie ist, wer sie bekommt und was diese Person dafür abgibt
+            wege = [(t["schicht"], t["von"], t["an"], t["gegen"])]
+            if t["gegen"] is not None:
+                wege.append((t["gegen"], t["an"], t["von"], t["schicht"]))
             if aktion in ("zusagen", "bestaetigen"):
-                z = self._meine(t["von"], t["schicht"])
-                if self._geaendert(z):
-                    raise Fehler("Die Schicht hat sich geändert")
-                self._ohne_sperre(z, t["an"])
+                for schicht, hat, bekommt, gibt in wege:
+                    s = self._meine(hat, schicht)
+                    if self._geaendert(s):
+                        raise Fehler("Die Schicht hat sich geändert")
+                    self._ohne_sperre(s, bekommt, gibt)
             if neu == "bestaetigt":
-                self.db.execute("UPDATE schicht SET person = ?, p_person = ?, p_am = ?, folge = folge + 1 WHERE id = ?",
-                                (t["an"], t["an"], self.am, z["id"]))
+                for schicht, _, bekommt, _ in wege:
+                    self.db.execute("UPDATE schicht SET person = ?, p_person = ?, p_am = ?, folge = folge + 1 WHERE id = ?",
+                                    (bekommt, bekommt, self.am, schicht))
             if rolle == "leitung":
                 namen = {i: self._eins("SELECT name FROM person WHERE id = ?", i)["name"] for i in (t["von"], t["an"])}
-                was = f"{tag_text(_tag(z['p_tag']))} {zeit_text(z['p_von'], z['p_bis'])} {z['p_name']}"
-                wort = f"übernimmt {namen[t['an']]}" if neu == "bestaetigt" else f"bleibt bei {namen[t['von']]}"
+                saetze = []
+                for schicht, hat, bekommt, _ in wege:
+                    s = self._schicht(schicht)
+                    wort = f"übernimmt {namen[bekommt]}" if neu == "bestaetigt" else f"bleibt bei {namen[hat]}"
+                    saetze.append(f"{tag_text(_tag(s['p_tag']))} {zeit_text(s['p_von'], s['p_bis'])} {s['p_name']} {wort}")
                 for person in namen:
-                    self._nachricht(z["betrieb"], person, f"Tausch: {was} {wort}.")
+                    self._nachricht(z["betrieb"], person, f"Tausch: {', '.join(saetze)}.")
             self.db.execute("UPDATE tausch SET zustand = ?, geaendert = ? WHERE id = ?", (neu, self.am, nummer))
             self._protokoll(wer, z["betrieb"], "tausch", z["id"], vorher=t["zustand"], nachher={"tausch": nummer, "zustand": neu})
         return neu
@@ -661,9 +706,19 @@ class Planer:
             monat = offen[0] if offen else dieser
         erster, letzter = grenzen(_monat(monat))
         kommende = self.meine_schichten(person, self.heute, self.heute + timedelta(days=62))
-        laufend = {z["schicht"]: dict(z) for z in self._alle(
-            """SELECT t.id, t.schicht, t.zustand, p.name AS an FROM tausch t JOIN person p ON p.id = t.an
-               WHERE t.von = ? AND t.zustand IN (?,?)""", person, *LAUFEND)}
+        # Beide sehen den laufenden Tausch an ihrer Schicht: mit wem, und welche Schicht dafür kommt
+        laufend = {}
+        for z in self._alle(
+                f"""SELECT t.*, a.name AS von_name, b.name AS an_name, s.p_tag AS tag, s.p_von AS von_zeit, s.p_bis AS bis_zeit, {GEGEN}
+                    FROM tausch t JOIN person a ON a.id = t.von JOIN person b ON b.id = t.an
+                    JOIN schicht s ON s.id = t.schicht LEFT JOIN schicht g ON g.id = t.gegen
+                    WHERE ? IN (t.von, t.an) AND t.zustand IN (?,?) AND MIN(s.p_tag, COALESCE(g.p_tag, s.p_tag)) >= ?""",
+                person, *LAUFEND, self.heute.isoformat()):
+            von_mir = z["von"] == person
+            dafuer = [z["g_tag"], z["g_von"], z["g_bis"]] if von_mir else [z["tag"], z["von_zeit"], z["bis_zeit"]]
+            laufend[z["schicht"] if von_mir else z["gegen"]] = {
+                "id": z["id"], "zustand": z["zustand"], "von_mir": von_mir, "mit": z["an_name"] if von_mir else z["von_name"],
+                "gegen": dafuer if z["gegen"] is not None else None}
         jetzt = self.jetzt.replace(tzinfo=regeln.ZONE)
         kommende = [{**s, "neu": s["am"] > mensch["gesehen"], "tausch": laufend.get(s["id"]),
                      "begonnen": regeln.zeitpunkt(_tag(s["tag"]), s["von"]) <= jetzt} for s in kommende]
@@ -674,9 +729,11 @@ class Planer:
                 "SELECT tag, von, bis FROM verfuegbar WHERE person = ? AND tag BETWEEN ? AND ?", person, erster.isoformat(), letzter.isoformat())},
             "schichten": self.meine_schichten(person, erster, letzter), "kommende": kommende,
             "anfragen": [dict(z) for z in self._alle(
-                """SELECT t.id, s.p_tag AS tag, s.p_von AS von_zeit, s.p_bis AS bis_zeit, s.p_name AS name, b.name AS betrieb, p.name AS von
-                   FROM tausch t JOIN schicht s ON s.id = t.schicht JOIN betrieb b ON b.id = s.betrieb JOIN person p ON p.id = t.von
-                   WHERE t.an = ? AND t.zustand = 'angefragt' AND s.p_tag >= ? ORDER BY s.p_tag""", person, self.heute.isoformat())],
+                f"""SELECT t.id, s.p_tag AS tag, s.p_von AS von_zeit, s.p_bis AS bis_zeit, s.p_name AS name, b.name AS betrieb, p.name AS von, {GEGEN}
+                    FROM tausch t JOIN schicht s ON s.id = t.schicht JOIN betrieb b ON b.id = s.betrieb JOIN person p ON p.id = t.von
+                    LEFT JOIN schicht g ON g.id = t.gegen
+                    WHERE t.an = ? AND t.zustand = 'angefragt' AND MIN(s.p_tag, COALESCE(g.p_tag, s.p_tag)) >= ?
+                    ORDER BY s.p_tag""", person, self.heute.isoformat())],
             "monate": [monat_plus(dieser, n) for n in range(4)],
         }
 
