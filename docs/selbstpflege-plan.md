@@ -111,7 +111,7 @@ Gelöscht wird erst nach der ersten geglückten Rückspielprobe (B). Ausnahme au
 | L5 | ~/agenten/fehlstellenscan/.venv | 1,2 GB | keiner | ja, neu installierbar | mit L4 löschen |
 | L6 | ~/.cache/pip | 886 MB | pip | ja | löschen |
 | L7 | Protokolle der Rüdiger-Läufe (~/.claude/projects/...nur-lesen-fehlstellenscan) | 951 MB | Rüdiger, zuletzt 10.12. | nein | löschen, wenn Jan sie nicht braucht |
-| L8 | Protokolle der kleinanzeigen-Läufe | 370 MB | kleinanzeigen | nein, Kennzahlen stehen in laeufe.jsonl | Frist 14 Tage |
+| L8 | Protokolle der kleinanzeigen-Läufe | 370 MB | kleinanzeigen | nein, Kennzahlen stehen in laeufe.jsonl | Frist 14 Tage, nur Läufe des Agenten (entrypoint sdk-cli), Jans eigene Chats im selben Ordner bleiben |
 | L9 | lia/.claude/worktrees/rollen-... | 6 MB | keiner, alles in main | ja | entfernen |
 | L10 | lia/.claude/worktrees/quirky-... | 7 MB | Fertige, nie übernommene Arbeit vom 02.11.: Rollentabelle für lia/theater (8 Dateien, mit Tests), dazu Kopie einer .env | nein | **behalten**, Übernahme im Chat lia/theater entscheiden |
 | L11 | commit.sperre im Hauptordner | leer | keiner, die echte liegt in .git/ | ja | löschen |

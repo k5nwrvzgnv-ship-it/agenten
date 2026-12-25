@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,6 +29,16 @@ class Art:
     ordner: Path
     muster: str  # regulärer Ausdruck für den ganzen Namen, nur direkt in ordner
     tage: float
+    nur: Callable[[Path], bool] | None = None  # zusätzliche Prüfung des Inhalts
+
+
+def nur_agentenlauf(datei: Path) -> bool:
+    """Protokoll eines Laufs von claude_lauf. Jans eigene Chats liegen im selben Ordner (entrypoint claude-desktop,
+    cli) und bleiben, ebenso alles ohne Angabe."""
+    try:
+        return set(re.findall(rb'"entrypoint":\s*"([^"]*)"', datei.read_bytes())) == {b"sdk-cli"}
+    except OSError:
+        return False
 
 
 PROJEKTE = Path.home() / ".claude" / "projects"
@@ -35,7 +46,8 @@ ARTEN = (
     # Namen, wie sie Pythons tempfile vergibt: Reste aus Testläufen (bis 24.12.2026 je Lauf 469 Stück)
     Art("Testreste", Path("/tmp"), r"tmp[a-z0-9_]{8}", 1),
     # Kennzahlen jedes Laufs stehen in verbrauch/laeufe.jsonl
-    Art("Protokolle kleinanzeigen", PROJEKTE / "-home-agent-agenten-kleinanzeigen", r"[0-9a-f-]{36}(\.jsonl)?", 14),
+    Art("Protokolle kleinanzeigen", PROJEKTE / "-home-agent-agenten-kleinanzeigen", r"[0-9a-f-]{36}\.jsonl", 14,
+        nur_agentenlauf),
     Art("Arbeitsbäume der Pflege", Path.home() / ".cache" / "agenten-pflege", r"[0-9]{8}-[0-9]{6}-vorgang-[0-9a-f]{6}", 1),
 )
 
@@ -70,7 +82,9 @@ def faellig(art: Art, jetzt: float, offen: set[str]):
             if not re.fullmatch(art.muster, e.name) or e.is_symlink() or e.path in benutzt:
                 continue
             s = e.stat(follow_symlinks=False)
-            if s.st_uid == os.getuid() and jetzt - s.st_mtime > art.tage * 86400:
+            if s.st_uid != os.getuid() or jetzt - s.st_mtime <= art.tage * 86400:
+                continue
+            if art.nur is None or art.nur(Path(e.path)):
                 yield Path(e.path)
 
 

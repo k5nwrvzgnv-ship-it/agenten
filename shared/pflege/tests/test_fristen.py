@@ -46,6 +46,23 @@ class FristenTest(unittest.TestCase):
         self.assertIsNone(self.lauf())
         self.assertIsNotNone(self.lauf(time.time() + 21 * 3600))
 
+    def test_eigene_chats_von_jan_bleiben(self):
+        self.stand.write_text(json.dumps({"rueckspielprobe": 1}))
+        (echt,) = (a for a in fristen.ARTEN if "kleinanzeigen" in a.name)
+        inhalte = {"1": ["sdk-cli", "sdk-cli"], "2": ["claude-desktop"], "3": ["sdk-cli", "cli"], "4": []}
+        namen = {k: f"{k * 8}-0000-0000-0000-{k * 12}" for k in inhalte}
+        for k, eingang in inhalte.items():
+            datei = self.ort / f"{namen[k]}.jsonl"
+            datei.write_text("".join(json.dumps({"entrypoint": e}) + "\n" for e in eingang) or "{}\n")
+            os.utime(datei, (time.time() - 30 * 86400,) * 2)
+        (self.ort / namen["2"]).mkdir()  # Ordner zu Jans Chat
+        os.utime(self.ort / namen["2"], (time.time() - 30 * 86400,) * 2)
+        self.arten = (fristen.Art(echt.name, self.ort, echt.muster, echt.tage, echt.nur),)
+        self.assertEqual(self.lauf(), {echt.name: 1})
+        self.assertFalse((self.ort / f"{namen['1']}.jsonl").exists())
+        self.assertTrue(all((self.ort / f"{namen[k]}.jsonl").exists() for k in "234"))
+        self.assertTrue((self.ort / namen["2"]).is_dir())
+
 
 if __name__ == "__main__":
     unittest.main()
