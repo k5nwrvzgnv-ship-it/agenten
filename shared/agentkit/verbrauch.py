@@ -45,9 +45,23 @@ def _eintraege(datei: Path | None = None) -> list[dict]:
     return ergebnis
 
 
-def konto_aus(cfg: dict) -> str:
-    """Konto aus einstellungen.toml ([konto] quelle), wie claude_lauf es nutzt."""
-    return cfg.get("konto", {}).get("quelle", "token")
+def konto_aus(cfg: dict, agent: str | None = None) -> str:
+    """Konto aus einstellungen.toml, wie claude_lauf es nutzt: [konto.agenten] <agent>, sonst [konto] quelle."""
+    konto = cfg.get("konto", {})
+    return konto.get("agenten", {}).get(agent) or konto.get("quelle", "token")
+
+
+def monat_usd(agent: str, konto: str, datei: Path | None = None, jetzt: float | None = None) -> float:
+    """Kosten (USD) eines Agenten über ein Konto seit dem Monatsersten, für das Monatslimit des API-Kontos."""
+    beginn = datetime.fromtimestamp(jetzt or time.time()).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return sum(e.get("usd") or 0 for e in _eintraege(datei)
+               if e.get("agent") == agent and e.get("konto") == konto and e.get("zeit", 0) >= beginn.timestamp())
+
+
+def naechster_monat(jetzt: float | None = None) -> float:
+    """Zeitstempel des nächsten Monatsersten, 0 Uhr."""
+    d = datetime.fromtimestamp(jetzt or time.time()).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return d.replace(year=d.year + d.month // 12, month=d.month % 12 + 1).timestamp()
 
 
 def letzter_stand(datei: Path | None = None, jetzt: float | None = None, konto: str | None = None) -> dict | None:

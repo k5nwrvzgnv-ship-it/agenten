@@ -15,6 +15,8 @@ Konto ([konto] quelle in einstellungen.toml, gilt für alle Instanzen):
 - "token": eigenes Agenten-Konto. Der Token (CLAUDE_CODE_OAUTH_TOKEN aus `claude setup-token`) steht in
   KONTINGENT_DIR/.env und wird nur in die Umgebung von claude -p gesetzt. Fehlt er, startet kein Lauf
   (KeinKonto), es gibt keinen Rückfall auf Jans Login.
+- "api": API-Schlüssel ANTHROPIC_API_KEY aus <agent>/.env, nur je Agent gedacht ([konto.agenten]). Startet nur mit
+  [konto] api_monatslimit_usd und nur, solange der Agent diesen Monat darunter liegt (LimitErreicht bis zum Ersten).
 Nimmt Claude die Anmeldung nicht an, pausieren zeitgesteuerte Läufe aller Agenten (AnmeldungUngueltig, agentkit.anmeldung).
 """
 
@@ -205,13 +207,24 @@ class KeinKonto(LaufFehler):
     """Kein Token für das Agenten-Konto: Lauf startet nicht."""
 
 
-def umgebung(quelle: str = "token", env_pfad: Path | None = None, basis=os.environ) -> dict:
+def umgebung(quelle: str = "token", env_pfad: Path | None = None, basis=os.environ,
+             agent_dir: Path | None = None) -> dict:
     """Umgebung für claude -p: wie die eigene, aber nur mit dem Zugang der gewählten Quelle."""
     env = {k: v for k, v in basis.items() if k not in FREMDE_ZUGAENGE}
     if quelle == "login":
         return env
+    if quelle == "api":
+        pfad = env_pfad or Path(agent_dir or ".") / ".env"
+        try:
+            schluessel = config.lies_env(pfad).get("ANTHROPIC_API_KEY", "")
+        except config.ConfigFehler as f:
+            raise KeinKonto(str(f)) from None
+        if not schluessel:
+            raise KeinKonto(f"ANTHROPIC_API_KEY fehlt in {pfad}. Dieser Agent läuft nicht über Jans Login.")
+        env["ANTHROPIC_API_KEY"] = schluessel
+        return env
     if quelle != "token":
-        raise KeinKonto(f'[konto] quelle = "{quelle}" unbekannt, erlaubt sind "login" und "token".')
+        raise KeinKonto(f'[konto] quelle = "{quelle}" unbekannt, erlaubt sind "login", "token" und "api".')
     pfad = env_pfad or KONTO_ENV
     try:
         token = config.lies_env(pfad).get("CLAUDE_CODE_OAUTH_TOKEN", "")
@@ -222,6 +235,15 @@ def umgebung(quelle: str = "token", env_pfad: Path | None = None, basis=os.envir
                         "Token mit `claude setup-token` (Agenten-Konto) erzeugen und dort eintragen.")
     env["CLAUDE_CODE_OAUTH_TOKEN"] = token
     return env
+
+
+def api_limit_pruefen(agent: str, cfg: dict, protokoll: Path | None = None, jetzt: float | None = None) -> None:
+    """Monatslimit des API-Kontos ([konto] api_monatslimit_usd): ohne Wert kein Lauf, erreicht = LimitErreicht."""
+    limit = cfg.get("konto", {}).get("api_monatslimit_usd")
+    if not isinstance(limit, (int, float)) or isinstance(limit, bool) or limit <= 0:
+        raise KeinKonto("[konto] api_monatslimit_usd fehlt in einstellungen.toml, ohne Obergrenze kein Lauf über die API.")
+    if verbrauch.monat_usd(agent, "api", protokoll, jetzt) >= limit:
+        raise LimitErreicht(verbrauch.naechster_monat(jetzt))
 
 
 @dataclass
@@ -535,7 +557,9 @@ def _laufen(agent, agent_dir, prompt, art, zeitgesteuert, lernsitzung, sitzung_f
         raise ValueError("ohne_projekt geht nur mit lese_ordner")
     if lese_ordner is not None:
         lese_ordner = lese_ordner_pruefen(lese_ordner, agent_dir)
-    quelle = verbrauch.konto_aus(cfg)
+    quelle = verbrauch.konto_aus(cfg, agent)
+    if quelle == "api":
+        api_limit_pruefen(agent, cfg, protokoll)
     # Mit eigenem Protokoll (Tests) liegen auch Anmeldestand und Vorgänge daneben, nie bei den echten
     neben = {} if protokoll is None else {"datei": Path(protokoll).with_name("anmeldung.json")}
     if zeitgesteuert and (bis := anmeldung.pausiert_bis(quelle, **neben)):
@@ -560,7 +584,7 @@ def _laufen(agent, agent_dir, prompt, art, zeitgesteuert, lernsitzung, sitzung_f
     sitzung_neu = str(uuid.uuid4()) if lernsitzung and not sitzung_fortsetzen else None
     cmd = befehl(agent, agent_dir, prompt, modell, cfg, sitzung_neu, sitzung_fortsetzen, lese_ordner, suchen,
                  werkzeuge)
-    env = umgebung(quelle)
+    env = umgebung(quelle, agent_dir=agent_dir)
 
     def bei_zeile(zeile: str) -> None:
         for name in werkzeuge_aus_zeile(zeile):

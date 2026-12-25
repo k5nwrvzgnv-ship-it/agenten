@@ -2,6 +2,7 @@ import imaplib
 import json
 import tempfile
 import unittest
+from email.message import EmailMessage
 from datetime import date
 from pathlib import Path
 from unittest import mock
@@ -227,6 +228,25 @@ class TestNeueMails(unittest.TestCase):
         mails = self.holen(FalschesImap([1, 2, 3, 4]), max_mails=2)
         self.assertEqual([m["uid"] for m in mails], [2, 3])
         self.assertEqual([m["uid"] for m in self.holen(FalschesImap([1, 2, 3, 4]))], [4])
+
+    def test_mit_roh_nur_auf_wunsch(self):
+        self.holen(FalschesImap([1]))
+        self.assertNotIn("roh", self.holen(FalschesImap([1, 2]))[0])
+        self.assertEqual(self.holen(FalschesImap([1, 2, 3]), mit_roh=True)[0]["roh"], MAIL)
+
+    def test_anhaenge_speichern(self):
+        n = EmailMessage()
+        n["Subject"] = "Fwd: Elternbrief"
+        n.set_content("siehe Anhang")
+        for name, inhalt in (("../../boese.pdf", b"eins"), ("boese.pdf", b"zwei"), ("lauf.sh", b"rm"), (".env.pdf", b"x"),
+                             ("leer.pdf", b""), ("Schließtage 2027.PDF", b"drei")):
+            n.add_attachment(inhalt, maintype="application", subtype="octet-stream", filename=name)
+        ziel = Path(self.tmp.name) / "eingang"
+        pfade = imap.anhaenge_speichern(n.as_bytes(), ziel, (".pdf",))
+        self.assertEqual([p.name for p in pfade], ["boese.pdf", "boese-2.pdf", "env.pdf", "Schließtage_2027.PDF"])
+        self.assertEqual([p.parent for p in pfade], [ziel] * 4)
+        self.assertEqual(pfade[1].read_bytes(), b"zwei")
+        self.assertEqual(imap.anhaenge_speichern(n.as_bytes(), ziel / "klein", (".pdf",), max_bytes=3)[0].read_bytes(), b"x")
 
     def test_neue_uidvalidity_setzt_marke_neu(self):
         self.holen(FalschesImap([1, 2]))

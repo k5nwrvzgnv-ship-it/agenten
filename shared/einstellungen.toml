@@ -9,8 +9,14 @@ warten_minuten = 30      # so lange wartet ein Lauf höchstens auf einen freien 
 # Claude-Konto aller Agenten (alle Instanzen):
 # "login" = Jans Login (~/.claude/.credentials.json, sein Abo, geteilt mit seinen Chats),
 # "token" = eigenes Agenten-Konto, CLAUDE_CODE_OAUTH_TOKEN in shared/.env.
+# "api" = API-Schlüssel ANTHROPIC_API_KEY aus der .env des Agenten, nur mit Monatslimit (USD, je Agent).
 [konto]
 quelle = "login"
+api_monatslimit_usd = 25
+
+# Ausnahmen je Agent. familie arbeitet auch für Lia und läuft deshalb nicht über Jans persönliches Abo.
+[konto.agenten]
+familie = "api"
 
 # Stufen nach Auslastung des Pro-Kontingents (Prozent, von Anthropic gemeldet).
 # Es gilt die höchste Stufe, deren Grenze im 5-Stunden- ODER 7-Tage-Fenster erreicht ist.
@@ -47,6 +53,8 @@ recherche = ["Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch"]
 # fehlstellenscan: Gruppen-Bot Rüdiger (Jan 19.11.2026, „full power“): liest nur die Projektordner (gruppe.py,
 # Nur-Lesen-Lauf), sucht und liest im Netz ohne Domainliste. Mail-Läufe bekommen kein Netz (werkzeuge=[]).
 fehlstellenscan = ["Read", "Glob", "Grep", "WebSearch", "WebFetch"]
+# familie: liest Briefe, Fotos und weitergeleitete Mails, darum bewusst kein Netz (Nur-Lesen-Läufe)
+familie = ["Read"]
 # Feedback-Dienst (shared/feedback): Claude ordnet nur zu und antwortet als Text, schreibt nichts
 feedback = ["Read"]
 

@@ -64,6 +64,16 @@ class TestVerbrauch(unittest.TestCase):
         self.assertIsNone(verbrauch.letzter_stand(self.datei, konto="anderes"))
         self.assertEqual(verbrauch.konto_aus({"konto": {"quelle": "login"}}), "login")
         self.assertEqual(verbrauch.konto_aus({}), "token")
+        je_agent = {"konto": {"quelle": "login", "agenten": {"familie": "api"}}}
+        self.assertEqual([verbrauch.konto_aus(je_agent, a) for a in ("familie", "uni", None)], ["api", "login", "login"])
+
+    def test_monat_usd(self):
+        dezember = time.mktime((2026, 12, 25, 12, 0, 0, 0, 0, -1))
+        for agent, konto, zeit, usd in (("familie", "api", dezember, 0.5), ("familie", "api", dezember - 40 * 86400, 9),
+                                        ("familie", "login", dezember, 9), ("uni", "api", dezember, 9)):
+            verbrauch.protokollieren({"agent": agent, "konto": konto, "usd": usd, "zeit": zeit}, self.datei)
+        self.assertEqual(verbrauch.monat_usd("familie", "api", self.datei, dezember), 0.5)
+        self.assertEqual(time.localtime(verbrauch.naechster_monat(dezember))[:4], (2027, 1, 1, 0))
 
     def test_heute_und_kaputte_zeile(self):
         verbrauch.protokollieren({"agent": "uni", "ok": True, "tokens": 100, "dauer_s": 60, "usd": 0.1}, self.datei)

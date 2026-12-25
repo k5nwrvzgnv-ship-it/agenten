@@ -50,6 +50,7 @@ TESTS=(
   "fehlstellenscan|.venv/bin/python|tests"
   "kleinanzeigen|.venv/bin/python|tests"
   "board|.venv/bin/python|tests"
+  "familie|.venv/bin/python|tests"
   "rechnungslegung|.venv/bin/python|tests"
   "Schichtplan Welle|.venv/bin/python|tests"
   "lia/unterricht|.venv/bin/python|tests"

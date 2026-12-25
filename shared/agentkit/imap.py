@@ -24,7 +24,8 @@ MAX_PRUEFEN, neueste zuerst) und prüft sie (Teilstring, Groß-/Kleinschreibung 
 
 Jede Mail ist ein dict (zerlege): uid, von, an (To und Cc, Liste), antwort_an, message_id, references,
 betreff, datum, text (zusammengezogen, kurz), wortlaut (mit Absätzen, ohne zitierten Verlauf),
-anhaenge (Dateinamen).
+anhaenge (Dateinamen). Mit neue_mails(..., mit_roh=True) steht die ganze Mail als Bytes im Feld roh, daraus legt
+anhaenge_speichern(roh, ordner) die Anhänge ab (nur bekannte Endungen, sichere Namen).
 """
 
 import email
@@ -43,6 +44,7 @@ from pathlib import Path
 MAX_TEXT = 2000
 MAX_WORTLAUT = 20_000
 MAX_MAILS = 50
+MAX_ANHANG = 20 * 1024 * 1024  # Bytes je Anhang (anhaenge_speichern)
 MAX_PRUEFEN = 1000  # höchstens so viele Köpfe prüfen, wenn an= in Python gefiltert wird
 KOPF_BLOCK = 200
 UMSCHRIFT = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss"})
@@ -128,6 +130,31 @@ def zerlege(uid: int, roh: bytes) -> dict:
     }
 
 
+def anhaenge_speichern(roh: bytes, ziel: Path, endungen: tuple[str, ...], max_bytes: int = MAX_ANHANG) -> list[Path]:
+    """Anhänge einer Mail (auch eingebettete Bilder und die einer weitergeleiteten Mail) nach ziel schreiben.
+
+    Nur die genannten Endungen (klein, mit Punkt), höchstens max_bytes je Datei. Der Name kommt aus der Mail, also
+    von außen: Pfadteile und Sonderzeichen fallen weg, gleiche Namen bekommen eine Nummer. Gibt die Pfade zurück.
+    """
+    pfade = []
+    for teil in email.message_from_bytes(roh, policy=email.policy.default).walk():
+        name = Path(_dekodiere(teil.get_filename()).replace("\\", "/")).name
+        name = re.sub(r"[^\w.\-]", "_", name).lstrip(".")[-100:]
+        if teil.is_multipart() or Path(name).suffix.lower() not in endungen:
+            continue
+        inhalt = teil.get_payload(decode=True) or b""
+        if not inhalt or len(inhalt) > max_bytes:
+            logger.warning("Anhang ausgelassen (%d Bytes)", len(inhalt))
+            continue
+        ziel.mkdir(parents=True, exist_ok=True)
+        pfad, n = ziel / name, 2
+        while pfad.exists():
+            pfad, n = ziel / f"{Path(name).stem}-{n}{Path(name).suffix}", n + 1
+        pfad.write_bytes(inhalt)
+        pfade.append(pfad)
+    return pfade
+
+
 def _lies_stand(stand_datei: Path) -> dict:
     return json.loads(stand_datei.read_text()) if stand_datei.exists() else {}
 
@@ -140,7 +167,7 @@ def _schreibe_stand(stand_datei: Path, stand: dict) -> None:
 
 
 def neue_mails(host: str, port: int, nutzer: str, kennwort: str, stand_datei: Path,
-               ordner: str = "INBOX", max_mails: int = MAX_MAILS) -> list[dict]:
+               ordner: str = "INBOX", max_mails: int = MAX_MAILS, mit_roh: bool = False) -> list[dict]:
     """Mails seit dem letzten Aufruf, älteste zuerst (höchstens max_mails pro Aufruf).
 
     Die Marke wird erst nach erfolgreichem Holen weitergesetzt. Bricht der
@@ -166,7 +193,7 @@ def neue_mails(host: str, port: int, nutzer: str, kennwort: str, stand_datei: Pa
             _, teile = imap.uid("fetch", str(uid), "(BODY.PEEK[])")
             roh = next((t[1] for t in teile if isinstance(t, tuple)), None)
             if roh:
-                mails.append(zerlege(uid, roh))
+                mails.append({**zerlege(uid, roh), **({"roh": roh} if mit_roh else {})})
         if neue:
             _schreibe_stand(stand_datei, {"uidvalidity": uidvalidity, "letzte_uid": neue[-1]})
         return mails

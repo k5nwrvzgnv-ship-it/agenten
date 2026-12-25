@@ -114,9 +114,40 @@ class TestClaudeLauf(unittest.TestCase):
 
     def test_unbekannte_quelle(self):
         cfg = copy.deepcopy(CFG)
-        cfg["konto"] = {"quelle": "api"}
+        cfg["konto"] = {"quelle": "geraten"}
         with self.assertRaises(claude_lauf.KeinKonto):
             self.lauf(cfg)
+
+    def test_api_schluessel_nur_fuer_den_eingetragenen_agenten(self):
+        cfg = copy.deepcopy(CFG)
+        cfg["konto"] = {"quelle": "login", "api_monatslimit_usd": 1, "agenten": {"uni": "api"}}
+        with self.assertRaises(claude_lauf.KeinKonto):  # kein Schlüssel: kein Rückfall auf Jans Login
+            self.lauf(cfg)
+        self.assertFalse((self.agent_dir / "args.json").exists())
+        (self.agent_dir / ".env").write_text("ANTHROPIC_API_KEY=sk-probe\n")
+        (self.agent_dir / ".env").chmod(0o600)
+        self.assertTrue(self.lauf(cfg).ok)
+        env = json.loads((self.agent_dir / "env.json").read_text())
+        self.assertEqual(env, {"CLAUDE_CODE_OAUTH_TOKEN": None, "ANTHROPIC_API_KEY": "sk-probe"})
+        self.assertNotIn("sk-probe", self.protokoll.read_text())
+        self.assertEqual(json.loads(self.protokoll.read_text().splitlines()[-1])["konto"], "api")
+        cfg["konto"]["agenten"] = {"familie": "api"}  # andere Agenten bleiben beim allgemeinen Konto
+        self.lauf(cfg)
+        self.assertEqual(json.loads((self.agent_dir / "env.json").read_text())["ANTHROPIC_API_KEY"], None)
+
+    def test_api_monatslimit(self):
+        cfg = copy.deepcopy(CFG)
+        cfg["konto"] = {"quelle": "login", "agenten": {"uni": "api"}}
+        (self.agent_dir / ".env").write_text("ANTHROPIC_API_KEY=sk-probe\n")
+        (self.agent_dir / ".env").chmod(0o600)
+        with self.assertRaises(claude_lauf.KeinKonto):  # ohne Obergrenze kein Lauf
+            self.lauf(cfg)
+        cfg["konto"]["api_monatslimit_usd"] = 0.09
+        self.lauf(cfg)  # 0,05 USD
+        self.lauf(cfg)  # 0,10 USD
+        with self.assertRaises(claude_lauf.LimitErreicht) as f:
+            self.lauf(cfg)
+        self.assertGreater(f.exception.reset, time.time())
 
     def test_token_des_agentenkontos(self):
         cfg = copy.deepcopy(CFG)
