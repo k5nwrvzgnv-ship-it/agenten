@@ -109,6 +109,11 @@ class TestAnnehmen(Fall):
         self.assertEqual((len(alle), len(alle[0]["telegram"]), alle[0]["text"]), (1, 3, "Brief"))
         self.assertFalse(self.bot.arbeiten())  # wartet noch auf weitere Fotos
 
+    def test_reihenfolge_auch_in_derselben_sekunde(self):
+        for n in range(50):
+            self.schreiben(f"Nachricht {n}")
+        self.assertEqual([e["text"] for e in eingaenge.wartende(self.bot.eingang)], [f"Nachricht {n}" for n in range(50)])
+
     def test_neue_gruppennummer(self):
         self.schreiben(migrate_to_chat_id=-900)
         self.assertEqual(self.bot.gruppe, -900)

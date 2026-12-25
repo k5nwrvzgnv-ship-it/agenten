@@ -7,21 +7,25 @@ Der Bot verarbeitet alle, auch die, die der Timer-Lauf aus Mails anlegt.
 import json
 import os
 import re
-import secrets
 import time
 from datetime import datetime
 from pathlib import Path
 
-ID = re.compile(r"\d{8}-\d{6}-[0-9a-f]{6}")
+ID = re.compile(r"\d{8}-\d{6}-\d{6}")  # Zeit bis zur Mikrosekunde: Namen sortiert = Reihenfolge des Eingangs
 LESBAR = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".pdf", ".txt")
 
 
 def anlegen(basis: Path, quelle: str, person: str, text: str = "", **mehr) -> dict:
-    e = {"id": f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}", "quelle": quelle, "person": person, "text": text,
-         "status": "offen", "versuche": 0, "ab": 0, "erstellt": datetime.now().isoformat(timespec="seconds"), **mehr}
-    ordner(basis, e["id"]).mkdir(parents=True)
-    speichern(basis, e)
-    return e
+    while True:
+        jetzt = datetime.now()
+        e = {"id": f"{jetzt:%Y%m%d-%H%M%S-%f}", "quelle": quelle, "person": person, "text": text, "status": "offen",
+             "versuche": 0, "ab": 0, "erstellt": jetzt.isoformat(timespec="seconds"), **mehr}
+        try:
+            ordner(basis, e["id"]).mkdir(parents=True)
+        except FileExistsError:  # Bot und Timer-Lauf in derselben Mikrosekunde
+            continue
+        speichern(basis, e)
+        return e
 
 
 def ordner(basis: Path, eingang_id: str) -> Path:
