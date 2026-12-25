@@ -5,7 +5,7 @@
                                           (Lias Dateien, Regeln, Stand und Gespräche bleiben unberührt)
 
 Quellen bleiben, wo sie sind, hier wird nur gelesen und kopiert:
-- Struktur, Lerngruppen: lia/instanz (agentkit.struktur)      -> Übersicht.md, Stand.md, Lerngruppe.md
+- Struktur, Lerngruppen: lia/instanz (agentkit.struktur)      -> Reihen.md, Stand.md, Lerngruppe.md
 - Dateien: lia/instanz/ablage, Lias Material in unterricht und theater, fertige Ergebnisse der Agenten
 - Gespräche aus claude.ai: lia/chat/data/gespraeche           -> <Reihe>/Gespräche/*.md
 - Regeln und Leitfaden: instanz/regeln.md, "Gelernte Regeln" der Agenten, unterricht/leitfaden.md
@@ -207,6 +207,8 @@ def werkzeug_kopieren(ziel: Path) -> None:
     (material / "format.md").write_text(
         format_teile((SHARED / "renderer" / "FORMAT.md").read_text(encoding="utf-8")), encoding="utf-8")
     shutil.copyfile(vorlage / "word-aendern.md", word / "SKILL.md")
+    (ziel / ".claude" / "agents").mkdir(exist_ok=True)
+    shutil.copyfile(vorlage / "bauer.md", ziel / ".claude" / "agents" / "bauer.md")
     shutil.copyfile(vorlage / "einstellungen.json", ziel / ".claude" / "settings.json")
 
 
@@ -303,7 +305,8 @@ def inhalt_kopieren(ziel: Path) -> dict:
             (ziel / klassen_ordner(k)).mkdir(parents=True, exist_ok=True)
             (ziel / klassen_ordner(k) / "Lerngruppe.md").write_text(
                 f"# Lerngruppe\n\n{k['lerngruppe'].strip()}\n", encoding="utf-8")
-    (ziel / "Übersicht.md").write_text(uebersicht_text(s, klassen), encoding="utf-8")
+    # Name ohne Umlaut: @Übersicht.md lädt Claude Code beim Start nicht (gesehen am 25.12.2026)
+    (ziel / "Reihen.md").write_text(uebersicht_text(s, klassen), encoding="utf-8")
 
     def aus(pfad: Path) -> list[str]:
         return regel_zeilen(pfad.read_text(encoding="utf-8"))

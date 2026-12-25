@@ -146,6 +146,75 @@ class TestBauen(Basis):
         self.assertEqual(len(list(self.reihe.iterdir())), 2)
 
 
+    def test_tauschen_im_gebauten_haelt_beschreibung_und_fach(self):
+        self.bauen(self.BLATT, "--fach", "Darstellendes Spiel")
+        pfad = "Ethik/Klasse 8/Helfen/Arbeitsblatt Muss ich helfen.docx"
+        code, aus = self.ruf("tauschen", pfad, "wenig kostet", "nichts kostet")
+        self.assertEqual(code, 0, aus)
+        self.assertIn("Darstellendes Spiel", aus)
+        neu = "Arbeitsblatt Muss ich helfen (Fassung 2)"
+        self.assertTrue((self.reihe / f"{neu}.docx").is_file())
+        self.assertIn("nichts kostet", (self.w / ".werkstatt" / "gebaut" / neu / "beschreibung.json").read_text("utf-8"))
+        # und noch einmal auf der neuen Fassung
+        self.assertIn("(Fassung 3)", self.ruf("tauschen", pfad.replace(".docx", " (Fassung 2).docx"), "nichts", "kaum")[1])
+
+    def test_tauschen_laesst_angaben_fuer_den_renderer(self):
+        zahl = [0]
+        neu = schule._in_werten({"typ": "text", "icon": "text", "text": "Lies den text"}, [("text", "Fall")], zahl)
+        self.assertEqual((neu, zahl), ({"typ": "text", "icon": "text", "text": "Lies den Fall"}, [1]))
+
+    def test_seiten_vergleich(self):
+        self.assertEqual(schule.seiten_vergleich(0, 1), [])
+        self.assertIn("unverändert", schule.seiten_vergleich(1, 1)[0])
+        self.assertIn("ACHTUNG", schule.seiten_vergleich(1, 2)[0])
+
+    def test_tauschen_nimmt_lias_bearbeitung_ernst(self):
+        self.bauen(self.BLATT)
+        self.word("Arbeitsblatt Muss ich helfen.docx", ("Lias eigener Satz.",))  # danach von ihr überschrieben
+        code, aus = self.ruf("tauschen", "Ethik/Klasse 8/Helfen/Arbeitsblatt Muss ich helfen.docx", "eigener", "neuer")
+        self.assertEqual(code, 0, aus)
+        neu = docx.Document(str(self.reihe / "Arbeitsblatt Muss ich helfen (Fassung 2).docx"))
+        self.assertEqual([a.text for a in neu.paragraphs], ["Lias neuer Satz."])
+
+
+class TestTauschen(Basis):
+    PFAD = "Ethik/Klasse 8/Helfen/AB_1.docx"
+
+    def texte(self, name: str) -> list[str]:
+        return [a.text for a in docx.Document(str(self.reihe / name)).paragraphs]
+
+    def test_mehrere_paare_original_bleibt(self):
+        vorher = self.word().read_bytes()
+        code, aus = self.ruf("tauschen", self.PFAD, "Lies den Text", "Lies den Fall", "ausführlich", "in einem Satz")
+        self.assertEqual(code, 0, aus)
+        self.assertEqual(self.texte("AB_1 (Fassung 2).docx"), ["Aufgabe 1: Lies den Fall!", "Aufgabe 2: Begründe in einem Satz!"])
+        self.assertEqual((self.reihe / "AB_1.docx").read_bytes(), vorher)
+
+    def test_mehrdeutig_und_unbekannt_aendern_nichts(self):
+        self.word()
+        for texte in (("Aufgabe", "Übung"), ("gibt es nicht", "x"), ("Text", "Fall", "gibt es nicht", "x"), ("allein",)):
+            with self.subTest(texte):
+                self.assertEqual(self.ruf("tauschen", self.PFAD, *texte)[0], 1)
+        self.assertEqual([p.name for p in self.reihe.iterdir()], ["AB_1.docx"])
+
+    def test_alle(self):
+        self.word()
+        self.assertEqual(self.ruf("tauschen", self.PFAD, "Aufgabe", "Übung", "--alle")[0], 0)
+        self.assertEqual(self.texte("AB_1 (Fassung 2).docx"), ["Übung 1: Lies den Text!", "Übung 2: Begründe ausführlich!"])
+
+    def test_gegeneinander_tauschen(self):
+        self.word()
+        self.assertEqual(self.ruf("tauschen", self.PFAD, "Lies den Text", "Begründe ausführlich", "Begründe ausführlich",
+                                  "Lies den Text")[0], 0)
+        self.assertEqual(self.texte("AB_1 (Fassung 2).docx"),
+                         ["Aufgabe 1: Begründe ausführlich!", "Aufgabe 2: Lies den Text!"])
+
+    def test_ganzer_absatz_weg(self):
+        self.word()
+        self.assertEqual(self.ruf("tauschen", self.PFAD, "Aufgabe 2: Begründe ausführlich!", "")[0], 0)
+        self.assertEqual(self.texte("AB_1 (Fassung 2).docx"), ["Aufgabe 1: Lies den Text!"])
+
+
 class TestSuchen(Basis):
     def test_findet_in_word_und_text(self):
         self.word(absaetze=("Merksatz zu Singer: Hilf!",))

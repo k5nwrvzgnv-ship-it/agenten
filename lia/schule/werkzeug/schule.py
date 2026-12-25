@@ -9,6 +9,9 @@ Claude denkt und schreibt, dieses Skript baut und prüft Dateien. Ohne Netz, ohn
       Lias Word-Datei als nummerierte Absätze.
   schule word-aendern <datei.docx> <aenderungen.json> [--ordner <Ordner>] [--pdf]
       Ändert nur die genannten Absätze in einer neuen Fassung und prüft sie. Das Original bleibt.
+  schule tauschen <datei> "alter Text" "neuer Text" ["alt" "neu" …] [--alle] [--pdf]
+      Der schnelle Weg für kleine Änderungen am Wortlaut, in einem Aufruf und als neue Fassung. Geht mit jeder
+      Word-Datei und mit allem, was bauen gebaut hat (auch Folien und Excel).
   schule verwerfen <datei>
       Nimmt eine eben selbst gebaute, misslungene Datei wieder weg. Geht nicht mit Lias Dateien und nicht mehr,
       sobald sie jemand geändert hat.
@@ -30,7 +33,7 @@ import sys
 import tempfile
 import tomllib
 import unicodedata
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 HIER = Path(__file__).resolve().parent
@@ -45,6 +48,7 @@ MAX_AUSGABE = 60_000  # Zeichen je Datei im Gespräch, der Rest steht in der Tex
 MAX_TREFFER = 25
 KERNE = 3  # von 4: die anderen Dienste des Servers laufen weiter
 NICHT_SUCHEN = ("werkzeug", "node_modules")
+KEIN_TEXT = ("art", "typ", "icon", "icons", "farbe", "formel", "id")  # Felder der Beschreibung, die niemand liest
 _UNERLAUBT = re.compile(r"[\x00-\x1f\x7f/\\:*?\"<>|]")
 _FASSUNG = re.compile(r"^(.*) \(Fassung (\d+)\)$")
 
@@ -141,8 +145,6 @@ def verwerfen(args, wurzel: Path) -> list[str]:
 # --- Bauen -------------------------------------------------------------------------------------------------------
 
 def bauen(args, wurzel: Path) -> list[str]:
-    import renderer
-
     quelle = vorhandene(args.beschreibung, wurzel)
     try:
         beschreibung = json.loads(quelle.read_text(encoding="utf-8"))
@@ -151,11 +153,17 @@ def bauen(args, wurzel: Path) -> list[str]:
     art = beschreibung.get("art") if isinstance(beschreibung, dict) else None
     if art not in ENDUNG:
         raise Fehler(f"art muss eins von {', '.join(ENDUNG)} sein, ist {art!r}.")
-    ordner = im_schulordner(args.ordner, wurzel)
-    profil = tomllib.loads((HIER / "profil.toml").read_text(encoding="utf-8"))
-    if args.fach:
-        profil["fach"] = args.fach
     stamm = datei_name(args.name or f"{ART_WORT[art]} {beschreibung.get('titel') or ''}")
+    return _bauen(beschreibung, im_schulordner(args.ordner, wurzel), stamm, args.fach, args.pdf, wurzel)
+
+
+def _bauen(beschreibung: dict, ordner: Path, stamm: str, fach: str | None, mit_pdf: bool, wurzel: Path) -> list[str]:
+    import renderer
+
+    art = beschreibung["art"]
+    profil = tomllib.loads((HIER / "profil.toml").read_text(encoding="utf-8"))
+    if fach:
+        profil["fach"] = fach
     ziel = freier_pfad(ordner, stamm, ENDUNG[art])
     bank = leere_werkbank(wurzel, "gebaut", ziel.stem)
     try:
@@ -166,8 +174,10 @@ def bauen(args, wurzel: Path) -> list[str]:
     shutil.move(str(e.pfad), ziel)
     eigene_merken(ziel, wurzel)
     (bank / "beschreibung.json").write_text(json.dumps(beschreibung, ensure_ascii=False, indent=2), encoding="utf-8")
+    (bank / "bau.json").write_text(json.dumps({"datei": anzeige(ziel, wurzel), "fach": fach,
+                                               "seiten": len(e.bilder)}, ensure_ascii=False), encoding="utf-8")  # für tauschen
     aus = [f"FERTIG: {anzeige(ziel, wurzel)}"]
-    if args.pdf and e.pdf:
+    if mit_pdf and e.pdf:
         aus.append(f"PDF: {anzeige(pdf_dazu(e.pdf, ziel, wurzel), wurzel)}")
     return aus + bericht(e.bilder, wurzel) + [f"Hinweis: {h}" for h in e.hinweise] + ["", "Inhalt zur Kontrolle:",
                                                                                       e.kontrolltext]
@@ -178,6 +188,13 @@ def pdf_dazu(pdf: Path, ziel: Path, wurzel: Path) -> Path:
     shutil.copyfile(pdf, neben)
     eigene_merken(neben, wurzel)
     return neben
+
+
+def seiten_vergleich(vorher: int, jetzt: int) -> list[str]:
+    if not vorher or not jetzt:  # ohne LibreOffice unbekannt
+        return []
+    return ["Seitenzahl unverändert."] if vorher == jetzt else [
+        f"ACHTUNG: vorher {vorher}, jetzt {jetzt} Seiten. Sag das Lia."]
 
 
 def bericht(bilder: list[Path], wurzel: Path) -> list[str]:
@@ -217,7 +234,6 @@ def seiten(pfad: Path, ordner: Path) -> tuple[list[Path], Path | None, str]:
 
 
 def word_aendern(args, wurzel: Path) -> list[str]:
-    import logik
     import worddatei
 
     quelle = _word(args.datei, wurzel)
@@ -226,12 +242,19 @@ def word_aendern(args, wurzel: Path) -> list[str]:
     except json.JSONDecodeError as f:
         raise Fehler(f"Die Änderungen sind kein gültiges JSON: {f}") from None
     aenderungen = daten.get("aenderungen") if isinstance(daten, dict) else daten
-    d = worddatei.Worddatei(quelle)
+    ordner = im_schulordner(args.ordner, wurzel) if args.ordner else quelle.resolve().parent
+    return _word_fassung(worddatei.Worddatei(quelle), aenderungen, ordner, args.pdf, wurzel)
+
+
+def _word_fassung(d, aenderungen: list, ordner: Path, mit_pdf: bool, wurzel: Path) -> list[str]:
+    import logik
+    import worddatei
+
+    quelle = d.pfad
     try:
         erwartet = d.anwenden(aenderungen)
     except logik.AenderungFehler as f:
         raise Fehler(f"So geht es nicht, nichts ist geändert:\n{f}") from None
-    ordner = im_schulordner(args.ordner, wurzel) if args.ordner else quelle.resolve().parent
     if not ordner.is_relative_to(wurzel):
         raise Fehler("Die Datei liegt außerhalb des Schulordners. Gib mit --ordner an, wohin die neue Fassung soll.")
     ziel = freier_pfad(ordner, quelle.stem, ".docx")
@@ -246,17 +269,91 @@ def word_aendern(args, wurzel: Path) -> list[str]:
     ordner.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(entwurf, ziel)
     eigene_merken(ziel, wurzel)
-    with tempfile.TemporaryDirectory(dir=bank) as t:
-        vorher, _, _ = seiten(quelle, Path(t))
-        anzahl_vorher = len(vorher)
-    bilder, pdf, hinweis = seiten(entwurf, bank)
+    with tempfile.TemporaryDirectory(dir=bank) as t, ThreadPoolExecutor(2) as pool:  # beide zugleich: halbe Wartezeit
+        alt, neu = pool.submit(seiten, quelle, Path(t)), pool.submit(seiten, entwurf, bank)
+        anzahl_vorher = len(alt.result()[0])
+        bilder, pdf, hinweis = neu.result()
     entwurf.unlink()
     aus = [f"FERTIG: {anzeige(ziel, wurzel)}", f"Unverändert: {anzeige(quelle, wurzel)}"]
-    if args.pdf and pdf:
+    if mit_pdf and pdf:
         aus.append(f"PDF: {anzeige(pdf_dazu(pdf, ziel, wurzel), wurzel)}")
-    if bilder and anzahl_vorher and len(bilder) != anzahl_vorher:
-        aus.append(f"ACHTUNG: vorher {anzahl_vorher}, jetzt {len(bilder)} Seiten. Sag das Lia.")
+    aus += seiten_vergleich(anzahl_vorher, len(bilder))
     return aus + bericht(bilder, wurzel) + ([hinweis] if hinweis else [])
+
+
+# --- Kleine Änderungen am Wortlaut ------------------------------------------------------------------------------
+
+def tauschen(args, wurzel: Path) -> list[str]:
+    """Paare alt/neu in einem Aufruf. Was bauen gebaut hat und seitdem niemand geändert hat, wird aus seiner Beschreibung neu
+    gebaut, damit sie zur Datei passt. Alles andere geht über die Absätze der Word-Datei."""
+    if len(args.texte) % 2 or not args.texte:
+        raise Fehler("Immer Paare angeben: alter Text, neuer Text.")
+    paare = list(zip(args.texte[::2], args.texte[1::2], strict=True))
+    if any(not alt.strip() or alt == neu for alt, neu in paare):
+        raise Fehler("Der alte Text darf nicht leer sein und muss sich vom neuen unterscheiden.")
+    quelle = vorhandene(args.datei, wurzel).resolve()
+    if bau := _bau_von(quelle, wurzel):
+        beschreibung, fach, vorher = bau
+        zahl = [0] * len(paare)
+        neu = _in_werten(beschreibung, paare, zahl)
+        if all(zahl):
+            _eindeutig(paare, zahl, args.alle)
+            aus = _bauen(neu, quelle.parent, quelle.stem, fach, args.pdf, wurzel)
+            jetzt = next((int(z.split()[1]) for z in aus if z.startswith("Seiten: ")), 0)
+            return [aus[0], *seiten_vergleich(vorher, jetzt), *aus[1:]]
+    import worddatei
+
+    d = worddatei.Worddatei(_word(str(quelle), wurzel))
+    texte = {a.nr: worddatei.markiert(a.el) for a in d.absaetze}
+    zahl, geaendert = [0] * len(paare), {}
+    for nr, text in texte.items():
+        neu = _ersetzt(text, paare, zahl)
+        if neu != text:
+            geaendert[nr] = neu
+    _eindeutig(paare, zahl, args.alle)
+    aenderungen = [{"ersetzen": nr, "text": neu} if neu.strip() else {"loeschen": nr} for nr, neu in geaendert.items()]
+    return _word_fassung(d, aenderungen, quelle.parent, args.pdf, wurzel)
+
+
+def _bau_von(datei: Path, wurzel: Path) -> tuple[dict, str | None, int] | None:
+    """(Beschreibung, Fach, Seitenzahl) einer Datei, die bauen gebaut hat und die noch genau so daliegt."""
+    bank = wurzel / ".werkstatt" / "gebaut" / datei.stem
+    if not (bank / "bau.json").is_file() or _eigene(wurzel)[1].get(anzeige(datei, wurzel)) != _summe(datei):
+        return None
+    bau = json.loads((bank / "bau.json").read_text(encoding="utf-8"))
+    if bau["datei"] != anzeige(datei, wurzel):  # gleicher Name in einer anderen Reihe
+        return None
+    return json.loads((bank / "beschreibung.json").read_text(encoding="utf-8")), bau["fach"], bau["seiten"]
+
+
+def _ersetzt(text: str, paare: list[tuple[str, str]], zahl: list[int]) -> str:
+    """Alle Paare in einem Durchgang, damit Neues nicht gleich wieder ersetzt wird (A gegen B tauschen)."""
+    nr = {alt: i for i, (alt, _) in enumerate(paare)}
+
+    def ein(m):
+        zahl[nr[m[0]]] += 1
+        return paare[nr[m[0]]][1]
+    return re.sub("|".join(re.escape(a) for a in sorted(nr, key=len, reverse=True)), ein, text)
+
+
+def _in_werten(wert, paare, zahl, schluessel: str = ""):
+    """Ersetzt in allen Texten der Beschreibung, nicht in Schlüsseln und Angaben für den Renderer."""
+    if isinstance(wert, dict):
+        return {k: _in_werten(v, paare, zahl, k) for k, v in wert.items()}
+    if isinstance(wert, list):
+        return [_in_werten(v, paare, zahl, schluessel) for v in wert]
+    return _ersetzt(wert, paare, zahl) if isinstance(wert, str) and schluessel not in KEIN_TEXT else wert
+
+
+def _eindeutig(paare, zahl: list[int], alle: bool) -> None:
+    fehler = []
+    for (alt, _), n in zip(paare, zahl, strict=True):
+        if n == 0:
+            fehler.append(f"„{alt}“ steht so nicht in der Datei (auch Fett und Kursiv als <b>, <i> beachten).")
+        elif n > 1 and not alle:
+            fehler.append(f"„{alt}“ steht {n} Mal da. Nimm mehr vom Satz dazu oder --alle, wenn alle gemeint sind.")
+    if fehler:
+        raise Fehler("Nichts ist geändert:\n" + "\n".join(fehler))
 
 
 # --- Lesen und Suchen --------------------------------------------------------------------------------------------
@@ -408,6 +505,11 @@ def argumente(liste: list[str] | None) -> argparse.Namespace:
     a.add_argument("aenderungen")
     a.add_argument("--ordner")
     a.add_argument("--pdf", action="store_true")
+    ta = u.add_parser("tauschen")
+    ta.add_argument("datei")
+    ta.add_argument("texte", nargs="+")
+    ta.add_argument("--alle", action="store_true")
+    ta.add_argument("--pdf", action="store_true")
     v = u.add_parser("verwerfen")
     v.add_argument("datei")
     le = u.add_parser("lesen")
@@ -419,7 +521,8 @@ def argumente(liste: list[str] | None) -> argparse.Namespace:
     return p.parse_args(liste)
 
 
-BEFEHLE = {"bauen": bauen, "word-zeigen": word_zeigen, "word-aendern": word_aendern, "verwerfen": verwerfen,
+BEFEHLE = {"bauen": bauen, "word-zeigen": word_zeigen, "word-aendern": word_aendern, "tauschen": tauschen,
+           "verwerfen": verwerfen,
            "lesen": lesen, "suchen": suchen}
 
 

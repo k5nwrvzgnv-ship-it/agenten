@@ -106,7 +106,7 @@ class TestWerkzeug(unittest.TestCase):
             aufbauen.werkzeug_kopieren(z)
             self.assertEqual((z / "Regeln.md").read_text(), "von Lia ergänzt")
             for p in ("CLAUDE.md", ".claude/settings.json", ".claude/skills/word-aendern/SKILL.md",
-                      ".claude/skills/material/format.md", "werkzeug/schule", "werkzeug/worddatei.py",
+                      ".claude/skills/material/format.md", ".claude/agents/bauer.md", "werkzeug/schule", "werkzeug/worddatei.py",
                       "werkzeug/renderer/__init__.py", "werkzeug/renderer/icons", "werkzeug/profil.toml"):
                 self.assertTrue((z / p).exists(), p)
             self.assertFalse(list((z / "werkzeug").rglob(".env")))

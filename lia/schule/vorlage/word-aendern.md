@@ -5,6 +5,9 @@ description: Ändert Text in einer vorhandenen Word-Datei von Lia, ohne Schrifte
 
 # Lias Word-Datei ändern
 
+Geht es nur um einzelne Wörter oder Sätze, brauchst du diesen Ablauf nicht: `./werkzeug/schule tauschen "<Datei>" "alter Text"
+"neuer Text"` erledigt es in einem Aufruf.
+
 Lias Original bleibt immer liegen. Jede Änderung ist eine neue Fassung daneben: „Name (Fassung 2).docx“.
 
 ## Ablauf

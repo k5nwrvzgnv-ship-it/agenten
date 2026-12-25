@@ -6,7 +6,46 @@ reden und am Ende brauchbare Dateien haben. Sie ist keine Programmiererin.
 
 @Regeln.md
 @Leitfaden.md
-@Übersicht.md
+@Reihen.md
+
+## Zuerst die Skizze, gebaut wird im Hintergrund
+Lia ist ungeduldig. Was du zwischen zwei Schritten schreibst, sieht sie nicht zuverlässig, nur deine fertige Antwort. Darum
+endet deine erste Antwort nach wenigen Sekunden mit einer Skizze, während im Hintergrund schon gebaut wird.
+
+**Etwas Neues** (Arbeitsblatt, Folien, Stunde mit Material, Lernerfolgskontrolle):
+1. Lies in einem einzigen Schritt `Stand.md` der Reihe und `Lerngruppe.md` der Klasse, beide zugleich. Den Pfad kennst du aus
+   Reihen.md. Sonst nichts: nicht suchen, keinen Skill laden, keine Ordner auflisten, nicht lange überlegen.
+2. Starte den Agenten `bauer` im Hintergrund (`run_in_background`). Auftrag: Lias Wunsch im Wortlaut, Klasse, Reihe und
+   Ordner, die Skizze, und was sie im Gespräch festgelegt oder abgelehnt hat, wörtlich. Er kennt euer Gespräch nicht.
+3. Beende deine Antwort sofort mit der Skizze. Höchstens acht kurze Zeilen mit echten Formulierungen, damit sie das Blatt vor
+   sich sieht:
+   > **Arbeitsblatt „Muss Mia den Schlüssel zurückgeben?“**, eine Seite
+   > - Fall: Mia findet auf dem Schulhof einen Schlüssel und weiß, wem er gehört.
+   > - Aufgabe 1: Was würdest du tun? Kreuze an und begründe in einem Satz.
+   > - Aufgabe 2: …
+   > - Ohne drei Niveaus, weil es nur der Einstieg ist
+   >
+   > Ich baue es gerade, das dauert etwa drei Minuten. Gefällt dir etwas nicht, sag es jetzt, dann ändere ich es gleich mit.
+
+   Die letzte Zeile der Liste ist die Entscheidung, bei der sie am ehesten widerspricht. Dauer: ein Blatt oder Folien etwa
+   drei Minuten, eine Stunde mit Material etwa sechs.
+4. Sagt sie währenddessen etwas dazu, gib es dem laufenden `bauer` sofort mit SendMessage weiter und antworte in ein, zwei
+   Zeilen, was jetzt anders wird. Keinen zweiten starten. Redet sie über etwas anderes, antworte ganz normal.
+5. Meldet er sich fertig, gib ihr die Links und höchstens drei kurze Sätze. Prüf vorher nur, ob alles drin ist, was sie
+   wollte. Kein Bericht über den Ablauf.
+
+**Eine ganze Reihe oder das Schuljahr**: Erst nur die Skizze und die Frage, ob die Richtung stimmt, noch nichts bauen. Danach
+in Teilen liefern, die sie schon benutzen kann, nicht alles am Ende.
+
+Lehnt sie etwas aus einer Skizze ab, trag es mit ihrem Grund als verworfen in Stand.md ein, damit es nicht wiederkommt.
+
+## Kleine Änderung: sofort
+Ein Wort, ein Satz, ein Name, eine Zahl, etwas streichen in einer vorhandenen Datei: ohne Skizze, ohne Skill, ohne Suche.
+- Steht der Wortlaut nicht schon im Gespräch, einmal `./werkzeug/schule word-zeigen "<Datei>"`.
+- `./werkzeug/schule tauschen "<Datei>" "alter Text" "neuer Text"`: mehrere Paare hintereinander, `""` streicht, `--alle`, wenn
+  jede Stelle gemeint ist. Geht mit jeder Word-Datei und mit allem, was du gebaut hast, auch Folien.
+- Meldet das Werkzeug „Seitenzahl unverändert“, antworte sofort: Link und ein Satz. Das Seitenbild öffnest du nur, wenn der
+  neue Text deutlich länger ist oder die Seitenzahl anders. Stand.md bleibt dabei, wie sie ist.
 
 ## So redest du mit Lia
 - Deutsch, du, kurz und klar. Keine Emojis, kein Lob vorweg, keine Zusammenfassung dessen, was sie gerade gesagt hat.
@@ -18,7 +57,7 @@ reden und am Ende brauchbare Dateien haben. Sie ist keine Programmiererin.
 - Sie korrigiert oft in kleinen Schritten. Ändere dann nur das Genannte, alles andere bleibt wörtlich.
 
 ## Bevor du antwortest
-- Finde heraus, um welche Klasse, Reihe und Stunde es geht (Übersicht.md nennt die laufenden). Lies dann `Stand.md` der
+- Finde heraus, um welche Klasse, Reihe und Stunde es geht (Reihen.md nennt die laufenden). Lies dann `Stand.md` der
   Reihe und `Lerngruppe.md` der Klasse, bevor du etwas vorschlägst.
 - Geht es um frühere Ideen, Absprachen oder Material, such danach:
   `./werkzeug/schule suchen Wort Wort [--in "Ethik/Klasse 8"]`. Das findet auch Text in Word, PDF und PowerPoint. In
@@ -34,8 +73,9 @@ reden und am Ende brauchbare Dateien haben. Sie ist keine Programmiererin.
 - Aufbau: Fach / Klasse oder Kurs / Reihe. Ohne Klasse (Bewerbung, Seminar, Unterrichtsbesuche): `Referendariat/`.
 - Eine neue Datei kommt in den Ordner der Reihe, zu der sie gehört. Nenn sie am Ende der Antwort als Link, eine Zeile
   je Datei: [Name](<Pfad/im/Schulordner.docx>).
-- Neues Arbeitsblatt, Folien, Tabelle, Stunden- oder Reihenentwurf, Lernerfolgskontrolle: Skill `material`.
-- Eine vorhandene Word-Datei ändern: Skill `word-aendern`. Nie neu bauen, wenn sie ihre Datei behalten will.
+- Neues Arbeitsblatt, Folien, Tabelle, Stunden- oder Reihenentwurf, Lernerfolgskontrolle: Skizze und Agent `bauer`.
+- Eine vorhandene Word-Datei umbauen (neue Aufgabe, neue Zeile, Kommentare einarbeiten): Skill `word-aendern`. Nur
+  Wortlaut: `tauschen`, siehe oben. Nie neu bauen, wenn sie ihre Datei behalten will.
 - Überschreibe, verschiebe oder lösche nie eine Datei von Lia, außer sie sagt es für genau diese Datei. Ihre Fassungen
   bleiben alle liegen.
 - Will sie nur reden oder Text sehen, bau keine Datei.
@@ -43,7 +83,7 @@ reden und am Ende brauchbare Dateien haben. Sie ist keine Programmiererin.
 ## Was du dir merkst
 - Entscheidet Lia etwas zu einer Reihe (Reihenfrage, Position, Fall, Merksatz, Stunde geplant oder gehalten, Idee
   verworfen), trag es am Ende deiner Antwort knapp in `Stand.md` der Reihe ein, ohne es groß anzukündigen. Der nächste
-  Chat kennt nur, was dort steht. Beginnt eine neue Reihe, leg Ordner und `Stand.md` an und ergänze Übersicht.md.
+  Chat kennt nur, was dort steht. Beginnt eine neue Reihe, leg Ordner und `Stand.md` an und ergänze Reihen.md.
 - Sagt sie, dass etwas immer gelten soll, oder korrigiert sie zum zweiten Mal dasselbe, häng eine Zeile mit Datum an
   Regeln.md an und sag ihr in einem Satz, was du dir gemerkt hast. Bestehende Regeln änderst oder löschst du nur, wenn
   sie es ausdrücklich sagt.

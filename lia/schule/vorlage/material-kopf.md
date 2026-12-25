@@ -8,8 +8,7 @@ description: Baut eine neue Datei für Lias Unterricht in ihrem Stil - Arbeitsbl
 Du schreibst den Inhalt als Beschreibung (JSON), das Werkzeug baut daraus die Datei in Lias Gestaltung.
 
 ## Ablauf
-1. Lies `Stand.md` der Reihe und `Lerngruppe.md` der Klasse, falls in diesem Chat noch nicht geschehen. Was Lia im
-   Gespräch schon festgelegt oder formuliert hat, übernimmst du wörtlich.
+1. Bau genau das, was in der Skizze steht. Was Lia festgelegt oder formuliert hat, übernimmst du wörtlich.
 2. Lies [format.md](format.md): So sieht die Beschreibung je Art aus.
 3. Schreib die Beschreibung nach `.werkstatt/<kurzer-name>/beschreibung.json`, weitere Dateien desselben Auftrags daneben
    (`beschreibung-einfach.json`, `beschreibung-erwartungshorizont.json` usw.).
@@ -22,11 +21,13 @@ Du schreibst den Inhalt als Beschreibung (JSON), das Werkzeug baut daraus die Da
 5. Öffne die Seitenbilder mit Read und prüfe wie Lia: Passt es auf eine Seite? Ist etwas abgeschnitten oder leer?
    Stimmt der Inhalt mit Gespräch und Regeln überein? Wenn nicht, nimm die misslungene Datei mit
    `./werkzeug/schule verwerfen "<Datei>"` wieder weg, ändere die Beschreibung und bau neu. Lia bekommt nur die fertige Fassung zu sehen.
-6. Antworte Lia: die Datei als Link, dazu höchstens drei kurze Sätze oder Stichpunkte (Belege, Annahmen, Testfall des
+6. Zum Schluss: jede Datei mit Link, dazu höchstens drei kurze Sätze oder Stichpunkte (Belege, Annahmen, Testfall des
    Merksatzes). Kein Bericht über den Ablauf.
 
 ## Kleine Änderung an einer gerade gebauten Datei
-Hat Lia die Datei noch nicht selbst bearbeitet, ändere die Beschreibung in `.werkstatt/gebaut/<Name>/beschreibung.json` nur an
+Nur der Wortlaut: `./werkzeug/schule tauschen "<Datei>" "alter Text" "neuer Text"`, ein Aufruf, fertig. Der alte Text steht so
+in deiner Beschreibung.
+Eine Aufgabe oder ein Kasten mehr oder weniger: Hat Lia die Datei noch nicht selbst bearbeitet, ändere die Beschreibung in `.werkstatt/gebaut/<Name>/beschreibung.json` nur an
 der genannten Stelle und bau mit demselben `--name`. Es entsteht „(Fassung 2)“. Hat sie sie bearbeitet oder wieder
 hochgeladen, nimm den Skill `word-aendern`, sonst gehen ihre Änderungen verloren.
 
