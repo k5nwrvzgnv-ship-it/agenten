@@ -2,6 +2,11 @@
 
 Aktueller Stand, kein Verlauf. Wie es dazu kam: `git log`. Architektur und Konventionen: CLAUDE.md.
 
+## familie (Stand 25.12.2026)
+Neuer Agent familie/ (Auftrag Jan 25.12.2026), Stufe 1 gebaut und getestet, noch ohne .env und Dienste. Wartet auf Jans
+Okay für die Dienste und für die Ausnahme in CLAUDE.md (Termine geben Jan und Lia in der Familiengruppe frei). Läuft über
+einen eigenen API-Schlüssel mit Monatslimit ([konto.agenten], api_monatslimit_usd). Übergabe: familie/STATUS.md.
+
 ## rechnungslegung (Stand 16.12.2026)
 Neuer Ordner rechnungslegung/ (Jans Okay 16.12.2026): Maske auf Jans Mac, hakt RL/JB in der Mandantenliste aus dem
 Butler-Export ab, ohne Claude. In pruefen.sh eingetragen. Gebaut außerhalb des Frameworks, darum offen: Maske an

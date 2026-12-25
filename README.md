@@ -31,6 +31,7 @@ Regeln: CLAUDE.md. Aktueller Stand: STATUS.md.
 │   ├── dokumente/           Jans Agent dokumente (Gerüst, noch kein agent.py)
 │   ├── posteingang/         Jans Agent posteingang, privates Postfach (Gerüst, noch kein agent.py)
 │   ├── finance/             Jans Agent finance, Recherchen zur Wirtschaftlichkeit (Gerüst, Bau im eigenen Chat)
+│   ├── familie/             Familienassistent für Jan und Lia (Handbuch, Eingang, Kalender, Briefing), noch ohne Dienst
 │   ├── rechnungslegung/     Büro: RL/JB in der Mandantenliste abhaken, Maske auf Jans Mac (kein Agent, ohne Claude)
 │   │
 │   └── lia/                 Lias Instanz

@@ -1,0 +1,13 @@
+# Agent familie: Mails holen, an Fristen erinnern, sonntags das Briefing. Einrichten siehe familie-gruppe.service.
+# Startet auch, wenn Jan in der Zentrale /familie schreibt.
+[Unit]
+Description=Agent familie
+# Bei Ausfall Meldung an Jan (shared/agentkit/ausfall.py)
+OnFailure=ausfall@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/agent/agenten/familie
+ExecStart=/home/agent/agenten/familie/.venv/bin/python agent.py
+TimeoutStartSec=30min
+MemoryMax=1G

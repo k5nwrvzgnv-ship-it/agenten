@@ -1,0 +1,24 @@
+# Familien-Bot (Telegram-Gruppe von Jan und Lia), läuft dauerhaft (Long-Polling).
+# Einrichten erst nach Jans Okay und nach einrichten.py:
+#   cp systemd/familie-gruppe.service systemd/familie.service systemd/familie.timer ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now familie-gruppe.service familie.timer
+# claude -p läuft als Kindprozess in diesem Dienst, daher 1G wie die Agenten-Dienste.
+[Unit]
+Description=Familienassistent: Gruppen-Bot
+# Bei Ausfall Meldung an Jan (shared/agentkit/ausfall.py)
+OnFailure=ausfall@%n.service
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=/home/agent/agenten/familie
+ExecStart=/home/agent/agenten/familie/.venv/bin/python gruppe.py
+Restart=on-failure
+RestartSec=15
+MemoryMax=1G
+
+[Install]
+WantedBy=default.target
