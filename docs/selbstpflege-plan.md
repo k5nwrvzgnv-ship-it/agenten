@@ -128,21 +128,21 @@ Nicht auf der Liste, weil benutzt oder unklar: ~/.vscode-server (3,4 GB), uni/da
 3. Lebenszeichen. Vorschlag: healthchecks.io, dafür legt Jan selbst ein kostenloses Konto an.
 4. Die 34 Chats beenden, die seit über 3 Tagen ruhen? Die Protokolle bleiben auf der Platte.
 
-## 7. Stand der Umsetzung (24.12.2026)
+## 7. Stand der Umsetzung (25.12.2026)
 | Teil | Stand |
 |---|---|
 | A1 Testreste | fertig: TMPDIR im Wegwerf-Ordner von pruefen.sh |
 | A2 Schreibschutz-Test | fertig: läuft bei jedem Commit. 5 Einträge für 9 Texte. fehlstellenscan ausgenommen (kein Dienst mehr eingeschaltet, test_umgezogen wacht darüber) |
 | A3, A4 Anmeldung | fertig: agentkit.anmeldung. Wirkt in Diensten, die dauerhaft laufen, erst nach deren Neustart |
 | Token für die Agenten | offen, braucht Jan, vor dem 12.01.2027 |
-| B Sicherung | läuft: shared/sicherung/daten.py, jede Nacht nach dem Push. Rückspielprobe auf dem Mac offen (rueckspielprobe.sh) |
+| B Sicherung | läuft: shared/sicherung/daten.py, jede Nacht nach dem Push. Rückspielprobe auf Jans Mac geglückt am 25.12.2026, 6.691 Dateien per Prüfsumme gleich |
 | B gitleaks | fertig: 1.143 Commits, 2 Treffer, beides Prüfdaten eines Tests |
 | C Vorgänge | fertig: agentkit.vorgaenge, agentkit.bremse, shared/pflege. Startet stündlich aus der Zentrale, sobald sie neu gestartet ist |
 | C Lebenszeichen | fertig bis auf die Adresse: LEBENSZEICHEN_URL in shared/.env, Konto legt Jan an |
 | D fehlstellenscan | Fehlendes kopiert nach ~/fehlstellenscan-altbestand auf dem Projektserver, 3.686 Dateien, alle Prüfsummen gleich. Nicht kopiert: 2 Caddy-Dateien mit Passwortzeilen |
-| D Löschliste | gesperrt bis zur Rückspielprobe. Fristen für L1 und L8 stehen in shared/pflege/fristen.py und lösen sich dann selbst |
+| D Löschliste | frei seit der Rückspielprobe. L1 und L8 erledigt shared/pflege/fristen.py, sobald die Zentrale neu gestartet ist. L2 bis L7, L9 und L11 mit Jan |
 | E Störungen | alle fünf in Testkopien ausgelöst, erkannt und bis zum Ende geführt |
-| E sieben grüne Nächte | zählt ab der Nacht zum 25.12.2026 |
+| E sieben grüne Nächte | zählt ab der Nacht zum 26.12.2026. Die Nacht zum 25.12. war rot: Fehler in shared/pflege (veralteter Python-Zwischenspeicher), behoben |
 | E Vergleich | Basis gemessen: shared/pflege/vergleich.py, fällig am 23.01.2027 |
 
 Abweichungen vom Plan:

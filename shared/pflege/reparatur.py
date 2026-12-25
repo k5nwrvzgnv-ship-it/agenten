@@ -161,7 +161,9 @@ def teil_pruefen(teil: str, baum: Path) -> tuple[bool, str]:
     kein_claude = wegwerf / "kein-claude"
     kein_claude.write_text("#!/bin/sh\nexit 1\n")
     kein_claude.chmod(0o755)
-    env = {**_ohne_git_umgebung(), "PYTHONPATH": str(baum / "shared"), "TMPDIR": str(wegwerf), "AGENTKIT_CLAUDE_BIN": str(kein_claude),
+    # Kein Bytecode: Python erkennt geänderte Dateien nur an Sekunde und Größe. Eine gleich lange Reparatur in derselben
+    # Sekunde liefe sonst mit dem alten Code und gälte als wirkungslos (Nacht zum 25.12.2026).
+    env = {**_ohne_git_umgebung(), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": str(baum / "shared"), "TMPDIR": str(wegwerf), "AGENTKIT_CLAUDE_BIN": str(kein_claude),
            "AGENTKIT_EREIGNIS_DIR": str(wegwerf / "e"), "AGENTKIT_LOG_DIR": str(wegwerf / "l"),
            "AGENTKIT_VORGAENGE_DIR": str(wegwerf / "v")}
     try:

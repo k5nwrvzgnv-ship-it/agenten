@@ -12,7 +12,7 @@ Neuer Ordner rechnungslegung/ (Jans Okay 16.12.2026): Maske auf Jans Mac, hakt R
 Butler-Export ab, ohne Claude. In pruefen.sh eingetragen. Gebaut außerhalb des Frameworks, darum offen: Maske an
 Jans Oberflächen angleichen, im Chat `~/agenten/rechnungslegung`. Übergabe: rechnungslegung/STATUS.md.
 
-## Selbstpflege (Stand 24.12.2026, Plan und Tabelle: docs/selbstpflege-plan.md)
+## Selbstpflege (Stand 25.12.2026, Plan und Tabelle: docs/selbstpflege-plan.md)
 Eine Störung ist ein Vorgang (agentkit.vorgaenge, shared/vorgaenge/): gleiche Ursache = derselbe Vorgang, Nachricht nur
 bei neu und erledigt, sonst höchstens eine Erinnerung je Woche, nichts zwischen 22 und 7 Uhr.
 - Es melden dorthin: Nachtprüfung (je rotem Teil einer), ausfall@, claude_lauf (agentkit.anmeldung: Anmeldung bei
@@ -24,8 +24,8 @@ bei neu und erledigt, sonst höchstens eine Erinnerung je Woche, nichts zwischen
   (neurolign-neu:sicherung-agenten). Kennwort in shared/sicherung/.env. Ohne .env-Dateien, Kursmaterial und Modelle.
 - shared/pflege/fristen.py löscht nichts, solange in shared/sicherung/stand.json "rueckspielprobe" fehlt.
 
-Wartet auf Jan: Neustart der dauerhaft laufenden Dienste, Rückspielprobe auf dem Mac, Token (Anmeldung endet am
-12.01.2027 um 10:51), Konto für das Lebenszeichen, zwei Regelvorschläge für Mails.
+Die Rückspielprobe auf Jans Mac ist am 25.12.2026 geglückt. Damit ist das Löschen nach Fristen frei.
+Wartet auf Jan: Neustart der dauerhaft laufenden Dienste, Token (Anmeldung endet am 12.01.2027 um 10:51), Konto für das Lebenszeichen, zwei Regelvorschläge für Mails.
 
 Bedarf in anderen Ordnern (24.12.2026):
 - uni: Post-Lauf mit ok=False steht nur im Log (agent.py, post_pruefen). Abgelaufene Anmeldung und Dauerfehler

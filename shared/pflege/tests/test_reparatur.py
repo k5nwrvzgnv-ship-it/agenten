@@ -146,6 +146,16 @@ class ReparaturTest(unittest.TestCase):
         self.assertEqual(self.fragen, [])
         self.assertIn("nicht nachstellbar", self.offen()["diagnosen"][0]["ausgang"])
 
+    def test_gleich_lange_reparatur_in_derselben_sekunde(self):
+        datei = self.repo / "uni" / "rechnen.py"
+        zeit = datei.stat().st_mtime
+        with mock.patch.dict(os.environ):
+            os.environ.pop("PYTHONDONTWRITEBYTECODE", None)  # im Nachtlauf nicht gesetzt, in Claudes Shell schon
+            self.assertFalse(reparatur.teil_pruefen("Tests uni", self.repo)[0])
+            datei.write_text(CODE.replace("x + 2", "x * 2"))
+            os.utime(datei, (zeit, zeit))
+            self.assertTrue(reparatur.teil_pruefen("Tests uni", self.repo)[0])
+
     def test_index_eines_laufenden_commits_bleibt_unberuehrt(self):
         # 24.12.2026: Im Hook gesetzt, schrieb dieser Test seine Dateien in den Index des echten Commits
         fremd = self.tmp / "fremder-index"
