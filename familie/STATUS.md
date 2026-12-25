@@ -10,9 +10,12 @@ Eingang, Familienkalender, Sonntagsbriefing. Danach: 2 Papierkram, 3 Geld, 4 All
   Postfach oder mit API-Schlüssel gelaufen.
 
 ## Wartet auf Jan
-1. Okay für die Dienste familie-gruppe.service und familie.timer, danach Neustart der Zentrale (erst dann gibt es /familie).
-2. `einrichten.py` starten: Bot, Gruppe, API-Schlüssel, Kalender, App-Passwort, später ein Postfach.
-3. Ausnahme in CLAUDE.md: Termine geben Jan und Lia in der Familiengruppe frei. Vorher keine Dienste starten.
+`einrichten.py` starten: Bot, Gruppe, API-Schlüssel, Kalender, App-Passwort, später ein Postfach.
+
+Danach, Jans Okay liegt vor (25.12.2026, „Freischalten“): familie-gruppe.service und familie.timer einrichten und starten
+(Befehle in systemd/familie-gruppe.service), mit einer echten Nachricht prüfen, dann agentenzentrale.service einmal neu
+starten (erst dann gibt es /familie). Ohne .env nicht starten: Der Dienst stürzt sonst sofort ab und meldet Ausfälle.
+Die Ausnahme für Termine steht in CLAUDE.md (Harte Regeln).
 
 ## Ablauf
 - Gruppe mit Jan, Lia und dem Bot. Nachricht, Foto oder PDF -> Eingang auf Platte -> Claude liest (nur Read, kein Netz)

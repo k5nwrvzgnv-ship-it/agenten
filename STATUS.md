@@ -3,8 +3,8 @@
 Aktueller Stand, kein Verlauf. Wie es dazu kam: `git log`. Architektur und Konventionen: CLAUDE.md.
 
 ## familie (Stand 25.12.2026)
-Neuer Agent familie/ (Auftrag Jan 25.12.2026), Stufe 1 gebaut und getestet, noch ohne .env und Dienste. Wartet auf Jans
-Okay für die Dienste und für die Ausnahme in CLAUDE.md (Termine geben Jan und Lia in der Familiengruppe frei). Läuft über
+Neuer Agent familie/ (Auftrag Jan 25.12.2026), Stufe 1 gebaut und getestet, noch ohne .env und Dienste. Jans Okay
+für Dienste und Ausnahme in CLAUDE.md liegt vor, es fehlen nur die Zugänge (Jan startet familie/einrichten.py). Läuft über
 einen eigenen API-Schlüssel mit Monatslimit ([konto.agenten], api_monatslimit_usd). Übergabe: familie/STATUS.md.
 
 ## rechnungslegung (Stand 16.12.2026)

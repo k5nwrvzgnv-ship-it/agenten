@@ -12,10 +12,12 @@ Jan baut hier ein System aus Agenten, die seinen Alltag vereinfachen. Diese Rege
 
 ## Harte Regeln
 - Agenten handeln nach außen (Mails, Nachrichten, Abgaben, Käufe usw.) nur nach Jans Freigabe des konkreten Entwurfs über die Freigabe-Warteschlange (shared/freigabe/). Nach der Freigabe führt der Agent genau diesen Entwurf einmal aus und meldet das Ergebnis.
-- Einzige Freigabe außerhalb der Zentrale (Jan 19.11.2026): Der Gruppen-Bot Rüdiger (`fehlstellenscan/gruppe.py`)
+- Freigabe außerhalb der Zentrale, erste von zwei Ausnahmen (Jan 19.11.2026): Der Gruppen-Bot Rüdiger (`fehlstellenscan/gruppe.py`)
   zeigt Mail-Entwürfe in der Projektgruppe. Freigeben oder Ablehnen per Knopf wirkt nur für Jans Telegram-ID
   (`GRUPPE_JAN_ID`) und läuft über `agentkit.freigabe.entscheide` mit dem Fingerabdruck des gezeigten Entwurfs.
   Änderungen per Antwort darf jede Person in der Gruppe anstoßen.
+- Zweite Ausnahme (Jan 25.12.2026): Termine für den Familienkalender geben Jan oder Lia in der Familiengruppe per ✓
+  frei (`familie/gruppe.py`). Das gilt nur für Termine, nicht für Mails, Käufe oder anderes nach außen.
 - Käufe zusätzlich nur bis zur Obergrenze KAUF_LIMIT_EURO aus shared/.env. Ist kein Wert eingetragen, wird nicht gekauft.
 - Zugangsdaten nur in .env-Dateien mit chmod 600, nie im Repo. Neue Geheimnisse vorher gegen .gitignore prüfen.
 - Jeder Agent läuft isoliert: eigener Ordner, eigene virtuelle Umgebung (.venv im Agent-Ordner), eigener systemd-User-Dienst oder -Timer.
