@@ -126,8 +126,6 @@ einer Kopie anwenden, Tests laufen lassen, übernehmen, sofort neu starten. Kein
 14. Unsinnige Anfragen an die Schnittstelle: Serverfehler statt klarer Absage, Datum in fremder Schreibweise wird angenommen.
 
 Noch ohne Lösung, erst entscheiden:
-- Eine Leitung nur fürs Café kann jemanden aus der Halle über den Namen ins Café nehmen, neu einladen und so dessen Hallen-Schichten
-  sehen. Sie kann auch der Gesamtleitung die Krone fürs Café nehmen.
 - Kein Hinweis, wenn ein Lohn ab Januar unter dem neuen Mindestlohn liegt.
 - „Nur Leitung“ ist nicht mehr wählbar, sobald die Person einmal einen Vertrag hatte.
 - Schriftgröße des Browsers wirkt nicht. Mit der Tastatur sind es vom Tag bis „Kann nicht“ bis zu 31 Schritte.
@@ -138,6 +136,9 @@ Noch ohne Lösung, erst entscheiden:
 - 23.12.2026, Jan: Leitung richtet Zugänge ein, danach Anmeldung per Face-Scan, Passkey oder Nutzername und Passwort. Die persönlichen
   Dauer-Links sind damit abgeschafft.
 - Dezember 2026, Jan: Ziehen und Bedienung am Handy auf hohem Niveau.
+- 26.12.2026, Jan: Rechte einer Leitung mit nur einem Betrieb bleiben, wie sie sind („So lassen“). Sie kann jemanden aus dem anderen
+  Betrieb über den Namen aufnehmen, neu einladen und so dessen Schichten dort sehen, und der Gesamtleitung die Krone für
+  ihren Betrieb nehmen.
 - Nicht gebaut: Warenwirtschaft, Stempeluhr, automatische Verteilung, Chat, Urlaubsverwaltung, Bewertung von Mitarbeitenden.
 
 ## Offene Punkte
