@@ -52,6 +52,21 @@ class Fenster(Fall):
             self.assertEqual(start.date().isoformat(), auf)
             self.assertEqual((start.weekday(), ende.weekday()), (0, 6))
 
+    def test_kann_bis_nach_mitternacht(self):
+        p = self.um(IM_FENSTER)
+        p.verfuegbar_setzen(MIRA, MIRA, [{"tag": "2027-02-06", "kann": True, "von": 1080, "bis": 120}])
+        self.assertEqual(p.mein(MIRA, MIRA, "2027-02")["eintraege"], {"2027-02-06": [1080, 1560]})
+        for bis, hinweis in ((1560, False), (1620, True)):
+            nr = self.p.anlegen(CHEF, "cafe", "2027-02-06", "Bar", 1080, bis)
+            mira = next(k for k in self.p.kandidaten(CHEF, nr)["personen"] if k["id"] == MIRA)
+            self.assertEqual("kann 18–2" in [h["text"] for h in mira["hinweise"]], hinweis)
+        for von, bis in ((1080, 720), (600, 600)):
+            self.scheitert(400, p.verfuegbar_setzen, MIRA, MIRA, [{"tag": "2027-02-06", "kann": True, "von": von, "bis": bis}])
+
+    def test_datum_nur_in_einer_schreibweise(self):
+        for tag in ("20270210", "2027-W06-3", "2027-2-1", None):
+            self.scheitert(400, self.p.anlegen, CHEF, "cafe", tag, "Bar", 1080, 1320)
+
     def test_eintragen_nur_solange_offen(self):
         eintrag = [{"tag": "2027-02-06", "kann": False}]
         self.scheitert(409, self.um(datetime(2027, 1, 10, 23, 59)).verfuegbar_setzen, MIRA, MIRA, eintrag)
@@ -254,6 +269,72 @@ class Planen(Fall):
         self.assertEqual(self.db.execute("SELECT aktiv FROM person WHERE id = ?", (nr,)).fetchone()[0], 0)
         self.schicht()
         self.scheitert(409, self.p.person_entfernen, CHEF, "cafe", MIRA)
+
+    def test_jugendschutz_bleibt_im_zweiten_betrieb(self):
+        d = {"art": "minijob", "wochenstunden": 5, "lohn": 1460}
+        jung = self.p.person_speichern(CHEF, "cafe", {"name": "Juna", **d, "volljaehrig_ab": "2027-09-01"})
+        self.assertEqual(jung, self.p.person_speichern(9, "halle", {"name": "juna", **d}))
+        self.assertEqual("2027-09-01", self.db.execute("SELECT volljaehrig_ab FROM person WHERE id = ?", (jung,)).fetchone()[0])
+        self.p.person_speichern(CHEF, "cafe", {"id": jung, "name": "Juna", **d})  # beim Ändern der Person selbst darf es weg
+        self.assertIsNone(self.db.execute("SELECT volljaehrig_ab FROM person WHERE id = ?", (jung,)).fetchone()[0])
+
+    def test_zwei_leitungen_ueberschreiben_sich_nicht(self):
+        nr, zweite = self.schicht(person=None, fest=False), self.schicht(tag="2027-02-08", person=NELE, fest=False)
+        self.p.aendern(CHEF, nr, {"person": MIRA}, {"person": None})
+        with self.assertRaisesRegex(Fehler, "gerade geändert"):
+            self.p.aendern(CHEF, nr, {"person": JONAS}, {"person": None})
+        with self.assertRaisesRegex(Fehler, "gerade geändert"):
+            self.p.umsetzen(CHEF, zweite, nr, [NELE, None])
+        self.assertEqual(MIRA, self.zeile(nr)["person"])
+        self.p.aendern(CHEF, nr, {"name": "Tresen"}, {"name": "Bar"})  # anderes Feld, kein Streit
+        self.p.umsetzen(CHEF, zweite, nr, [NELE, MIRA])
+        self.assertEqual((NELE, MIRA), (self.zeile(nr)["person"], self.zeile(zweite)["person"]))
+
+    def vorlage(self, name, von=540, bis=900):
+        return self.p.vorlage_speichern(CHEF, "cafe", {"name": name, "von": von, "bis": bis, "bedarf": [1] * 7})
+
+    def offen(self, name):
+        return [z["tag"] for z in self.db.execute("SELECT tag FROM schicht WHERE name = ? AND weg = 0 AND person IS NULL AND tag LIKE '2027-02%'", (name,))]
+
+    def test_neue_wochenschicht_nach_geloeschter_fuellt_jeden_tag(self):
+        self.p.vorlagen(CHEF, "cafe")
+        alt = self.vorlage("Küche")
+        self.p.monat(CHEF, "cafe", "2027-02")
+        nr = self.db.execute("SELECT id FROM schicht WHERE vorlage = ? AND tag = '2027-02-09'", (alt,)).fetchone()["id"]
+        self.p.aendern(CHEF, nr, {"person": MIRA})
+        self.p.vorlage_loeschen(CHEF, "cafe", alt)
+        self.assertNotEqual(self.vorlage("Terrasse", 1020, 1260), alt)
+        self.assertEqual(len(self.offen("Terrasse")), 28)
+
+    def test_geloeschte_wochenschicht_kommt_zurueck(self):
+        nummer = self.vorlage("Küche")
+        self.p.monat(CHEF, "cafe", "2027-02")
+        nr = self.db.execute("SELECT id FROM schicht WHERE vorlage = ? AND tag = '2027-02-09'", (nummer,)).fetchone()["id"]
+        self.p.aendern(CHEF, nr, {"person": MIRA})
+        vorher = self.p.vorlagen(CHEF, "cafe")
+        self.p.vorlage_loeschen(CHEF, "cafe", nummer)
+        self.assertEqual(self.offen("Küche"), [])
+        self.assertTrue(self.p.woche(CHEF, "cafe", "2027-02-08")["zurueck"])
+        self.assertIsNone(self.p.rueckgaengig(CHEF, "cafe"))
+        self.assertEqual(self.p.vorlagen(CHEF, "cafe"), vorher)
+        self.assertEqual(len(self.offen("Küche")), 27)  # der besetzte Tag war nie weg
+        self.p.rueckgaengig(CHEF, "cafe")  # danach geht es mit der Schicht davor weiter
+        self.assertIsNone(self.zeile(nr)["person"])
+
+    def test_entfernte_person_kommt_zurueck(self):
+        self.um(IM_FENSTER).verfuegbar_setzen(NELE, NELE, [{"tag": "2027-02-06", "kann": False}])
+        self.p.leitung_setzen(CHEF, "cafe", NELE, True)
+        self.p.person_entfernen(CHEF, "cafe", NELE)
+        self.scheitert(404, self.p.person_entfernen, CHEF, "cafe", NELE)
+        self.p.rueckgaengig(CHEF, "cafe")
+        nele = next(m for m in self.p.team(CHEF, "cafe")["team"] if m["id"] == NELE)
+        self.assertEqual((nele["lohn"], nele["leitung"]), (1500, 1))
+        self.assertEqual(self.p.mein(NELE, NELE, "2027-02")["eintraege"], {"2027-02-06": [None, None]})
+
+    def test_entfernte_person_kommt_nicht_zurueck_wenn_es_den_namen_wieder_gibt(self):
+        self.p.person_entfernen(CHEF, "cafe", NELE)
+        self.p.person_speichern(CHEF, "cafe", {"name": "nele", "art": "sv", "wochenstunden": 10, "lohn": 1500})
+        self.scheitert(409, self.p.rueckgaengig, CHEF, "cafe")
 
     def test_vorlage_aendern_wirkt_im_offenen_monat(self):
         tag, je_tag = "2027-02-06", lambda: [(z["name"], z["von"], z["person"]) for z in self.db.execute(  # noqa: E731

@@ -180,8 +180,8 @@ dialog .innen { padding: 8px 16px max(24px, env(safe-area-inset-bottom)); }
 .kollege .zeile { border: 0; }
 .kollege div.zeile:hover { background: none; }
 .kollege .zeile > svg { width: 44px; height: 36px; padding: 8px 12px; border: 1px solid var(--linie); border-radius: 8px; color: var(--haupt); }
-.gegen { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 0 0 12px; }
-.gegen button { min-height: 44px; padding: 4px 10px; border: 1px solid var(--linie); border-radius: 8px; display: flex; align-items: center; gap: 8px; font-size: .9375rem; white-space: nowrap; }
+.gegen { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 0 12px; }
+.gegen button { flex: 0 1 auto; min-width: 150px; min-height: 44px; padding: 4px 10px; border: 1px solid var(--linie); border-radius: 8px; display: flex; align-items: center; gap: 8px; font-size: .9375rem; white-space: nowrap; }
 .gegen button:hover { border-color: var(--haupt); }
 .gegen svg { width: 18px; height: 18px; color: var(--haupt); flex: none; }
 .gegen .mehr { justify-content: center; color: var(--leise); font-weight: 600; }
@@ -204,7 +204,8 @@ dialog .innen { padding: 8px 16px max(24px, env(safe-area-inset-bottom)); }
 .zelle.vorbei em { background: var(--linie); color: var(--text); }
 .zelle.heute .nr { color: var(--haupt); text-decoration: underline; text-underline-offset: 3px; }
 .zelle.gewaehlt { box-shadow: inset 0 0 0 2px var(--haupt); }
-.zelle em { font-style: normal; font-size: .6875rem; font-weight: 600; background: var(--haupt); color: var(--auf-haupt); border-radius: 5px; padding: 2px 3px; width: calc(100% - 4px); text-align: center; white-space: nowrap; }
+.zelle em { font-style: normal; font-size: .6875rem; font-weight: 600; background: var(--haupt); color: var(--auf-haupt); border-radius: 5px; padding: 2px 1px; width: calc(100% - 4px); text-align: center; overflow-wrap: normal; } /* halbe Stunden brechen nach dem Strich um */
+.zelle em + em { margin-top: 2px; }
 :is(.zelle, .art) .teil { width: calc(100% - 8px); height: 7px; border-radius: 3px; margin-bottom: 4px; position: relative; overflow: hidden;
   background: repeating-linear-gradient(135deg, var(--sperre) 0 2px, transparent 2px 5px); }
 :is(.zelle, .art) .teil i { position: absolute; inset: 0 auto 0 var(--links); width: var(--breite); background: var(--haupt); }
@@ -222,7 +223,7 @@ dialog .innen { padding: 8px 16px max(24px, env(safe-area-inset-bottom)); }
 .belegt i.warn { background: var(--warn-zart); color: var(--warn); box-shadow: inset 0 0 0 1.5px var(--warn); }
 .belegt i.offen { font-weight: 400; background: none; color: var(--text); box-shadow: none; border: 1.5px dashed var(--sperre); }
 .plan .vorbei .belegt i { background: var(--linie); color: var(--text); box-shadow: none; }
-.wahl { min-height: 72px; padding: 4px 0 8px; }
+.wahl { min-height: 72px; padding: 4px 0 8px; scroll-margin-bottom: max(8px, env(safe-area-inset-bottom)); }
 .entscheiden { display: flex; align-items: center; gap: 12px; min-height: 56px; }
 .entscheiden .haupttext { flex: 1; min-width: 0; line-height: 1.3; }
 .art { position: relative; width: 56px; height: 52px; border-radius: 8px; background: var(--flaeche); border: 1px solid var(--linie); display: grid; place-items: center; }

@@ -53,7 +53,7 @@ const von_soll = (ist, soll) => `${stunden(ist)} / ${Math.round(soll / 60)} h`;
 const euro = (cent) => Math.round(cent / 100).toLocaleString("de-DE") + " €";
 
 // Verfügbarkeit in Kurzform: "ab 14", "bis 18", "10–14"
-const nurzeit = (von, bis) => (bis >= 1440 ? `ab ${uhr(von)}` : von === 0 ? `bis ${uhr(bis)}` : spanne(von, bis));
+const nurzeit = (von, bis) => (bis === 1440 ? `ab ${uhr(von)}` : von === 0 ? `bis ${uhr(bis)}` : spanne(von, bis));
 
 let uhrMeldung;
 function melde(text) {
@@ -82,20 +82,76 @@ async function ruf(pfad, daten) {
 }
 
 // Ändern und danach neu zeichnen. Auch nach einem Fehler, damit der echte Stand dasteht.
-let beschaeftigt = false;
-async function tu(pfad, daten, danach) {
-  if (beschaeftigt) return;
-  beschaeftigt = true;
+// Dasselbe doppelt getippt zählt einmal, etwas anderes wartet, bis es dran ist (Pause tippen und gleich eine Person antippen).
+const laufend = new Set();
+let reihe = Promise.resolve();
+async function tu(pfad, daten, danach, sonst) {
+  const was = pfad + JSON.stringify(daten);
+  if (laufend.has(was)) return;
+  laufend.add(was);
+  const gilt = nochDasselbeBlatt(), davor = reihe;
+  let frei;
+  reihe = new Promise((r) => { frei = r; });
+  await davor;
   try {
     const ergebnis = await ruf(pfad, daten);
-    if (danach) await danach(ergebnis);
+    daten.nimm?.(ergebnis);
+    await losgelassen();
+    if (danach && gilt()) await danach(ergebnis);
   } catch (e) {
     if (e instanceof TypeError) throw e;
+    if (sonst && gilt()) await sonst().catch(() => {});
   } finally {
-    beschaeftigt = false;
+    laufend.delete(was);
+    frei();
   }
   await zeichne();
 }
+
+// Solange ein Finger oder die Maus drückt, wird nichts ausgetauscht, sonst geht der Tipp ins Leere
+let gedrueckt = 0;
+addEventListener("pointerdown", () => { gedrueckt = performance.now(); }, true);
+["pointerup", "pointercancel"].forEach((art) => addEventListener(art, () => setTimeout(() => { gedrueckt = 0; }, 60), true));
+async function losgelassen() {
+  while (gedrueckt && performance.now() - gedrueckt < 1500) await new Promise((r) => setTimeout(r, 20));
+}
+
+// Nur die jüngste Anfrage darf zeichnen, sonst steht bei langsamem Netz die vorletzte Ansicht unter dem neuen Knopf
+let runde = 0;
+async function lade(pfad) {
+  const meine = ++runde;
+  const ueberholt = () => { if (meine !== runde) throw new Error("Überholt"); };
+  try { return await ruf(pfad); } finally { ueberholt(); }
+}
+
+// Beim Tippen meldet Chrome jede Ziffer als Änderung, aus 10:30 wird erst 01:00. Getipptes gilt darum mit Enter oder beim
+// Verlassen des Feldes, eine Auswahl im Kalender oder an der Uhr sofort. Escape verwirft.
+// iPhone und iPad melden jede Drehung am Rad, dort gilt der Wert erst, wenn das Rad zu ist
+const RAD = navigator.maxTouchPoints > 0 && /Apple/.test(navigator.vendor);
+addEventListener("pointerdown", (e) => { const a = document.activeElement; if (RAD && a?.matches("dialog input") && !a.closest("label")?.contains(e.target)) a.blur(); }, true);
+function getippt(sichere) {
+  let tippt = false, alt = null;
+  const los = ({ target: x }) => { tippt = false; if (x.value && x.value !== alt) { alt = x.value; sichere(x.value); } };
+  return { onfocus: (e) => { alt = e.target.value; }, onblur: los, onchange: (e) => { if (!tippt && !RAD) los(e); },
+    onkeydown: (e) => { if (e.key === "Enter") los(e); else if (e.key === "Escape") alt = e.target.value; else if (e.key !== "Tab") tippt = true; } };
+}
+
+// Wer ein Blatt schließt, dem setzt es eine späte Antwort nicht wieder vor
+let geschlossen = 0;
+function nochDasselbeBlatt() {
+  const offen = $("blatt").open, stand = geschlossen;
+  return () => !offen || stand === geschlossen;
+}
+async function fuersBlatt(pfad) {
+  const gilt = nochDasselbeBlatt(), inhalt = await ruf(pfad);
+  if (!gilt()) throw new Error("Überholt");
+  return inhalt;
+}
+
+// Was die Leitung vor sich sieht, geht mit: Hat inzwischen jemand anders daran geändert, lehnt der Server ab
+// (war gilt beim Senden, nicht beim Tippen: Zweimal schnell geändert ist kein Widerspruch zu sich selbst)
+const aendern = (s, neu) => ["schicht", Object.defineProperty({ id: s.id, neu, get war() { return Object.fromEntries(Object.keys(neu.weg ? { person: 0 } : neu).map((k) => [k, s[k]])); } },
+  "nimm", { value: (stand) => Object.assign(s, stand) })];
 
 function zeige(...inhalt) {
   const fokus = document.activeElement?.dataset?.f;
@@ -106,15 +162,20 @@ function zeige(...inhalt) {
 
 let vorBlatt = null;
 function blatt(titel, inhalt, ...knoepfe) {
-  const d = $("blatt");
-  if (!d.open) vorBlatt = document.activeElement?.dataset?.f;
+  const d = $("blatt"), meldung = $("meldung"), aktiv = document.activeElement;
+  if (!d.open) vorBlatt = aktiv?.dataset?.f;
+  // Wird das offene Blatt neu gezeichnet, bleibt der Fokus auf demselben Feld (bei gleichem Namen auf dem gleichen der Reihe)
+  const gleiche = () => [...d.querySelectorAll(`[aria-label="${CSS.escape(aktiv.getAttribute("aria-label"))}"]`)];
+  const stelle = d.open && d.contains(aktiv) && aktiv.hasAttribute("aria-label") ? gleiche().indexOf(aktiv) : -1;
   d.replaceChildren(h("div", { class: "innen" }, h("div", { class: "blatt-kopf" }, h("h2", { id: "blatt-titel" }, titel), knoepfe,
-    knopf("kreuz", "Schließen", () => d.close())), inhalt));
+    knopf("kreuz", "Schließen", () => d.close())), inhalt), ...(d.contains(meldung) ? [meldung] : [])); // eine Meldung im Blatt gehört nicht zum Inhalt
   if (!d.open) d.showModal();
+  else if (stelle >= 0) gleiche()[stelle]?.focus({ preventScroll: true });
 }
 const zu = () => $("blatt").close();
 $("blatt").addEventListener("click", (e) => { if (e.target === $("blatt")) zu(); });
 $("blatt").addEventListener("close", () => {
+  geschlossen += 1;
   document.body.append($("meldung"));
   if (vorBlatt) document.querySelector(`#app [data-f="${CSS.escape(vorBlatt)}"]`)?.focus();
 });
@@ -176,7 +237,7 @@ function legeWeg() {
 document.addEventListener("click", (e) => { if (griff && !e.target.closest(".passend, .schicht")) legeWeg(); });
 
 async function zeichneWoche() {
-  woche = await ruf(`woche?betrieb=${sicht.betrieb}&montag=${sicht.montag}`);
+  woche = await lade(`woche?betrieb=${sicht.betrieb}&montag=${sicht.montag}`);
   griff = null;
   const alle = woche.tage.flatMap((t) => t.schichten);
   const von = Math.floor(Math.min(540, ...alle.map((s) => s.von)) / 120) * 2;
@@ -205,7 +266,7 @@ async function zeichneWoche() {
       const vorbei = t.tag < woche.heute;
       const el = h("button", { type: "button", class: `schicht ${s.wer ? "" : "offen"} ${warnt ? "warn" : ""} ${s.neu ? "neu" : ""} ${s.entwurf ? "entwurf" : ""}`, title: text, "aria-label": `${kurz(t.tag)}, ${text}`, disabled: vorbei,
         "data-f": `s-${s.id}`, "--spur": spur, "--links": `${((s.von / 60 - von) / breite) * 100}%`, "--breite": `${((s.bis - s.von) / 60 / breite) * 100}%`, onclick: () => {
-          if (!s.person && griff?.tag === s.tag) return tu("schicht", { id: s.id, neu: { person: griff.id } });
+          if (!s.person && griff?.tag === s.tag) return tu(...aendern(s, { person: griff.id }));
           legeWeg();
           return schichtBlatt(s.id);
         } },
@@ -252,7 +313,7 @@ function kopfLeitung(was, blaettern, titel, zeichen, ziel, wechsle, ...darunter)
         h("h1", { class: "titel" }, h("button", { type: "button", title: ziel, "aria-label": `${titel}, ${ziel}`, "data-f": "titel", onclick: wechsle }, titel, z(zeichen))),
         knopf("rechts", `${was} danach`, () => blaettern(1), { "data-f": "danach" })),
       h("div", { class: "gruppe rechts" },
-        woche.zurueck && knopf("zurueck", "Rückgängig", () => tu("rueckgaengig", { betrieb: sicht.betrieb }, (tag) => { sicht.montag = montagVon(tag); sicht.planmonat = tag.slice(0, 7); }), { "data-f": "zurueck" }),
+        woche.zurueck && knopf("zurueck", "Rückgängig", () => tu("rueckgaengig", { betrieb: woche.betrieb }, (tag) => { if (tag) Object.assign(sicht, { montag: montagVon(tag), planmonat: tag.slice(0, 7) }); }), { "data-f": "zurueck" }),
         woche.aenderungen > 0 && knopf("senden", woche.veroeffentlicht ? `${woche.aenderungen} Änderungen veröffentlichen` : `${monatsname(woche.monat)} veröffentlichen`, sendenBlatt,
           { class: "knopf haupt", "data-f": "senden" }, woche.veroeffentlicht && h("span", { class: "zahl" }, String(woche.aenderungen))),
         knopf("mehr", "Mehr", menue, { "data-f": "mehr", "aria-haspopup": "dialog" }))),
@@ -302,7 +363,7 @@ async function zeigeWoche(tag) {
 }
 
 async function zeichneMonat() {
-  woche = await ruf(`monat?betrieb=${sicht.betrieb}&monat=${sicht.planmonat}`);
+  woche = await lade(`monat?betrieb=${sicht.betrieb}&monat=${sicht.planmonat}`);
   const erster = woche.tage[0].tag;
   // Zurück in die Woche, aus der man kam, sonst in die laufende oder die erste des Monats
   const zurueck = () => zeigeWoche([sicht.montag, plus(sicht.montag, 6), woche.heute].find((t) => t.slice(0, 7) === woche.monat) || erster);
@@ -338,7 +399,7 @@ function ziehbar(el, art, daten) {
   let start = null, halten = 0, gezogen = false;
   const heben = () => {
     clearTimeout(halten);
-    if (!start || zug || beschaeftigt || $("blatt").open) return;
+    if (!start || zug || laufend.size || $("blatt").open) return;
     try { el.setPointerCapture(start.id); } catch { return; }
     hebe(el, art, daten, start);
     gezogen = true;
@@ -436,29 +497,29 @@ function suche(x, y) {
     }
     if (!bester || bester.daten.person === daten.id) return null;
     const [rang, grund] = bester.daten.passt[daten.id] || [0, ""];
-    return { el: bester, rang, text: grund || (bester.daten.wer ? `statt ${bester.daten.wer}` : `${bester.daten.name} ${spanne(bester.daten.von, bester.daten.bis)}`), tu: ["schicht", { id: bester.daten.id, neu: { person: daten.id } }] };
+    return { el: bester, rang, text: grund || (bester.daten.wer ? `statt ${bester.daten.wer}` : `${bester.daten.name} ${spanne(bester.daten.von, bester.daten.bis)}`), tu: aendern(bester.daten, { person: daten.id }) };
   }
   const mensch = unten?.closest("[data-person]");
   if (mensch && nimmt(mensch, daten)) {
     const id = +mensch.dataset.person;
     const [rang, grund] = daten.passt[id] || [0, ""];
-    return { el: mensch, rang, text: grund || mensch.querySelector(".name").textContent, tu: ["schicht", { id: daten.id, neu: { person: id } }] };
+    return { el: mensch, rang, text: grund || mensch.querySelector(".name").textContent, tu: aendern(daten, { person: id }) };
   }
   const andere = unten?.closest(".schicht:not(:disabled)");
   if (andere && andere !== zug.el && (andere.daten.person || daten.person)) {
     if (andere.daten.person === daten.person) return null;
-    return { el: andere, rang: 0, text: andere.daten.wer ? `tauscht mit ${andere.daten.wer}` : `${andere.daten.name} ${spanne(andere.daten.von, andere.daten.bis)}`, tu: ["schicht/umsetzen", { von: daten.id, auf: andere.daten.id }] };
+    return { el: andere, rang: 0, text: andere.daten.wer ? `tauscht mit ${andere.daten.wer}` : `${andere.daten.name} ${spanne(andere.daten.von, andere.daten.bis)}`, tu: ["schicht/umsetzen", { von: daten.id, auf: andere.daten.id, war: [daten.person, andere.daten.person] }] };
   }
   if (!tag || tag.dataset.tag < woche.heute) return null;
   const bahn = tag.querySelector(".bahn");
   const [ab, breite] = [+bahn.dataset.von, +bahn.dataset.breite];
   const lage = (von) => [((von - ab) / breite) * 100, ((daten.bis - daten.von) / breite) * 100];
-  if (tag.dataset.tag !== daten.tag) return { el: tag, bahn, lage: lage(daten.von), text: `${kurz(tag.dataset.tag)} ${spanne(daten.von, daten.bis)}`, tu: ["schicht", { id: daten.id, neu: { tag: tag.dataset.tag } }] };
+  if (tag.dataset.tag !== daten.tag) return { el: tag, bahn, lage: lage(daten.von), text: `${kurz(tag.dataset.tag)} ${spanne(daten.von, daten.bis)}`, tu: aendern(daten, { tag: tag.dataset.tag }) };
   const schritte = Math.round((((x - zug.start.x) / bahn.clientWidth) * breite) / RASTER) * RASTER;
   const von = Math.min(1440 - RASTER, Math.max(0, daten.von + schritte));
   if (von === daten.von) return null;
   const bis = von + daten.bis - daten.von;
-  return { el: tag, bahn, lage: lage(von), text: spanne(von, bis), tu: ["schicht", { id: daten.id, neu: { von, bis, pause: daten.pause } }] };
+  return { el: tag, bahn, lage: lage(von), text: spanne(von, bis), tu: aendern(daten, { von, bis, pause: daten.pause }) };
 }
 
 // Am Rand weiterscrollen, solange etwas in der Hand ist. Erst nach kurzem Verweilen, damit die Ziele beim Anheben stehen bleiben.
@@ -498,45 +559,46 @@ addEventListener("keydown", (e) => {
 async function neueSchicht(tag) {
   // Vorschlag: gleiche Länge wie die letzte Schicht des Tages, direkt danach oder abends
   const letzte = tag.schichten.at(-1);
-  const daten = { betrieb: sicht.betrieb, tag: tag.tag, name: letzte?.name || "Schicht", von: letzte ? letzte.von : 540, bis: letzte ? letzte.bis : 900 };
+  const daten = { betrieb: woche.betrieb, tag: tag.tag, name: letzte?.name || "Schicht", von: letzte ? letzte.von : 540, bis: letzte ? letzte.bis : 900 };
   await tu("schicht/neu", daten, (id) => schichtBlatt(id));
 }
 
 async function schichtBlatt(id) {
-  const k = await ruf(`kandidaten?schicht=${id}`);
+  const k = await fuersBlatt(`kandidaten?schicht=${id}`);
   const s = k.schicht;
-  const aendere = (neu) => tu("schicht", { id, neu }, () => schichtBlatt(id));
-  const zeit = (name, wert, setze) => feld(null, name, { type: "time", step: 900, value: feldzeit(wert), onchange: (e) => e.target.value && aendere(setze(minuten(e.target.value))) });
+  const nochmal = () => schichtBlatt(id);
+  const aendere = (neu) => tu(...aendern(s, neu), nochmal, nochmal);
+  const zeit = (name, wert, setze) => feld(null, name, { type: "time", step: 900, value: feldzeit(wert), ...getippt((wert) => aendere(setze(minuten(wert)))) });
   blatt(kurz(s.tag), [
     h("div", { class: "felder" },
       feld(null, "Name der Schicht", { value: s.name, maxlength: 40, onchange: (e) => e.target.value.trim() && aendere({ name: e.target.value }) }, null, "halb"),
-      feld(null, "Tag", { type: "date", min: woche.heute, value: s.tag, onchange: (e) => e.target.value && aendere({ tag: e.target.value }) }, null, "halb"),
+      feld(null, "Tag", { type: "date", min: woche.heute, value: s.tag, ...getippt((tag) => aendere({ tag })) }, null, "halb"),
       zeit("Beginn", s.von, (von) => ({ von, bis: s.bis > 1440 ? s.bis - 1440 : s.bis })), "–", zeit("Ende", s.bis, (bis) => ({ bis })),
       feld("pause", "Pause in Minuten", { type: "number", min: 0, max: 180, step: 5, inputmode: "numeric", value: s.pause, onchange: (e) => aendere({ pause: +e.target.value }) }, "min")),
     h("ul", { class: "zeilen" }, k.personen.map((p) => {
       const drin = p.id === s.person;
       const gesperrt = p.rang === 2 && !drin;
       return h("li", {}, h("button", { type: "button", class: "zeile mensch", disabled: gesperrt, "aria-pressed": drin,
-        onclick: () => tu("schicht", { id, neu: { person: drin ? null : p.id } }, zu) },
+        onclick: () => tu(...aendern(s, { person: drin ? null : p.id }), zu, nochmal) },
       h("span", { class: "haupttext" }, h("span", { class: "name" }, p.name, drin && z("haken")),
         p.hinweise.length > 0 && h("span", { class: "grund klein" }, z(p.rang === 2 ? "sperre" : "warnung"), p.hinweise.map((x) => x.text).join(", "))),
       h("span", { class: "klein leise" }, euro(p.kosten)),
       h("span", { class: "stunden klein" }, von_soll(p.minuten, p.soll), fuellung(p.minuten, p.soll))));
     })),
-  ], knopf("muell", "Schicht löschen", () => tu("schicht", { id, neu: { weg: true } }, zu)));
+  ], knopf("muell", "Schicht löschen", () => tu(...aendern(s, { weg: true }), zu, nochmal)));
 }
 
 function sendenBlatt() {
   const titel = woche.veroeffentlicht ? `${woche.aenderungen} ${woche.aenderungen === 1 ? "Änderung" : "Änderungen"}` : monatsname(woche.monat);
   blatt(titel, h("div", { class: "felder" },
     h("span", { class: "leise" }, woche.monat_offen ? `${woche.monat_offen} Schichten im ${monatsname(woche.monat)} noch offen` : `${monatsname(woche.monat)} ist voll besetzt`),
-    knopf("senden", "Veröffentlichen", () => tu("veroeffentlichen", { betrieb: sicht.betrieb, monat: woche.monat }, zu), { class: "knopf haupt rechts-aus" })));
+    knopf("senden", "Veröffentlichen", () => tu("veroeffentlichen", { betrieb: woche.betrieb, monat: woche.monat }, zu), { class: "knopf haupt rechts-aus" })));
 }
 
 function fensterBlatt() {
   const f = woche.fenster;
   const setze = (neu) => tu("fenster", { betrieb: sicht.betrieb, monat: woche.monat, oeffnet: f.oeffnet, schliesst: f.schliesst, ...neu }, () => { zu(); });
-  const eingabe = (name, wert, feldname) => feld(feldname === "oeffnet" ? "schloss-offen" : "schloss", name, { type: "datetime-local", value: wert, onchange: (e) => e.target.value && setze({ [feldname]: e.target.value }) }, null, "breit");
+  const eingabe = (name, wert, feldname) => feld(feldname === "oeffnet" ? "schloss-offen" : "schloss", name, { type: "datetime-local", value: wert, ...getippt((neu) => setze({ [feldname]: neu })) }, null, "breit");
   blatt(monatsname(woche.monat), h("div", { class: "felder" }, eingabe("Eintragen ab", f.oeffnet, "oeffnet"), eingabe("Eintragen bis", f.schliesst, "schliesst")));
 }
 
@@ -555,7 +617,7 @@ async function exportiere() {
 }
 
 async function teamBlatt() {
-  const t = await ruf(`team?betrieb=${sicht.betrieb}`);
+  const t = await fuersBlatt(`team?betrieb=${sicht.betrieb}`);
   blatt("Team", h("ul", { class: "zeilen" }, t.team.map((m) => h("li", { class: "zeile" },
     h("button", { type: "button", class: "zeile mensch haupttext", onclick: () => menschBlatt(m, t) },
       h("span", { class: "name" }, m.name, Boolean(m.leitung) && z("leitung")),
@@ -600,17 +662,17 @@ function menschBlatt(m, t) {
       knopf("haken", "Speichern", speichern, { class: "knopf haupt rechts-aus" })),
   ], m.zugang === "da" && m.einladbar && knopf("neu", `${m.name} neu einladen, danach gilt der alte Zugang nicht mehr`, () => einladenBlatt(m)),
   m.id && m.art && !m.ich && knopf("leitung", `Leitet ${ich.leitet.find((b) => b.id === sicht.betrieb).name}`, () => tu("person/leitung", { betrieb: sicht.betrieb, id: m.id, an: !m.leitung }, async () => {
-    const neu = await ruf(`team?betrieb=${sicht.betrieb}`);
+    const neu = await fuersBlatt(`team?betrieb=${sicht.betrieb}`);
     menschBlatt(neu.team.find((x) => x.id === m.id), neu);
   }), { "aria-pressed": Boolean(m.leitung) }),
   m.id && !m.ich && knopf("muell", `${m.name} aus dem Team nehmen`, () => tu("person/entfernen", { betrieb: sicht.betrieb, id: m.id }, teamBlatt)));
 }
 
 async function vorlagenBlatt() {
-  const liste = await ruf(`vorlagen?betrieb=${sicht.betrieb}`);
+  const liste = await fuersBlatt(`vorlagen?betrieb=${sicht.betrieb}`);
   const zeile = (v) => {
     const speichere = (neu) => tu("vorlage", { betrieb: sicht.betrieb, ...v, pause: null, ...neu }, vorlagenBlatt);
-    const zeit = (name, k) => feld(null, name, { type: "time", step: 900, value: feldzeit(v[k]), onchange: (e) => e.target.value && speichere({ bis: v.bis % 1440, [k]: minuten(e.target.value) }) });
+    const zeit = (name, k) => feld(null, name, { type: "time", step: 900, value: feldzeit(v[k]), ...getippt((wert) => speichere({ bis: v.bis % 1440, [k]: minuten(wert) })) });
     return h("li", { class: "vorlage" }, h("div", { class: "felder" },
       feld(null, "Name der Schicht", { value: v.name, maxlength: 40, onchange: (e) => speichere({ name: e.target.value }) }, null, "neben"),
       knopf("muell", `${v.name} löschen`, () => tu("vorlage/entfernen", { betrieb: sicht.betrieb, id: v.id }, vorlagenBlatt)), zeit("Beginn", "von"), "–", zeit("Ende", "bis"),
@@ -626,9 +688,11 @@ async function vorlagenBlatt() {
 async function personBlatt(id, monat) {
   gewaehlt = null;
   const zeichneHier = async () => {
-    const m = await ruf(`mein?person=${id}&monat=${monat}`);
+    const m = await fuersBlatt(`mein?person=${id}&monat=${monat}`);
     blatt(`${m.name}, ${monatsname(monat)}`, monatsraster(m, async (eintraege) => {
-      try { await ruf("verfuegbar", { person: id, eintraege }); } finally { await zeichneHier(); zeichne(); }
+      try { await ruf("verfuegbar", { person: id, eintraege }); } catch { /* gemeldet */ }
+      await zeichneHier().catch(() => {}); // schon geschlossen: dann nur die Woche dahinter
+      await zeichne();
     }));
   };
   await zeichneHier();
@@ -651,8 +715,8 @@ function monatsraster(m, speichere) {
       role: m.darf ? false : "img", title: `${kurz(tag)}: ${zustand}`, "aria-label": `${kurz(tag)}: ${[zustand, ...schichten.map((s) => `${s.name} ${spanne(s.von, s.bis)}`)].join(", ")}`,
       class: `zelle ${nicht ? "nicht" : ""} ${vorbei ? "vorbei" : ""} ${tag === m.heute ? "heute" : ""}` },
     h("span", { class: "nr" }, String(+tag.slice(8))),
-    schichten.length > 0 ? schichten.slice(0, 1).map((s) => h("em", {}, spanne(s.von, s.bis)))
-      : e && !nicht && h("span", { class: "teil", "--links": `${e[0] / 14.4}%`, "--breite": `${(e[1] - e[0]) / 14.4}%` }, h("i")));
+    schichten.length > 0 ? schichten.map((s) => h("em", {}, spanne(s.von, s.bis)))
+      : e && !nicht && h("span", { class: "teil", "--links": `${e[0] / 14.4}%`, "--breite": `${(Math.min(1440, e[1]) - e[0]) / 14.4}%` }, h("i")));
     if (tag === erster) el.style.gridColumnStart = wochentag(tag) + 1;
     zellen.set(tag, el);
     raster.append(el);
@@ -670,20 +734,25 @@ function monatsraster(m, speichere) {
     el.classList.toggle("gewaehlt", an);
     el.setAttribute("aria-pressed", String(an));
   });
-  const setze = (wahl) => { gewaehlt = wahl; zeige(wahl); auswahl.replaceChildren(...(wahl ? entscheiden(drin(wahl)) : [])); };
+  const insBild = () => auswahl.scrollIntoView({ block: "nearest" }); // auf kleinen Handys liegt sie sonst unter dem Rand
+  const setze = (wahl) => { gewaehlt = wahl; zeige(wahl); auswahl.replaceChildren(...(wahl ? entscheiden(drin(wahl)) : [])); if (wahl) insBild(); };
 
   // Die drei Felder sehen aus wie der Tag danach im Monat: frei, teils schraffiert, ganz schraffiert
   const entscheiden = (gemeint) => {
     const e = gemeint.length === 1 ? m.eintraege[gemeint[0]] : null;
     const art = !e ? "" : e[0] === null ? "nicht" : "zeit";
-    const fertig = (neu) => { gewaehlt = null; speichere(gemeint.map((tag) => ({ tag, ...neu }))); };
+    const fertig = (neu) => { gewaehlt = null; zellen.get(gemeint[0]).focus({ preventScroll: true }); speichere(gemeint.map((tag) => ({ tag, ...neu }))); };
     const zeit = h("div", { class: "felder" });
     const zeigeZeit = ([von, bis]) => {
       const eingabe = (name, wert) => feld(null, name, { type: "time", step: 900, value: feldzeit(wert) });
       const [ab, ende] = [eingabe("Kann ab", von), eingabe("Kann bis", bis)];
       const wert = (x) => minuten(x.querySelector("input").value || "00:00");
       zeit.replaceChildren(h("span", { class: "leise" }, "kann"), ab, "–", ende,
-        knopf("haken", "Diese Zeit eintragen", () => fertig({ kann: true, von: wert(ab), bis: wert(ende) || 1440 }), { class: "knopf haupt", "data-f": "w-ok" }));
+        knopf("haken", "Diese Zeit eintragen", () => {
+          const [a, b] = [wert(ab), wert(ende) || 1440]; // 18 bis 2 Uhr geht über Mitternacht, 18 bis 12 Uhr ist vertippt
+          if (a === b || (b < a && b > 360)) return melde("Ende liegt vor dem Beginn");
+          fertig({ kann: true, von: a, bis: b });
+        }, { class: "knopf haupt", "data-f": "w-ok" }));
     };
     const wahl = (k, zeichen, name, tun) => h("button", { type: "button", class: `art ${k}`, title: name, "aria-label": name, "aria-pressed": art === k, "data-f": `w-${k}`,
       onclick: (x) => {
@@ -695,7 +764,7 @@ function monatsraster(m, speichere) {
       h("div", { class: "haupttext" }, h("b", {}, gemeint.length === 1 ? kurz(gemeint[0]) : `${kurz(gemeint[0])} – ${kurz(gemeint.at(-1))}`),
         art && h("div", { class: "klein leise" }, art === "nicht" ? "kann nicht" : `kann ${nurzeit(...e)}`)),
       h("div", { class: "gruppe", role: "group", "aria-label": "Verfügbarkeit" }, wahl("kann", "haken", "Kann", () => fertig({ kann: true })),
-        wahl("zeit", "uhr", "Kann nur zu einer Zeit", () => zeigeZeit(art === "zeit" ? e : [960, 1440])), wahl("nicht", "sperre", "Kann nicht", () => fertig({ kann: false })))), zeit];
+        wahl("zeit", "uhr", "Kann nur zu einer Zeit", () => { zeigeZeit(art === "zeit" ? e : [960, 1440]); insBild(); }), wahl("nicht", "sperre", "Kann nicht", () => fertig({ kann: false })))), zeit];
   };
 
   raster.addEventListener("pointerdown", (e) => {
@@ -726,7 +795,7 @@ function monatsraster(m, speichere) {
 }
 
 async function zeichneMein() {
-  const m = await ruf(sicht.monat ? `mein?monat=${sicht.monat}` : "mein");
+  const m = await lade(sicht.monat ? `mein?monat=${sicht.monat}` : "mein");
   sicht.monat = m.monat;
   const stelle = m.monate.indexOf(m.monat);
   const blaettern = (n) => { sicht.monat = m.monate[n]; gewaehlt = null; zeichne(); };
@@ -770,7 +839,7 @@ function bitte(s) {
 // Name mit Pfeil: übernimmt die Schicht. Darunter die Schichten, die man dafür bekommen könnte, die nächsten zuerst
 const GEGEN_ZUERST = 4;
 async function tauschBlatt(s) {
-  const kollegen = await ruf(`kollegen?schicht=${s.id}`);
+  const kollegen = await fuersBlatt(`kollegen?schicht=${s.id}`);
   const frage = (an, gegen) => tu("tausch/neu", { schicht: s.id, an, gegen }, zu);
   const gegen = (k) => {
     const felder = h("div", { class: "gegen" });
@@ -920,11 +989,14 @@ async function abmelden() {
 const speicher = { lies: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, setze: (k, v) => { try { localStorage.setItem(k, v); } catch { /* privates Fenster */ } } };
 const merke = () => { speicher.setze("betrieb", sicht.betrieb); speicher.setze("art", sicht.art); };
 
+let gezeigt = null; // die Ansicht, die wirklich dasteht. Scheitert das Laden, gilt sie weiter
 async function zeichne() {
   if (zug) return; // nach dem Loslassen wird neu gezeichnet
   try {
     await (sicht.art === "woche" ? zeichneWoche() : sicht.art === "monat" ? zeichneMonat() : zeichneMein());
+    gezeigt = { ...sicht };
   } catch (e) {
+    if (gezeigt && e.message !== "Überholt") Object.assign(sicht, gezeigt);
     if (e instanceof TypeError || e instanceof ReferenceError) { melde("Anzeige fehlgeschlagen"); throw e; }
   }
 }
@@ -935,11 +1007,12 @@ async function start() {
   document.title = `Schichtplan ${ich.name}`;
   const heute = (await ruf("mein")).heute;
   const gemerkt = speicher.lies("betrieb");
+  gezeigt = null;
   sicht = { art: ich.leitet.length > 0 ? "woche" : "mein", betrieb: ich.leitet.some((b) => b.id === gemerkt) ? gemerkt : ich.leitet[0]?.id, montag: montagVon(heute), monat: null, planmonat: heute.slice(0, 7) };
   await zeichne();
   ruf("gesehen", {}).catch(() => {});
 }
 
 addEventListener("hashchange", start);
-document.addEventListener("visibilitychange", () => { if (!document.hidden && ich && !$("blatt").open) zeichne(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && ich && !$("blatt").open && !gewaehlt) zeichne(); });
 start();

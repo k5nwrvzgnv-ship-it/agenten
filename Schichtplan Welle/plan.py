@@ -71,9 +71,12 @@ def standardfenster(monat: str) -> tuple[datetime, datetime]:
 
 def _tag(wert) -> date:
     try:
-        return date.fromisoformat(wert)
+        tag = date.fromisoformat(wert)
     except (TypeError, ValueError):
         raise Fehler("Datum ungültig", 400) from None
+    if tag.isoformat() != wert:  # auch 20270210 wäre ein Datum, sortiert in der Datenbank aber falsch
+        raise Fehler("Datum ungültig", 400)
+    return tag
 
 
 def _monat(wert) -> str:
@@ -227,7 +230,9 @@ class Planer:
                 if e.get("kann") and e.get("von") is not None:
                     von, bis = _ganz(e["von"], 0, 1439, "Beginn"), _ganz(e.get("bis"), 1, 1440, "Ende")
                     if bis <= von:
-                        raise Fehler("Ende liegt vor dem Beginn", 400)
+                        if bis == von or bis > 360:
+                            raise Fehler("Ende liegt vor dem Beginn", 400)
+                        bis += 1440  # bis 2 Uhr nachts
                 if not e.get("kann") or von is not None:
                     self.db.execute("INSERT INTO verfuegbar VALUES (?,?,?,?,?,?)", (person, tag.isoformat(), von, bis, self.am, wer))
                 self._protokoll(wer, None, "verfuegbar", vorher=None if alt is None else [person, tag.isoformat(), *alt],
@@ -433,8 +438,9 @@ class Planer:
             self._protokoll(wer, betrieb, "schicht", nummer, {**nachher, "weg": 1}, nachher)
         return nummer
 
-    def aendern(self, wer: int, nummer: int, neu: dict) -> None:
-        """Einteilen (person), Zeiten, Name, Tag oder löschen (weg). Nur die genannten Felder ändern sich."""
+    def aendern(self, wer: int, nummer: int, neu: dict, war: dict | None = None) -> dict:
+        """Einteilen (person), Zeiten, Name, Tag oder löschen (weg). Nur die genannten Felder ändern sich. Gibt den neuen Stand zurück.
+        war: was die Leitung vor sich sah. Hat inzwischen jemand anders daran geändert, passiert nichts."""
         with schreiben(self.db):
             z = self._schicht(nummer)
             self._nur_leitung(wer, z["betrieb"])
@@ -442,6 +448,8 @@ class Planer:
                 raise Fehler("Felder ungültig", 400)
             if z["weg"]:
                 raise Fehler("Schicht ist gelöscht")
+            if war is not None and any(z[f] != wert for f, wert in war.items() if f in FELDER):
+                raise Fehler("Wurde gerade geändert")
             vorher = {f: z[f] for f in FELDER}
             if "tag" in neu:
                 _tag(neu["tag"])
@@ -460,12 +468,15 @@ class Planer:
             if nachher != vorher:
                 self._setzen(nummer, nachher)
                 self._protokoll(wer, z["betrieb"], "schicht", nummer, vorher, nachher)
+        return nachher
 
-    def umsetzen(self, wer: int, von: int, auf: int) -> None:
+    def umsetzen(self, wer: int, von: int, auf: int, war: list | None = None) -> None:
         """Schicht auf Schicht gezogen: Die Personen tauschen. Ist eine Schicht leer, wandert die Person dorthin."""
         with schreiben(self.db):
             a, b = self._schicht(von), self._schicht(auf)
             self._nur_leitung(wer, a["betrieb"])
+            if war is not None and war != [a["person"], b["person"]]:
+                raise Fehler("Wurde gerade geändert")
             if a["betrieb"] != b["betrieb"] or a["weg"] or b["weg"] or a["person"] == b["person"]:
                 raise Fehler("Geht nicht")
             if min(a["tag"], b["tag"]) < self.heute.isoformat():
@@ -483,10 +494,17 @@ class Planer:
 
     def _letzte(self, wer: int, betrieb: str) -> list:
         """Letzte eigene Änderung der vergangenen zwölf Stunden (mit allen Schritten), wenn seitdem niemand daran war."""
-        p = self._eins("""SELECT * FROM protokoll WHERE was = 'schicht' AND wer = ? AND betrieb = ? AND zurueck = 0 AND am >= ?
+        p = self._eins("""SELECT * FROM protokoll WHERE was IN ('schicht', 'vorlage_weg', 'person_weg') AND wer = ? AND betrieb = ? AND zurueck = 0 AND am >= ?
                           ORDER BY id DESC LIMIT 1""", wer, betrieb, (self.jetzt - timedelta(hours=12)).isoformat())
         if p is None:
             return []
+        if p["was"] == "vorlage_weg":
+            return [] if self._eins("SELECT 1 FROM vorlage WHERE id = ?", json.loads(p["vorher"])["vorlage"]["id"]) else [p]
+        if p["was"] == "person_weg":  # wieder angelegt, auch unter demselben Namen: dann bleibt es dabei
+            nummer = json.loads(p["vorher"])["person"]
+            name = self._eins("SELECT name FROM person WHERE id = ?", nummer)["name"].casefold()
+            wieder = self._eins("SELECT 1 FROM vertrag WHERE person = ? AND betrieb = ? AND aktiv = 1", nummer, betrieb) or self.leitet(nummer, betrieb)
+            return [] if wieder or any(z["name"].casefold() == name for z in self._alle("SELECT name FROM person WHERE aktiv = 1 AND id != ?", nummer)) else [p]
         schritte = [p] if p["gruppe"] is None else self._alle("SELECT * FROM protokoll WHERE id = ? OR gruppe = ? ORDER BY id DESC", p["gruppe"], p["gruppe"])
         for s in schritte:
             z = self._schicht(s["schicht"])
@@ -494,12 +512,18 @@ class Planer:
                 return []
         return schritte
 
-    def rueckgaengig(self, wer: int, betrieb: str) -> str:
+    def rueckgaengig(self, wer: int, betrieb: str) -> str | None:
+        """Gibt den Tag zurück, an dem sich etwas getan hat. Bei Wochenschicht und Person gibt es keinen."""
         self._nur_leitung(wer, betrieb)
         with schreiben(self.db):
             schritte = self._letzte(wer, betrieb)
             if not schritte:
                 raise Fehler("Nichts rückgängig zu machen")
+            if schritte[0]["was"] != "schicht":
+                self._zurueckholen(betrieb, schritte[0]["was"], json.loads(schritte[0]["vorher"]))
+                self.db.execute("UPDATE protokoll SET zurueck = 1 WHERE id = ?", (schritte[0]["id"],))
+                self._protokoll(wer, betrieb, "rueckgaengig", nachher=schritte[0]["id"])
+                return None
             alte = [(s, json.loads(s["vorher"])) for s in schritte]
             for s, alt in alte:
                 self._setzen(s["schicht"], alt)
@@ -509,6 +533,18 @@ class Planer:
                 self.db.execute("UPDATE protokoll SET zurueck = 1 WHERE id = ?", (s["id"],))
                 self._protokoll(wer, betrieb, "rueckgaengig", s["schicht"])
         return alte[-1][1]["tag"]
+
+    def _zurueckholen(self, betrieb: str, was: str, alt: dict) -> None:
+        if was == "vorlage_weg":
+            self.db.execute("INSERT INTO vorlage (id, betrieb, name, von, bis, pause, bedarf) VALUES (:id, :betrieb, :name, :von, :bis, :pause, :bedarf)", alt["vorlage"])
+            self.db.executemany("INSERT INTO schicht (betrieb, tag, name, von, bis, pause, vorlage) VALUES (?,?,?,?,?,?,?)", alt["schichten"])
+            return
+        # Vertrag und Einträge sind noch da. Der Zugang endete mit dem Entfernen, dafür braucht es eine neue Einladung
+        self.db.execute("UPDATE person SET aktiv = 1 WHERE id = ?", (alt["person"],))
+        if alt["vertrag"]:
+            self.db.execute("UPDATE vertrag SET aktiv = 1 WHERE person = ? AND betrieb = ?", (alt["person"], betrieb))
+        if alt["leitung"]:
+            self.db.execute("INSERT OR IGNORE INTO leitung VALUES (?,?)", (alt["person"], betrieb))
 
     def veroeffentlichen(self, wer: int, betrieb: str, monat: str) -> int:
         self._nur_leitung(wer, betrieb)
@@ -774,12 +810,13 @@ class Planer:
         if aufschlag is not None and (not isinstance(aufschlag, (int, float)) or not 0 <= aufschlag <= 100):
             raise Fehler("Aufschlag ungültig", 400)
         with schreiben(self.db):
-            gleich = next((z for z in self._alle("SELECT id, name FROM person WHERE aktiv = 1") if z["name"].casefold() == name.casefold()), None)
+            gleich = next((z for z in self._alle("SELECT id, name, volljaehrig_ab FROM person WHERE aktiv = 1") if z["name"].casefold() == name.casefold()), None)
             person = d.get("id")
             if person is None and gleich is not None:
                 person = gleich["id"]
                 if self._eins("SELECT 1 FROM vertrag WHERE person = ? AND betrieb = ? AND aktiv = 1", person, betrieb):
                     raise Fehler("Den Namen gibt es schon")
+                ab = ab or gleich["volljaehrig_ab"]  # der Jugendschutz aus dem anderen Betrieb bleibt
             elif person is None:
                 person = self.db.execute("INSERT INTO person (name) VALUES (?)", (name,)).lastrowid
             elif not self._eins("SELECT 1 FROM vertrag WHERE person = ? AND betrieb = ?", person, betrieb) and not self.leitet(person, betrieb):
@@ -800,10 +837,14 @@ class Planer:
         with schreiben(self.db):
             if self._eins("SELECT 1 FROM schicht WHERE betrieb = ? AND tag >= ? AND weg = 0 AND person = ?", betrieb, self.heute.isoformat(), person):
                 raise Fehler("Ist noch eingeteilt")
+            vertrag = self._eins("SELECT 1 FROM vertrag WHERE betrieb = ? AND person = ? AND aktiv = 1", betrieb, person)
+            leitung = self.leitet(person, betrieb)
+            if not vertrag and not leitung:
+                raise Fehler("Person gehört nicht zum Team", 404)
             self.db.execute("UPDATE vertrag SET aktiv = 0 WHERE betrieb = ? AND person = ?", (betrieb, person))
             self.db.execute("DELETE FROM leitung WHERE person = ? AND betrieb = ?", (person, betrieb))
             self._verabschieden(person)
-            self._protokoll(wer, betrieb, "person", vorher={"person": person})
+            self._protokoll(wer, betrieb, "person_weg", vorher={"person": person, "vertrag": bool(vertrag), "leitung": leitung})
 
     def leitung_setzen(self, wer: int, betrieb: str, person: int, an: bool) -> None:
         """Wer leitet, plant, sieht Löhne und lädt ein. Sich selbst kann das niemand nehmen, so bleibt immer jemand übrig."""
@@ -874,8 +915,10 @@ class Planer:
             _ganz(n, 0, 9, "Bedarf")
         with schreiben(self.db):
             if d.get("id") is None:
-                nummer = self.db.execute("INSERT INTO vorlage (betrieb, name, von, bis, pause, bedarf) VALUES (?,?,?,?,?,?)",
-                                         (betrieb, name, *zeiten, json.dumps(bedarf))).lastrowid
+                # Nie die Nummer einer gelöschten: Deren besetzte Schichten würden sonst als Bedarf der neuen zählen
+                nummer = self._eins("SELECT 1 + MAX(IFNULL((SELECT MAX(id) FROM vorlage), 0), IFNULL((SELECT MAX(vorlage) FROM schicht), 0))")[0]
+                self.db.execute("INSERT INTO vorlage (id, betrieb, name, von, bis, pause, bedarf) VALUES (?,?,?,?,?,?,?)",
+                                (nummer, betrieb, name, *zeiten, json.dumps(bedarf)))
             else:
                 nummer = d["id"]
                 self.db.execute("UPDATE vorlage SET name = ?, von = ?, bis = ?, pause = ?, bedarf = ? WHERE id = ? AND betrieb = ?",
@@ -888,11 +931,15 @@ class Planer:
     def vorlage_loeschen(self, wer: int, betrieb: str, nummer: int) -> None:
         self._nur_leitung(wer, betrieb)
         with schreiben(self.db):
-            for v in self._alle("SELECT * FROM vorlage WHERE id = ? AND betrieb = ?", nummer, betrieb):
-                for monat in self._offene_monate(betrieb):
-                    self._vorlage_anwenden(v, [0] * 7, monat)
-            self.db.execute("DELETE FROM vorlage WHERE id = ? AND betrieb = ?", (nummer, betrieb))
-            self._protokoll(wer, betrieb, "vorlage", vorher=nummer)
+            v = self._eins("SELECT * FROM vorlage WHERE id = ? AND betrieb = ?", nummer, betrieb)
+            if v is None:
+                return
+            vorher = self._alle("SELECT id, betrieb, tag, name, von, bis, pause, vorlage FROM schicht WHERE vorlage = ?", nummer)
+            for monat in self._offene_monate(betrieb):
+                self._vorlage_anwenden(v, [0] * 7, monat)
+            noch = {z["id"] for z in self._alle("SELECT id FROM schicht WHERE vorlage = ?", nummer)}
+            self.db.execute("DELETE FROM vorlage WHERE id = ?", (nummer,))
+            self._protokoll(wer, betrieb, "vorlage_weg", vorher={"vorlage": dict(v), "schichten": [list(z)[1:] for z in vorher if z["id"] not in noch]})
 
     def export(self, wer: int, betrieb: str, monat: str) -> str:
         """Geplante Stunden je Person als CSV für die Buchhaltung (Excel: Semikolon, Dezimalkomma)."""

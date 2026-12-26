@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import sys
 import threading
 from datetime import datetime, timedelta
@@ -76,8 +77,8 @@ SCHREIBEN = {
     "gesehen": lambda p, wer, a: p.gesehen(wer),
     "verfuegbar": lambda p, wer, a: p.verfuegbar_setzen(wer, a.get("person", wer), a["eintraege"]),
     "schicht/neu": lambda p, wer, a: p.anlegen(wer, a["betrieb"], a["tag"], a["name"], a["von"], a["bis"], a.get("pause")),
-    "schicht": lambda p, wer, a: p.aendern(wer, _zahl(a, "id"), a["neu"]),
-    "schicht/umsetzen": lambda p, wer, a: p.umsetzen(wer, _zahl(a, "von"), _zahl(a, "auf")),
+    "schicht": lambda p, wer, a: p.aendern(wer, _zahl(a, "id"), a["neu"], a.get("war")),
+    "schicht/umsetzen": lambda p, wer, a: p.umsetzen(wer, _zahl(a, "von"), _zahl(a, "auf"), a.get("war")),
     "rueckgaengig": lambda p, wer, a: p.rueckgaengig(wer, a["betrieb"]),
     "veroeffentlichen": lambda p, wer, a: p.veroeffentlichen(wer, a["betrieb"], a["monat"]),
     "nachricht": lambda p, wer, a: p.nachricht_erledigt(wer, _zahl(a, "id")),
@@ -168,7 +169,7 @@ class Anfrage(BaseHTTPRequestHandler):
             self._json({"fehler": str(f)}, f.code)
         except ConnectionError:  # Seite geschlossen, bevor die Antwort da war
             self.close_connection = True
-        except (KeyError, TypeError, ValueError, AttributeError):
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError, RecursionError, sqlite3.ProgrammingError):
             log.warning("Ungültige Anfrage an %s", self.path.partition("?")[0].partition("/kalender/")[0], exc_info=True)
             self._json({"fehler": "Anfrage ungültig"}, 400)
         except Exception:

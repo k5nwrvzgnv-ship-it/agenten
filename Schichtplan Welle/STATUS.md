@@ -14,7 +14,7 @@ Das Team trägt ein, wann es nicht kann, die Leitung teilt ein und veröffentlic
   stehen unter jedem Tag.
 - Anmeldung für das Team ist gebaut (Jan 23.12.2026, Abschnitt „Anmeldung“).
 - Geprüft: Tests (Regeln, Abläufe, Rechte, Anmeldung mit nachgebautem Passkey). Am 25. und 26.12.2026 komplett aus beiden Sichten in
-  Chromium, Safari-Technik (WebKit) und Firefox, Ergebnis und offene Fehler im Abschnitt „Prüfung“.
+  Chromium, Safari-Technik (WebKit) und Firefox, Ergebnis und offene Punkte im Abschnitt „Prüfung“.
 - Passkey: am 24.12.2026 hat sich die erste Person mit ihrem eigenen Gerät eingerichtet, das klappt also.
 - Nicht geprüft: Chrome auf dem Mac, Ziehen, Zeitrad und Teilen-Menü auf einem echten iPhone oder Android-Gerät,
   echte Verträge, Kalender-Abo auf einem Handy.
@@ -106,10 +106,10 @@ Rechte: Mitarbeitende kommen auch direkt an der Schnittstelle an keine Aktion de
 Dazu Zufallstests: rund 31.000 Abläufe mit Nachrechnen, rund 4.300 Bedienschritte in der Oberfläche, 6.800 Unsinnsanfragen, acht
 Personen gleichzeitig. Mit der endgültigen Kopie bleibt davon kein Befund.
 
-Die Lösungen für 1 bis 14 sind gebaut und in der Kopie geprüft, aber **noch nicht eingebaut** (Jan hat zugestimmt, geplant für Mo 28.12.
-nach der Frist): `/home/agent/schichtplan-pruefung-2026-12-25/loesungen.patch`, Prüfskripte daneben in `skripte/`. Einbauen: Patch in
-einer Kopie anwenden, Tests laufen lassen, übernehmen, sofort neu starten. Keine Änderung an den Tabellen. Mit dem echten Datenstand
-(nur gelesen) zeigen alte und neue Fassung in allen 92 Ansichten dasselbe.
+Die Lösungen für 1 bis 14 sind seit 26.12.2026, 09:57 Uhr in der echten App (Jan: „Jetzt einbauen“). Keine Änderung an den Tabellen,
+Daten und Anmeldungen unverändert. Kopie der Daten von davor: `data/sicherung/schichtplan-2026-12-26-vor-einbau.db`. Prüfskripte und
+Patch: `/home/agent/schichtplan-pruefung-2026-12-25/`. Zurück: diesen Commit umkehren und den Dienst neu starten.
+Behoben:
 1. Zeit- und Datumsfelder speichern beim Tippen nach der ersten Ziffer: „1030“ wird zu 1 Uhr (Chrome und Firefox).
 2. Jugendschutz geht verloren, wenn eine Person unter 18 über den Namen in den zweiten Betrieb kommt und das Datum dort leer bleibt.
 3. Nach einer Fehlermeldung in einem Blatt gehen Ziehen und weitere Meldungen nicht mehr, bis die Seite neu geladen wird.
@@ -120,9 +120,11 @@ einer Kopie anwenden, Tests laufen lassen, übernehmen, sofort neu starten. Kein
 8. Kleine Handys: Nach dem Antippen eines Tages liegt die Auswahl unter dem Bildrand.
 9. Ohne Netz geblättert: Danach springt „weiter“ zwei Wochen.
 10. Wochenschicht löschen, neue anlegen: Die neue fehlt an allen Tagen, an denen die alte schon besetzt war (Nummer doppelt vergeben).
-11. Wochenschicht löschen und Person aus dem Team nehmen: ein Tipp, kein Zurück. Jetzt über „Rückgängig“, den Zugang gibt es nur neu.
+11. Wochenschicht löschen und Person aus dem Team nehmen: ein Tipp, kein Zurück. Jetzt holt „Rückgängig“ beides wieder, die Person
+    braucht danach eine neue Einladung.
 12. „Kann 18 bis 2 Uhr“ wird abgelehnt, die Eingabe ist weg.
-13. iPhone-Zeitrad: Meldet es jede Drehung, speichert die App jedes Mal. Nur nachgestellt, am echten iPhone nicht gesehen.
+13. iPhone-Zeitrad: Meldet es jede Drehung, speichert die App jedes Mal. Jetzt erst, wenn das Rad zu ist.
+    Nur nachgestellt, am echten iPhone noch ansehen.
 14. Unsinnige Anfragen an die Schnittstelle: Serverfehler statt klarer Absage, Datum in fremder Schreibweise wird angenommen.
 
 Noch ohne Lösung, erst entscheiden:

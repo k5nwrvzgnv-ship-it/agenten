@@ -87,7 +87,7 @@ def _verfuegbar(schicht: Schicht, eintrag) -> list[dict]:
     von, bis = eintrag
     if von is None:
         return [hinweis("verfuegbar", "warnung", "kann nicht")]
-    if schicht.von < von or (schicht.bis > bis and bis < 1440):
+    if schicht.von < von or (schicht.bis > bis and bis != 1440):  # bis 24 Uhr heißt: so lange wie nötig
         return [hinweis("verfuegbar", "warnung", f"kann {uhr(von)}–{uhr(bis)}")]
     return []
 
