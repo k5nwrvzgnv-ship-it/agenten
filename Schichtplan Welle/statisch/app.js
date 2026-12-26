@@ -761,8 +761,7 @@ function monatsraster(m, speichere) {
       } }, z(zeichen), k === "zeit" && h("span", { class: "teil", "--links": "60%", "--breite": "40%" }, h("i")));
     if (art === "zeit") zeigeZeit(e);
     return [h("div", { class: "entscheiden" },
-      h("div", { class: "haupttext" }, h("b", {}, gemeint.length === 1 ? kurz(gemeint[0]) : `${kurz(gemeint[0])} – ${kurz(gemeint.at(-1))}`),
-        art && h("div", { class: "klein leise" }, art === "nicht" ? "kann nicht" : `kann ${nurzeit(...e)}`)),
+      h("div", { class: "haupttext" }, h("b", {}, gemeint.length === 1 ? kurz(gemeint[0]) : `${kurz(gemeint[0])} – ${kurz(gemeint.at(-1))}`)),
       h("div", { class: "gruppe", role: "group", "aria-label": "Verfügbarkeit" }, wahl("kann", "haken", "Kann", () => fertig({ kann: true })),
         wahl("zeit", "uhr", "Kann nur zu einer Zeit", () => { zeigeZeit(art === "zeit" ? e : [960, 1440]); insBild(); }), wahl("nicht", "sperre", "Kann nicht", () => fertig({ kann: false })))), zeit];
   };
