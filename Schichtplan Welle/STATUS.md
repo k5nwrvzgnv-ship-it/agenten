@@ -4,7 +4,7 @@
 Gemeinsamer Schichtplan für ein Café und eine Boulderhalle mit einer Buchhaltung. Er ersetzt Shiftbase:
 Das Team trägt ein, wann es nicht kann, die Leitung teilt ein und veröffentlicht, danach wird nur noch getauscht.
 
-## Stand (25.12.2026)
+## Stand (26.12.2026)
 - Echter Betrieb unter https://schicht.jan.meldro.de seit 23.12.2026 (Jan: „Ja, umschalten“). Erste Leitung ist Malte, für
   beide Betriebe (über den Einladungslink, der für Jan angelegt war, Eintrag am selben Tag umbenannt). Jan hat
   seit 24.12.2026 einen eigenen Zugang als Mitarbeiter im Café, ohne Leitung.
@@ -13,10 +13,10 @@ Das Team trägt ein, wann es nicht kann, die Leitung teilt ein und veröffentlic
 - Erste Rückmeldung aus dem Ausprobieren eingebaut (23.12.2026): Eintragen markiert erst und speichert danach, Vorschläge
   stehen unter jedem Tag.
 - Anmeldung für das Team ist gebaut (Jan 23.12.2026, Abschnitt „Anmeldung“).
-- Geprüft: Tests (Regeln, Abläufe, Rechte, Anmeldung mit nachgebautem Passkey). Am 25.12.2026 einmal komplett aus beiden Sichten in
-  Chromium, Ergebnis und offene Fehler im Abschnitt „Prüfung“.
+- Geprüft: Tests (Regeln, Abläufe, Rechte, Anmeldung mit nachgebautem Passkey). Am 25. und 26.12.2026 komplett aus beiden Sichten in
+  Chromium, Safari-Technik (WebKit) und Firefox, Ergebnis und offene Fehler im Abschnitt „Prüfung“.
 - Passkey: am 24.12.2026 hat sich die erste Person mit ihrem eigenen Gerät eingerichtet, das klappt also.
-- Nicht geprüft: Safari (WebKit), Firefox, Chrome auf dem Mac, Ziehen und Teilen-Menü auf einem echten iPhone oder Android-Gerät,
+- Nicht geprüft: Chrome auf dem Mac, Ziehen, Zeitrad und Teilen-Menü auf einem echten iPhone oder Android-Gerät,
   echte Verträge, Kalender-Abo auf einem Handy.
 
 ## Ausprobieren
@@ -98,16 +98,19 @@ Zurückspielen: Dienst anhalten, data/schichtplan.db samt -wal und -shm beiseite
 - Nachrichten verschickt niemand automatisch: Der Text liegt bereit und wird übers Teilen-Menü des Handys verschickt.
 - Hell oder dunkel folgt dem Gerät.
 
-## Prüfung (25.12.2026)
-Geprüft wurde eine Kopie mit erfundenen Namen in Chromium, nie die echte App: alle Wege der Leitung und des Teams, zehn Geräte und
-Lagen (Handy, iPad, Rechner, hoch, quer, hell, dunkel), Zoom, Tastatur, axe, langsames und abgebrochenes Netz, zwei Tabs, zwei
-Leitungen, abgelaufene Sitzung und Links, Monats- und Jahreswechsel, 38 Personen. Rechte: Mitarbeitende kommen auch direkt an der
-Schnittstelle an keine Aktion der Leitung und an keine Löhne.
+## Prüfung (25. und 26.12.2026)
+Geprüft wurde eine Kopie mit erfundenen Namen in Chromium, WebKit (Technik von Safari, auf dem Server) und Firefox, nie die echte App:
+alle Wege der Leitung und des Teams, zehn Geräte und Lagen (Handy, iPad, Rechner, hoch, quer, hell, dunkel), Zoom, Tastatur, axe,
+langsames und abgebrochenes Netz, zwei Tabs, zwei Leitungen, abgelaufene Sitzung und Links, Monats- und Jahreswechsel, 38 Personen.
+Rechte: Mitarbeitende kommen auch direkt an der Schnittstelle an keine Aktion der Leitung und an keine Löhne.
+Dazu Zufallstests: rund 31.000 Abläufe mit Nachrechnen, rund 4.300 Bedienschritte in der Oberfläche, 6.800 Unsinnsanfragen, acht
+Personen gleichzeitig. Mit der endgültigen Kopie bleibt davon kein Befund.
 
-Die Lösungen für 1 bis 9 sind gebaut und in der Kopie geprüft, aber **nicht eingebaut** (wartet auf Jans Okay):
-`/home/agent/schichtplan-pruefung-2026-12-25/loesungen.patch`, Prüfskripte daneben in `skripte/`. Einbauen: Patch in einer Kopie
-anwenden, Tests laufen lassen, übernehmen, sofort neu starten. Keine Änderung an den Tabellen.
-1. Zeit- und Datumsfelder speichern beim Tippen nach der ersten Ziffer: „1030“ wird zu 1 Uhr (Schicht, Schichten je Woche, Frist).
+Die Lösungen für 1 bis 14 sind gebaut und in der Kopie geprüft, aber **noch nicht eingebaut** (Jan hat zugestimmt, geplant für Mo 28.12.
+nach der Frist): `/home/agent/schichtplan-pruefung-2026-12-25/loesungen.patch`, Prüfskripte daneben in `skripte/`. Einbauen: Patch in
+einer Kopie anwenden, Tests laufen lassen, übernehmen, sofort neu starten. Keine Änderung an den Tabellen. Mit dem echten Datenstand
+(nur gelesen) zeigen alte und neue Fassung in allen 92 Ansichten dasselbe.
+1. Zeit- und Datumsfelder speichern beim Tippen nach der ersten Ziffer: „1030“ wird zu 1 Uhr (Chrome und Firefox).
 2. Jugendschutz geht verloren, wenn eine Person unter 18 über den Namen in den zweiten Betrieb kommt und das Datum dort leer bleibt.
 3. Nach einer Fehlermeldung in einem Blatt gehen Ziehen und weitere Meldungen nicht mehr, bis die Seite neu geladen wird.
 4. Langsames Netz, schnelles Umschalten: Der Knopf zeigt Café, darunter stehen die Schichten der Halle.
@@ -116,14 +119,18 @@ anwenden, Tests laufen lassen, übernehmen, sofort neu starten. Keine Änderung 
 7. Monat des Teams: halbe Stunden abgeschnitten, bei zwei Schichten am Tag steht nur eine da.
 8. Kleine Handys: Nach dem Antippen eines Tages liegt die Auswahl unter dem Bildrand.
 9. Ohne Netz geblättert: Danach springt „weiter“ zwei Wochen.
+10. Wochenschicht löschen, neue anlegen: Die neue fehlt an allen Tagen, an denen die alte schon besetzt war (Nummer doppelt vergeben).
+11. Wochenschicht löschen und Person aus dem Team nehmen: ein Tipp, kein Zurück. Jetzt über „Rückgängig“, den Zugang gibt es nur neu.
+12. „Kann 18 bis 2 Uhr“ wird abgelehnt, die Eingabe ist weg.
+13. iPhone-Zeitrad: Meldet es jede Drehung, speichert die App jedes Mal. Nur nachgestellt, am echten iPhone nicht gesehen.
+14. Unsinnige Anfragen an die Schnittstelle: Serverfehler statt klarer Absage, Datum in fremder Schreibweise wird angenommen.
 
 Noch ohne Lösung, erst entscheiden:
-- Wochenschicht löschen und Person aus dem Team nehmen: ein Tipp, kein Zurück.
-- „Kann 18 bis 2 Uhr“ wird abgelehnt, die Eingabe ist weg.
-- Kein Hinweis, wenn ein Lohn ab Januar unter dem neuen Mindestlohn liegt.
-- „Nur Leitung“ ist nicht mehr wählbar, sobald die Person einmal einen Vertrag hatte. Schriftgröße des Browsers wirkt nicht.
 - Eine Leitung nur fürs Café kann jemanden aus der Halle über den Namen ins Café nehmen, neu einladen und so dessen Hallen-Schichten
   sehen. Sie kann auch der Gesamtleitung die Krone fürs Café nehmen.
+- Kein Hinweis, wenn ein Lohn ab Januar unter dem neuen Mindestlohn liegt.
+- „Nur Leitung“ ist nicht mehr wählbar, sobald die Person einmal einen Vertrag hatte.
+- Schriftgröße des Browsers wirkt nicht. Mit der Tastatur sind es vom Tag bis „Kann nicht“ bis zu 31 Schritte.
 
 ## Entscheidungen
 - Dezember 2026, Jan: eigener Bau statt Shiftbase, eine Oberfläche für beide Betriebe.
@@ -136,7 +143,6 @@ Noch ohne Lösung, erst entscheiden:
 ## Offene Punkte
 1. Tägliche Kopie der Daten außerhalb des Servers einrichten (Ziel entscheidet Jan).
 2. Auf echten Handys weiter ausprobieren, vor allem Halten und Ziehen in Safari und ob das Zeitrad beim Drehen offen bleibt.
-   Safari auf dem Server nachbilden: WebKit für Playwright fehlt noch (Jans Okay).
 3. Mit dem Betreiber klären: eine Firma oder zwei (Minijob-Grenze, Arbeitszeit), wer leitet welchen Betrieb, echte
    Schichten, Verträge und Löhne. Echte Daten nie ins Repo.
 4. Personenbezogene Daten des Teams: mit dem Betreiber klären, wer verantwortlich ist (Daten liegen auf Jans Server).
