@@ -747,7 +747,7 @@ function monatsraster(m, speichere) {
       const eingabe = (name, wert) => feld(null, name, { type: "time", step: 900, value: feldzeit(wert) });
       const [ab, ende] = [eingabe("Kann ab", von), eingabe("Kann bis", bis)];
       const wert = (x) => minuten(x.querySelector("input").value || "00:00");
-      zeit.replaceChildren(h("span", { class: "leise" }, "kann"), ab, "–", ende,
+      zeit.replaceChildren(ab, "–", ende,
         knopf("haken", "Diese Zeit eintragen", () => {
           const [a, b] = [wert(ab), wert(ende) || 1440]; // 18 bis 2 Uhr geht über Mitternacht, 18 bis 12 Uhr ist vertippt
           if (a === b || (b < a && b > 360)) return melde("Ende liegt vor dem Beginn");
