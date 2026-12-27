@@ -4,7 +4,7 @@
 Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
 
 ## Prüfungsphase WS 26/27 (Board-Auftrag 27.12.2026, Stand 27.12., 23:45 Uhr)
-- Grundlage mit Wortlaut und Fundstellen: data/lernen/pruefungsphase/ (faktenblatt.md, szenarien.md, briefe/). Board-Plan 1
+- Grundlage mit Wortlaut und Fundstellen: data/lernen/pruefungsphase/ (faktenblatt.md, szenarien.md, briefe/, quellen/ mit VwV). Board-Plan 1
   mit Rechner: https://jan.meldro.de/plan1 (Quelle im Board-Repo uni, docs/pruefungsphase-plan.html).
 - **Entschieden (Jan 27.12., 22:31):** Praxis-Modul, Holzschutz, Computerbasierte Planung (CP), FP1 und FP2 dieses Semester;
   Nachhaltigkeit ins Sommersemester (in emma bis 02.02. abmelden, bis 17.05.2027 neu anmelden); Schwelle 70 %; Spracheingang
@@ -36,7 +36,14 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   Probelauf 27.12. über alle Tage bis 28.02. an einer Kopie, dreimal (alles, nichts, die Hälfte erledigt): Entscheidungstage
   kamen jedes Mal am richtigen Tag, höchstens 5 Nachrichten am Tag. Plan: 117 h Bedarf, 79,5 h passen.
   Probe am Handy: `.venv/bin/python lernen.py --probe morgen|abfrage|abend|test` (echte Nachricht, kein Herzschlag).
-  Einrichtung wartet auf Jans Okay im Board. Rückweg: systemctl --user disable --now uni-lernen.timer.
+  Einrichtung wartet auf Jans Okay im Board („Allow live deploy“). Reihenfolge danach, als agent mit XDG_RUNTIME_DIR=/run/user/<uid>:
+  1. systemd/uni-lernen.{service,timer} nach ~/.config/systemd/user/, daemon-reload, enable --now uni-lernen.timer.
+  2. Erst ein echter Lauf (start uni-lernen.service, zwischen 8 und 20:30 Uhr kommt die erste Frage), dann --probe morgen,
+     abfrage, abend, test. So kommt die Frage nicht doppelt.
+  3. restart lia-zentrale, leitstand, arbeitsplatz, webapp (laufen mit Code von vor dem 24.12.), danach is-active prüfen.
+  4. Token über die private Karte (fl secret ask), nach shared/.env (CLAUDE_CODE_OAUTH_TOKEN, CLAUDE_TOKEN_BIS), ein
+     Probelauf, dann [konto] quelle = "token". Der Login endet am 12.01.2027, 10:51 Uhr.
+  Rückweg: systemctl --user disable --now uni-lernen.timer, quelle zurück auf "login".
 - Fehlt der Zentrale (Bedarf in ../STATUS.md): Entwurf auf Wunsch erneut mit Freigabe-Knöpfen zeigen, Sprachnachrichten,
   eigenes Feld "still" statt nur_freigabe.
 
