@@ -99,6 +99,24 @@ class TestModul(unittest.TestCase):
         self.assertEqual(m.trefferquote("pilze", seit=JETZT + timedelta(days=1)), (1, 2))
         self.assertEqual(m.behaltensrate(), (2, 2))  # 'Schwer' gilt als behalten, nur Wiederholungen zählen
 
+    def test_zusatzfelder_und_muendliche_fragen(self):
+        m = lernmodell.Modul(self.ordner)
+        m.bewerten("p1", 3, JETZT, {"art": "eingangstest", "zeit": "falsch"})  # Grundfelder gewinnen
+        m.vermerken("pilze-m1", "pilze", 1, JETZT, {"art": "eingangstest"})
+        m.bewerten("p2", 1, JETZT)
+        neu = lernmodell.Modul(self.ordner)
+        self.assertEqual(neu.verlauf[0]["art"], "eingangstest")
+        self.assertEqual(neu.verlauf[0]["zeit"], JETZT.isoformat())
+        self.assertEqual(neu.verlauf[1]["typ"], "muendlich")
+        self.assertNotIn("pilze-m1", neu.zustand)
+        self.assertEqual(neu.neue_heute(JETZT), 2)  # mündliche Frage ist keine neue Karte
+        self.assertEqual(neu.trefferquote(), (1, 3))
+        self.assertEqual(neu.trefferquote(art="eingangstest"), (1, 2))
+        self.assertEqual(neu.status("pilze"), "wackelig")
+        self.assertEqual(neu.behaltensrate(), (0, 0))
+        with self.assertRaises(lernmodell.LernFehler):
+            m.vermerken("x", "pilze", 9, JETZT)
+
     def test_verwaister_zustand_wird_ignoriert(self):
         m = lernmodell.Modul(self.ordner)
         m.bewerten("p1", 1, JETZT - timedelta(days=5))

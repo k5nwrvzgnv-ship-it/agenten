@@ -5,7 +5,9 @@ Ablage in data/lernen/<modul>/ (nicht im Repo, Inhalte stammen aus den Skripten)
 - karten.json         Inhalt der Karten, Liste von {id, thema, typ, frage, antwort, quelle, bild}
                       typ "text" oder "bild"; bild ist ein Pfad relativ zum Agent-Ordner oder None
 - zustand.json        FSRS-Stand je Karten-ID (fsrs.Card.to_dict())
-- verlauf.jsonl       jede Bewertung: zeit, karte, thema, bewertung (1 Nochmal ... 4 Leicht)
+- verlauf.jsonl       jede Bewertung: zeit, karte, thema, bewertung (1 Nochmal ... 4 Leicht), dazu
+                      Zusatzfelder des Aufrufers (z. B. "art": "eingangstest"); mündliche Fragen
+                      (vermerken) tragen "typ": "muendlich" und haben keinen FSRS-Stand
 Inhalt und Zustand sind getrennt, damit neu erzeugte Karten den Lernstand nicht löschen.
 
 Geplant wird in Tagen (keine Lernschritte im Minutenbereich), weil Jan einmal am Tag abgefragt
@@ -62,8 +64,10 @@ class Modul:
     def score(self, thema: str) -> int:
         return self.themen.get(thema, {}).get("score", 0)
 
-    def bewerten(self, karte_id: str, bewertung: int, jetzt: datetime) -> datetime:
-        """Bewertung speichern, gibt den nächsten Termin der Karte zurück."""
+    def bewerten(self, karte_id: str, bewertung: int, jetzt: datetime, zusatz: dict | None = None) -> datetime:
+        """Bewertung speichern, gibt den nächsten Termin der Karte zurück.
+
+        zusatz: weitere Felder für verlauf.jsonl (z. B. {"art": "eingangstest"}); die Grundfelder bleiben."""
         if karte_id not in self.karten:
             raise LernFehler(f"Unbekannte Karte {karte_id}")
         if bewertung not in BEWERTUNGEN.values():
@@ -73,13 +77,31 @@ class Modul:
             raise LernFehler("Zeit ohne Zeitzone")
         karte, _ = PLANER.review_card(karte, fsrs.Rating(bewertung), jetzt.astimezone(timezone.utc))  # fsrs will UTC
         self.zustand[karte_id] = karte
-        eintrag = {"zeit": jetzt.isoformat(), "karte": karte_id, "thema": self.karten[karte_id]["thema"],
-                   "bewertung": bewertung}
-        self.verlauf.append(eintrag)
+        eintrag = {**(zusatz or {}), "zeit": jetzt.isoformat(), "karte": karte_id,
+                   "thema": self.karten[karte_id]["thema"], "bewertung": bewertung}
         schreibe_json(self.ordner / "zustand.json", {i: c.to_dict() for i, c in self.zustand.items()})
+        self._anhaengen(eintrag)
+        return karte.due
+
+    def vermerken(self, frage_id: str, thema: str, bewertung: int, jetzt: datetime, zusatz: dict | None = None) -> None:
+        """Selbsteinschätzung zu einer mündlichen Frage in verlauf.jsonl (typ "muendlich", ohne FSRS-Stand).
+
+        Zählt in trefferquote mit, nicht als Karte (neue_heute, status, faellige bleiben unberührt)."""
+        if bewertung not in BEWERTUNGEN.values():
+            raise LernFehler(f"Ungültige Bewertung {bewertung}")
+        if jetzt.tzinfo is None:
+            raise LernFehler("Zeit ohne Zeitzone")
+        self._anhaengen({**(zusatz or {}), "typ": "muendlich", "zeit": jetzt.isoformat(), "karte": frage_id,
+                         "thema": thema, "bewertung": bewertung})
+
+    def _anhaengen(self, eintrag: dict) -> None:
+        self.verlauf.append(eintrag)
         with open(self.ordner / "verlauf.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps(eintrag, ensure_ascii=False) + "\n")
-        return karte.due
+
+    def _karten_verlauf(self) -> list[dict]:
+        """Verlauf ohne mündliche Fragen (die haben keine Karte)."""
+        return [e for e in self.verlauf if e.get("typ") != "muendlich"]
 
     def faellige(self, jetzt: datetime) -> list[str]:
         """Bereits gesehene Karten, deren Termin erreicht ist, am längsten überfällige zuerst."""
@@ -88,7 +110,7 @@ class Modul:
 
     def neue_heute(self, jetzt: datetime) -> int:
         erste = {}
-        for e in self.verlauf:
+        for e in self._karten_verlauf():
             erste.setdefault(e["karte"], e["zeit"])
         return sum(1 for z in erste.values() if datetime.fromisoformat(z).date() == jetzt.date())
 
@@ -107,16 +129,19 @@ class Modul:
         ids += self.neue()[:min(frei_neu, max_karten - len(ids))]
         return mischen(ids, lambda i: self.karten[i]["thema"])
 
-    def trefferquote(self, thema: str | None = None, seit: datetime | None = None) -> tuple[int, int]:
-        """(richtig, gesamt) über alle Bewertungen, optional je Thema und ab einem Zeitpunkt."""
+    def trefferquote(self, thema: str | None = None, seit: datetime | None = None,
+                     art: str | None = None) -> tuple[int, int]:
+        """(richtig, gesamt) über alle Bewertungen (auch mündliche), optional je Thema, ab einem Zeitpunkt
+        und nur einer art (Zusatzfeld, z. B. "eingangstest")."""
         es = [e for e in self.verlauf if (thema is None or e["thema"] == thema)
-              and (seit is None or datetime.fromisoformat(e["zeit"]) >= seit)]
+              and (seit is None or datetime.fromisoformat(e["zeit"]) >= seit)
+              and (art is None or e.get("art") == art)]
         return sum(1 for e in es if e["bewertung"] >= RICHTIG_AB), len(es)
 
     def behaltensrate(self, seit: datetime | None = None) -> tuple[int, int]:
         """(behalten, gesamt) bei Wiederholungen schon gesehener Karten; behalten = nicht 'Nochmal'."""
         gesehen, behalten, gesamt = set(), 0, 0
-        for e in self.verlauf:
+        for e in self._karten_verlauf():
             if e["karte"] in gesehen and (seit is None or datetime.fromisoformat(e["zeit"]) >= seit):
                 gesamt += 1
                 behalten += e["bewertung"] > 1
@@ -129,7 +154,7 @@ class Modul:
         if not any(i in self.zustand for i in ids):
             return "nicht gesehen"
         letzte, anzahl = {}, defaultdict(int)
-        for e in self.verlauf:
+        for e in self._karten_verlauf():
             letzte[e["karte"]] = e["bewertung"]
             anzahl[e["karte"]] += 1
         sitzt = all(anzahl[i] >= 2 and letzte[i] >= RICHTIG_AB
