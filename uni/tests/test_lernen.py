@@ -413,6 +413,24 @@ class TestAbfrageUndRouting(Ablage):
         self.assertEqual(len(verlauf), 2)
 
 
+class TestErstMessen(Ablage):
+    def test_karten_erst_nach_dem_eingangstest(self):
+        arbeit = json.loads(json.dumps(ARBEIT))
+        for p in arbeit["posten"][:2]:
+            p["vorrang_bis"] = "2027-01-04"
+        (self.lernen / "arbeit.json").write_text(json.dumps(arbeit))
+        plan = self.schritt("2026-12-28T07:30")[0]
+        self.assertIn("Zu einem Modul kommen die Karten erst nach seinem Eingangstest.", plan["text"])
+        self.assertEqual(self.schritt("2026-12-28T12:30"), [])  # beide Tests offen: keine Karten, Lauf vermerkt
+        self.assertTrue(schleifen.abfrage_gelaufen(self.json("schleifen.json"), date(2026, 12, 28), "12:30"))
+        (self.lernen / "arbeit_stand.json").write_text(json.dumps({"erledigt": {"et-hs": 1}}))
+        self.assertEqual(self.lauf("2026-12-28T18:00").abfragemodule(), ["hs"])
+        self.assertEqual(self.lauf("2027-01-05T12:30").abfragemodule(), ["hs", "cp"])  # Vorrang vorbei
+        lauf = self.lauf("2026-12-28T18:00")
+        lauf.probe("abfrage")
+        self.assertIn("Karte 1/", self.gemeldet[-1]["text"])  # die Probe zeigt trotzdem Karten
+
+
 class TestEingangstest(Ablage):
     def test_teststart_parkt_abfrage_und_danach_weiter(self):
         self.schritt("2026-12-28T07:30")

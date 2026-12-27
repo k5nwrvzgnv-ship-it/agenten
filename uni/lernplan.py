@@ -51,6 +51,8 @@ arbeit.json – Arbeitsliste für den Planer
        "pruefung": "<prüfungs-id>" | null,                 # nach „Abmelden“ für diese Prüfung nicht mehr geplant
        "am_tag": 2,                                        # optional (Vorgabe 1): so viele Einheiten an einem Tag,
                                                            # die zweite nur in Zeit, die sonst frei bliebe
+       "vorrang_bis": "2027-01-04",                        # nur Eingangstest: bis dahin kommen Karten des Moduls erst
+                                                           # nach dem Test (er misst ohne Vorbereitung)
        "ergebnis": "prozent|rubrik|vortrag",               # optional: nach „Erledigt“ fragt uni nach dem Ergebnis
                                                            # der Probe (ERGEBNISSE), es steht am Entscheidungstag
        "taeglich": false}]}                                # taeglich: läuft über die Abfragezeiten, kein Block

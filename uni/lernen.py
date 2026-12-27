@@ -120,8 +120,16 @@ class Lauf:
         return [p.name for p in sorted(self.lernen.iterdir()) if (p / "karten.json").exists()] \
             if self.lernen.is_dir() else []
 
-    def abfragemodule(self) -> list[str]:
-        return [m for m in self.woche.abfrage_module if self.dabei(m) and (self.lernen / m / "karten.json").exists()]
+    def wartet_auf_test(self, modul: str) -> bool:
+        """Erst messen: Der Eingangstest ist offen und hat noch Vorrang vor den Karten (vorrang_bis)."""
+        return any(p["modul"] == modul and p.get("art") == "eingangstest" and p.get("vorrang_bis")
+                   and self.heute <= lernplan.datum(p["vorrang_bis"])
+                   and int(self.stand["erledigt"].get(p["id"], 0)) < int(p.get("anzahl", 1))
+                   for p in self.arbeit.get("posten", []))
+
+    def abfragemodule(self, auch_wartende: bool = False) -> list[str]:
+        return [m for m in self.woche.abfrage_module if self.dabei(m) and (self.lernen / m / "karten.json").exists()
+                and (auch_wartende or not self.wartet_auf_test(m))]
 
     def belegt(self) -> bool:
         """Läuft gerade ein Termin oder eine Prüfung? Dann keine Karten und keine Einladung."""
@@ -332,6 +340,8 @@ class Lauf:
                 logger.warning("Blatt für Block %s fehlt", b.id)
         if bloecke:
             dateien.append(self.relativ(self.ics_schreiben(tag, bloecke)))
+        if self.abfragezeiten(tag) and any(self.wartet_auf_test(m) for m in self.abfragemodule(auch_wartende=True)):
+            hinweise = [*hinweise, "Zu einem Modul kommen die Karten erst nach seinem Eingangstest."]
         gestern = schleifen.karten_heute({m: self.modul(m) for m in self.kartenmodule()}, tag - timedelta(days=1))
         frei = self.heute.weekday() >= 5 or self.heute in self.woche.frei
         vorlegen = lernplan.entscheidungen_heute(self.entscheidungen, self.heute, frei and not probe)
@@ -379,7 +389,7 @@ class Lauf:
                     sum(x[1] for x in karten.values()), len(morgen))
 
     def abfrage_starten(self, slot: str, probe: bool = False) -> None:
-        module = {m: self.modul(m) for m in self.abfragemodule()}
+        module = {m: self.modul(m) for m in self.abfragemodule(auch_wartende=probe)}
         tage = {}
         for m in module:
             p = lernplan.naechste_pruefung(self.pruefungen.get(m, []), self.jetzt)
@@ -634,7 +644,7 @@ class Lauf:
                     and int(self.stand["erledigt"].get(p["id"], 0)) < int(p.get("anzahl", 1)) \
                     and (self.lernen / p["modul"] / "karten.json").exists():
                 return p["modul"]
-        module = self.abfragemodule()
+        module = self.abfragemodule(auch_wartende=True)
         return module[0] if module else None
 
 

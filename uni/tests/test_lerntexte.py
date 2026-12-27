@@ -187,6 +187,7 @@ class TestSprache(unittest.TestCase):
                      "Deinen Klick konnte ich nicht verarbeiten. Einzelheiten am PC.",
                      "Für Holzschutz habe ich keine Karten für einen Eingangstest.",
                      "Bitte bewerte mit einem der Knöpfe.",
+                     "Zu einem Modul kommen die Karten erst nach seinem Eingangstest.",
                      schleifen.schleifen_text({"tage": {"2026-12-28": {"morgen": "07:30", "abfrage": ["12:30"]}}},
                                               HEUTE),
                      schleifen.schleifen_text({}, HEUTE, lernplan.woche_laden({
