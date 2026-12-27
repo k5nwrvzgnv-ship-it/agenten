@@ -18,7 +18,8 @@ from lerntexte import Nachricht, aufzaehlen, ergebnis, gewusst, kuerzen, mehrzah
 
 SCHLEIFEN = ("morgen", "abfrage", "abend")
 SCHLEIFE_TEXT = {"morgen": "Plan am Morgen", "abfrage": "Abfrage", "abend": "Rückblick"}
-AUFHEBEN_TAGE = 30
+AUFHEBEN_TAGE = 30          # Herzschlag
+ZUORDNUNG_TAGE = 120        # Knöpfe einer Entscheidung können lange gelten
 MESSZEIT_TAGE = 14
 MIN_BEWERTUNGEN = 10
 ERLEDIGT_VOR, STARTEN_VOR = "Erledigt: ", "Starten: "
@@ -82,7 +83,7 @@ def schleifen_text(daten: dict, heute: date) -> str:
 def merken(daten: dict, meldung_id: str, art: str, inhalt: dict, jetzt: datetime) -> None:
     alle = daten.setdefault("meldungen", {})
     alle[meldung_id] = {"art": art, "daten": inhalt, "zeit": jetzt.isoformat(timespec="seconds")}
-    grenze = (jetzt - timedelta(days=AUFHEBEN_TAGE)).isoformat()
+    grenze = (jetzt - timedelta(days=ZUORDNUNG_TAGE)).isoformat()
     daten["meldungen"] = {i: m for i, m in alle.items() if m["zeit"] >= grenze}
 
 
@@ -183,8 +184,11 @@ def naechstes_text(jetzt: datetime, woche: lernplan.Woche, bloecke: list[lernpla
 
 def morgen_nachricht(tag: date, heute: date, bloecke: list[lernplan.Block], namen: dict[str, str],
                      kurz: dict[str, str], gestern: dict[str, tuple[int, int]], entscheidung: bool,
-                     woche: lernplan.Woche, hinweise: list[str], dateien: list[str]) -> tuple[Nachricht, dict]:
-    """Tagesplan mit Knopf je Block. Gibt (Nachricht, Beschriftung -> Block-ID) zurück."""
+                     woche: lernplan.Woche, hinweise: list[str], dateien: list[str], abfrage_zeiten=None,
+                     anstehend: list[str] = ()) -> tuple[Nachricht, dict]:
+    """Tagesplan mit Knopf je Block. abfrage_zeiten: Abfragen an diesem Tag (None: alle aus der Woche),
+    anstehend: Sätze zu Prüfungen heute und morgen. Gibt (Nachricht, Beschriftung -> Block-ID) zurück."""
+    zeiten_tag = woche.abfrage_zeiten if abfrage_zeiten is None else abfrage_zeiten
     minuten = sum(b.minuten for b in bloecke)
     wann = lernplan.tag_text(tag, heute)
     if bloecke:
@@ -193,15 +197,21 @@ def morgen_nachricht(tag: date, heute: date, bloecke: list[lernplan.Block], name
         naechstes = f"um {lernplan.uhr(erster.beginn)} {block_kurz(erster, kurz)}."
         if len(bloecke) > 1:
             naechstes += " Alle Blöcke stehen unten."
-    else:
+    elif woche.lerntag(tag):
         kopf = f"Für {wann} ist kein Lernblock geplant."
-        naechstes = "nur die Karten."
-    zeiten = aufzaehlen([lernplan.uhr(z) for z in woche.abfrage_zeiten])
+        naechstes = "nur die Karten." if zeiten_tag else "nichts weiter."
+    else:
+        kopf = f"{wann.capitalize()} ist kein Lerntag."
+        naechstes = anstehend[0] if anstehend else "nichts weiter."
+    zeiten = aufzaehlen([lernplan.uhr(z) for z in zeiten_tag])
     wartet = "1 Entscheidung, sie kommt gleich." if entscheidung else "nichts."
     zeilen = [block_zeile(b, namen) for b in bloecke]
+    karten = (f"Karten kommen um {zeiten}, je höchstens {woche.abfrage_minuten} Minuten." if zeiten_tag
+              else "An diesem Tag kommen keine Karten.")
     einzelheiten = "\n".join(
-        ([("Blöcke:\n" + "\n".join(zeilen))] if zeilen else [])
-        + [f"Karten kommen um {zeiten}, je höchstens {woche.abfrage_minuten} Minuten."]
+        list(anstehend[1:] if not bloecke and not woche.lerntag(tag) else anstehend)
+        + ([("Blöcke:\n" + "\n".join(zeilen))] if zeilen else [])
+        + [karten]
         + (["Die Blöcke zum Eintragen in deinen Kalender sind im Anhang."] if bloecke else [])
         + hinweise)
     knoepfe, zuordnung = plan_knoepfe(bloecke, kurz)
@@ -304,7 +314,7 @@ def abend_nachricht(heute: date, bloecke: list[lernplan.Block], karten: dict[str
     if morgen:
         teile.append("Plan für morgen:\n" + "\n".join(block_zeile(b, namen) for b in morgen))
     for k in konflikte:
-        teile.append(f"„{k.titel}“ ({namen.get(k.modul, k.modul)}) passt nicht mehr vor den {k.frist:%d.%m.}. "
+        teile.append(f"„{k.titel} {kurz.get(k.modul, k.modul)}“ passt nicht mehr vor den {k.frist:%d.%m.} "
                      "Ich lege dir das morgen früh als Entscheidung vor.")
     if entscheidungen_offen:
         teile.append("Offene Entscheidungen: " + "; ".join(f"„{e['frage']}“" for e in entscheidungen_offen)

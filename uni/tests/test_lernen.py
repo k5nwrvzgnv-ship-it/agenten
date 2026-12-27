@@ -125,6 +125,71 @@ class TestMorgen(Ablage):
         self.assertEqual(self.schritt("2026-12-28T07:00"), [])
 
 
+class TestJansWoche(Ablage):
+    def setUp(self):
+        super().setUp()
+        woche = {**WOCHE, "quelle": "Jan 27.12.2026", "morgen": "08:00", "feiertage": "BB",
+                 "abfrage": {**WOCHE["abfrage"], "zeiten": ["10:00", "14:30"], "bis": "15:00",
+                             "tage": ["di", "mi", "do", "fr"]},
+                 "lernfenster": {"mo": [], "di": [["10:00", "15:00"]], "mi": [["10:00", "15:00"]],
+                                 "do": [["10:00", "15:00"]], "fr": [["10:00", "15:00"]], "sa": [], "so": []}}
+        (self.lernen / "woche.json").write_text(json.dumps(woche))
+
+    def test_montag_nur_die_entscheidung(self):
+        neu = self.schritt("2026-12-28T08:00")
+        self.assertEqual(len(neu), 1)
+        self.assertIn("Trefferquote", neu[0]["text"])
+        self.assertTrue(schleifen.gelaufen(self.json("schleifen.json"), date(2026, 12, 28), "morgen"))
+        self.assertEqual(self.schritt("2026-12-28T10:00"), [])  # Montag keine Abfrage
+
+    def test_montag_ohne_entscheidung_still(self):
+        stand = self.json("entscheidungen.json")
+        stand["entscheidungen"][0]["status"] = "beantwortet"
+        (self.lernen / "entscheidungen.json").write_text(json.dumps(stand))
+        self.assertEqual(self.schritt("2026-12-28T08:00"), [])
+
+    def test_dienstag_plan_und_abfrage_um_10(self):
+        self.schritt("2026-12-28T08:00")
+        neu = self.schritt("2026-12-29T08:00")
+        self.assertIn("Dein Plan für heute", neu[0]["text"])
+        self.assertIn("Karten kommen um 10 Uhr und 14:30 Uhr", neu[0]["text"])
+        bloecke = self.json("plaene/2026-12-29.json")["bloecke"]
+        self.assertTrue(bloecke)
+        for b in bloecke:
+            self.assertGreaterEqual(b["beginn"], "2026-12-29T10:15")
+            self.assertLessEqual(b["ende"], "2026-12-29T15:00")
+        neu = self.schritt("2026-12-29T10:00")
+        self.assertTrue(any(m["text"].startswith("Abfrage:") for m in neu))
+
+    def test_feiertag_kein_block_keine_abfrage(self):
+        lauf = self.lauf("2027-01-01T08:00")
+        self.assertIn(date(2027, 1, 1), lauf.woche.frei)  # Neujahr aus agentkit (ferien.json, Brandenburg)
+        stand = self.json("entscheidungen.json")
+        stand["entscheidungen"][0]["status"] = "beantwortet"
+        (self.lernen / "entscheidungen.json").write_text(json.dumps(stand))
+        self.assertEqual(self.schritt("2027-01-01T08:00"), [])
+        self.assertEqual(self.schritt("2027-01-01T10:00"), [])
+        self.assertEqual(self.json("plaene/2027-01-01.json")["bloecke"], [])
+
+    def test_vor_der_pruefung_auch_am_freien_tag(self):
+        stand = self.json("entscheidungen.json")
+        stand["entscheidungen"][0]["status"] = "beantwortet"
+        (self.lernen / "entscheidungen.json").write_text(json.dumps(stand))
+        neu = self.schritt("2027-01-03T08:00")  # Sonntag, nichts steht an: kein Plan
+        self.assertFalse(any("kein Lerntag" in m["text"] for m in neu))
+        daten = json.loads(json.dumps(PRUEFUNGEN))
+        daten["module"]["hs"]["pruefungen"][0]["beginn"] = "2027-01-11T11:00"
+        (self.lernen / "pruefungen.json").write_text(json.dumps(daten))
+        neu = self.schritt("2027-01-10T08:00")  # Sonntag vor der Prüfung am Montag
+        plan = next(m for m in neu if "kein Lerntag" in m["text"])
+        self.assertIn("Als Nächstes: Morgen um 11 Uhr ist mündliche Prüfung Holzschutz.", plan["text"])
+
+    def test_probe_am_montag_zeigt_dienstag(self):
+        lauf = self.lauf("2026-12-28T08:00")
+        lauf.probe("morgen")
+        self.assertIn("Dein Plan für morgen", self.gemeldet[0]["text"])
+
+
 class TestAbfrageUndRouting(Ablage):
     def test_slot_nur_ohne_termin_und_einmal(self):
         self.schritt("2026-12-28T07:30")
@@ -242,6 +307,19 @@ class TestEntscheidungen(Ablage):
         lauf = self.lauf("2027-01-18T08:00")
         offene = lernplan.einheiten(lauf.arbeit["posten"], lauf.stand, lauf.posten_aktiv, lauf.pruefungen)
         self.assertNotIn("vortrag", {x.posten for x in offene})  # abgemeldet: wird nicht mehr geplant
+
+    def test_kein_entscheidungstag_wenn_modul_nicht_dabei(self):
+        daten = json.loads(json.dumps(PRUEFUNGEN))
+        daten["module"]["cp"]["dabei"] = False
+        (self.lernen / "pruefungen.json").write_text(json.dumps(daten))
+        stand = self.json("entscheidungen.json")
+        stand["entscheidungen"][0]["status"] = "beantwortet"
+        (self.lernen / "entscheidungen.json").write_text(json.dumps(stand))
+        neu = self.schritt("2027-01-18T07:30")
+        self.assertEqual(len(neu), 1)  # nur der Plan
+        status = {e["id"]: e["status"] for e in self.json("entscheidungen.json")["entscheidungen"]}
+        self.assertEqual(status["antreten-cp-v"], "entfallen")
+        self.assertEqual(status["antreten-hs-m"], "offen")
 
     def test_antwort_ohne_knopf_zeigt_frage_neu(self):
         self.schritt("2026-12-28T07:30")

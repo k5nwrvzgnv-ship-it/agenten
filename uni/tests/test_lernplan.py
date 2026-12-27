@@ -77,6 +77,44 @@ class TestDateien(unittest.TestCase):
         self.assertFalse(any(a.date() == date(2027, 2, 28) for a, _ in zeiten))  # Abgabe belegt nichts
 
 
+class TestJansWoche(unittest.TestCase):
+    """Jan 27.12.2026: Montag Büro, Di bis Fr 10 bis 15 Uhr, Abfrage 10 und 14:30 Uhr, Wochenende frei."""
+
+    def setUp(self):
+        di_fr = {k: [["10:00", "15:00"]] for k in ("di", "mi", "do", "fr")}
+        self.w = lernplan.woche_laden({"morgen": "08:00", "abend": "20:30",
+                                       "abfrage": {"zeiten": ["10:00", "14:30"], "minuten": 15, "bis": "15:00",
+                                                   "tage": ["di", "mi", "do", "fr"], "module": []},
+                                       "lernfenster": {"mo": [], **di_fr, "sa": [], "so": []},
+                                       "frei": ["2027-01-01"], "puffer": 0.2, "max_bloecke": 3})
+
+    def test_tage(self):
+        self.assertFalse(self.w.lerntag(MONTAG))
+        self.assertFalse(self.w.abfragetag(MONTAG))
+        self.assertTrue(self.w.lerntag(MONTAG + timedelta(days=1)))
+        self.assertFalse(self.w.lerntag(date(2027, 1, 1)))  # Feiertag, ein Freitag
+        self.assertFalse(self.w.abfragetag(date(2027, 1, 1)))
+        self.assertFalse(self.w.lerntag(date(2027, 1, 2)))
+        with self.assertRaises(lernplan.PlanFehler):
+            lernplan.woche_laden({**WOCHE, "abfrage": {**WOCHE["abfrage"], "tage": ["montag"]}})
+
+    def test_bloecke_nur_di_bis_fr_10_bis_15_ohne_abfragezeiten(self):
+        liste = [posten(f"p{i}", "fp2", "schreiben", 60, 6, frist="2027-03-31") for i in range(4)]
+        offene = lernplan.einheiten(liste, {}, immer, lernplan.pruefungen_laden({"module": {}}))
+        belegt = lernplan.abfragezeiten(self.w, MONTAG, 14)
+        self.assertEqual(len(belegt), 2 * 7)  # zwei Abfragen an Di, Mi, Do, Di, Mi, Do, Fr (01.01. frei)
+        plan = lernplan.planen(MONTAG, self.w, offene, belegt, bis=MONTAG + timedelta(days=13))
+        for tag, bloecke in plan.tage.items():
+            self.assertIn(tag.weekday(), (1, 2, 3, 4))
+            self.assertNotEqual(tag, date(2027, 1, 1))
+            self.assertLessEqual(sum(b.minuten for b in bloecke), 0.8 * (300 - 30))
+            for b in bloecke:
+                self.assertGreaterEqual(b.beginn.time(), time(10, 15))
+                self.assertLessEqual(b.ende.time(), time(15))
+                self.assertFalse(b.beginn.time() < time(14, 45) and b.ende.time() > time(14, 30))
+        self.assertEqual(sorted(plan.tage)[0], MONTAG + timedelta(days=1))
+
+
 class TestEntscheidungen(unittest.TestCase):
     def setUp(self):
         self.p = lernplan.pruefungen_laden(PRUEFUNGEN)
@@ -137,8 +175,10 @@ class TestEntscheidungen(unittest.TestCase):
 
     def test_konflikt_als_entscheidung_einmal(self):
         k = lernplan.Konflikt("vortrag", "cp", "Vortrag üben", date(2027, 1, 25), 2, 3)
-        neu = lernplan.konflikte_als_entscheidung(self.liste, [k, k], MONTAG)
+        neu = lernplan.konflikte_als_entscheidung(self.liste, [k, k], MONTAG, {"cp": "CP"})
         self.assertEqual(len(neu), 1)
+        self.assertEqual(neu[0]["frage"], "„Vortrag üben CP“ passt nicht mehr vor den 25.01. "
+                                          "Noch offen sind 2 von 3 Einheiten.")
         self.assertEqual(neu[0]["knoepfe"], [lernplan.NACH_FRIST, lernplan.WEGLASSEN])
         self.assertEqual(lernplan.konflikte_als_entscheidung(self.liste, [k], MONTAG), [])
 

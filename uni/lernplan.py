@@ -6,10 +6,13 @@ jedem Lauf neu. Uhrzeiten "HH:MM", Daten "JJJJ-MM-TT", Zeitpunkte "JJJJ-MM-TTTHH
 woche.json – Jans typische Woche
   {"quelle": "Vorgabe, Jan noch nicht gefragt",
    "morgen": "07:30", "abend": "20:30",                    # Morgen- und Abendschleife
-   "abfrage": {"zeiten": ["12:30", "18:00"],               # Kartenabfragen; jede gilt bis zur nächsten bzw. "bis"
-               "minuten": 15, "bis": "22:00",
+   "abfrage": {"zeiten": ["10:00", "14:30"],               # Kartenabfragen; jede gilt bis zur nächsten bzw. "bis"
+               "minuten": 15, "bis": "15:00",
+               "tage": ["di", "mi", "do", "fr"],           # ohne Angabe: jeden Tag
                "module": ["holzschutz", ...]},             # Module mit Karten, die abgefragt werden
    "lernfenster": {"mo": [["09:00", "11:30"], ["14:00", "16:30"]], "di": ..., "sa": [...], "so": []},
+   "feiertage": "BB",                                      # Feiertage des Lands aus agentkit.termine: frei
+   "frei": ["2027-01-01"],                                 # weitere freie Tage von Hand (kein Block, keine Abfrage)
    "puffer": 0.2,                                          # Anteil der freien Lernzeit, der frei bleibt
    "max_bloecke": 3, "pause_minuten": 10,                  # Blöcke am Tag, Abstand zwischen zwei Blöcken
    "schichtplan": {"person": "Jan", "weg_minuten": 30}}    # optional: veröffentlichte Schichten zählen als belegt
@@ -49,7 +52,7 @@ entscheidungen.json – offene Fragen an Jan (lernen.py ergänzt Entscheidungsta
        "knoepfe": ["Ja, dabei", "Nein, später"], "frist": "2027-02-02" | null, "zeigen_ab": "2026-12-28",
        "wirkung": {"modul": "nachhaltigkeit" | null, "feld": "dabei|schwelle|...", "werte": {"Ja, dabei": true}},
        "modul": ..., "pruefung": ..., "posten": ...,       # je nach art
-       "status": "offen|beantwortet", "antwort": null, "beantwortet_am": null, "gezeigt": ["2026-12-28"],
+       "status": "offen|beantwortet|entfallen", "antwort": null,   # entfallen: Modul nicht dabei "beantwortet_am": null, "gezeigt": ["2026-12-28"],
        "quelle": "..."}]}
   Jede offene Entscheidung kommt höchstens einmal in der Morgenschleife (Feld gezeigt), "Morgen nochmal" setzt
   zeigen_ab auf morgen. Die Knöpfe der Nachricht wirken weiter, bis Jan antwortet.
@@ -163,6 +166,18 @@ class Woche:
     pause_minuten: int = 10
     schichtplan: dict | None = None
     quelle: str = ""
+    abfrage_tage: frozenset = frozenset(range(7))   # Wochentage mit Abfrage, 0 = Montag
+    frei: frozenset = frozenset()                   # freie Tage (von Hand und Feiertage, siehe Lauf)
+    feiertage: str | None = None                    # Bundesland für agentkit.termine
+
+    def lerntag(self, tag: date) -> bool:
+        return tag not in self.frei and bool(self.lernfenster.get(tag.weekday()))
+
+    def abfragetag(self, tag: date) -> bool:
+        return tag not in self.frei and tag.weekday() in self.abfrage_tage
+
+    def fenster(self, tag: date) -> list[tuple[time, time]]:
+        return [] if tag in self.frei else self.lernfenster.get(tag.weekday(), [])
 
 
 def woche_laden(roh: dict) -> Woche:
@@ -182,7 +197,9 @@ def woche_laden(roh: dict) -> Woche:
                   abfrage_module=list(abfrage["module"]), lernfenster=fenster,
                   puffer=float(roh.get("puffer", 0.2)), max_bloecke=int(roh.get("max_bloecke", 3)),
                   pause_minuten=int(roh.get("pause_minuten", 10)), schichtplan=roh.get("schichtplan"),
-                  quelle=roh.get("quelle", ""))
+                  quelle=roh.get("quelle", ""),
+                  abfrage_tage=frozenset(TAGE_KURZ.index(t) for t in abfrage.get("tage", TAGE_KURZ)),
+                  frei=frozenset(datum(d) for d in roh.get("frei", [])), feiertage=roh.get("feiertage"))
     except (KeyError, TypeError, ValueError) as f:
         raise PlanFehler(f"woche.json unvollständig: {f!r}") from None
     if not 0 <= w.puffer < 1 or w.max_bloecke < 1:
@@ -288,8 +305,10 @@ def entscheidungen_ergaenzen(entscheidungen: list[dict], pruefungen: dict[str, l
     return neu
 
 
-def konflikte_als_entscheidung(entscheidungen: list[dict], konflikte: list["Konflikt"], heute: date) -> list[dict]:
+def konflikte_als_entscheidung(entscheidungen: list[dict], konflikte: list["Konflikt"], heute: date,
+                               kurz: dict[str, str] | None = None) -> list[dict]:
     """Je Posten, der nicht vor seine Frist passt, eine offene Entscheidung (nur einmal je Posten)."""
+    kurz = kurz or {}
     vorhanden = {e["id"] for e in entscheidungen}
     neu = []
     for k in konflikte:
@@ -298,8 +317,9 @@ def konflikte_als_entscheidung(entscheidungen: list[dict], konflikte: list["Konf
             continue
         vorhanden.add(eid)
         neu.append({"id": eid, "art": "konflikt", "posten": k.posten, "modul": k.modul,
-                    "frage": f"„{k.titel}“ passt nicht mehr vor den {k.frist:%d.%m.}. "
-                             f"Es fehlen {k.offen} von {k.anzahl} Einheiten.",
+                    "frage": f"„{k.titel} {kurz.get(k.modul, k.modul)}“ passt nicht mehr vor den {k.frist:%d.%m.} "
+                             + ("Er ist noch nicht erledigt." if k.anzahl == 1 else
+                                f"Noch offen sind {k.offen} von {k.anzahl} Einheiten."),
                     "knoepfe": [NACH_FRIST, WEGLASSEN], "frist": k.frist.isoformat(),
                     "zeigen_ab": heute.isoformat(), "status": "offen", "antwort": None, "beantwortet_am": None,
                     "gezeigt": [], "quelle": "Planer"})
@@ -497,7 +517,7 @@ def planen(von: date, woche: Woche, offene: list[Einheit], belegt: list[tuple[da
     bis = min(bis, von + timedelta(days=HORIZONT_TAGE))
     tag = von
     while tag <= bis and rest:
-        frei = freie_zeiten(tag, woche.lernfenster.get(tag.weekday(), []), belegt,
+        frei = freie_zeiten(tag, woche.fenster(tag), belegt,
                             ab=jetzt if jetzt and jetzt.date() == tag else None)
         kapazitaet = sum((e - a).total_seconds() / 60 for a, e in frei) * (1 - woche.puffer)
         genutzt, bloecke, heute_posten = 0.0, [], set()
@@ -561,6 +581,18 @@ def _belegen(frei, beginn: datetime, ende: datetime):
         if ende < e:
             neu.append((ende, e))
     return neu
+
+
+def abfragezeiten(woche: Woche, von: date, tage: int = HORIZONT_TAGE) -> list[tuple[datetime, datetime]]:
+    """Die Abfragen sind belegt: kein Lernblock darüber (je abfrage_minuten ab der Uhrzeit)."""
+    zeiten = []
+    for i in range(tage + 1):
+        tag = von + timedelta(days=i)
+        if woche.abfragetag(tag):
+            for z in woche.abfrage_zeiten:
+                beginn = datetime.combine(tag, z, ZONE)
+                zeiten.append((beginn, beginn + timedelta(minutes=woche.abfrage_minuten)))
+    return zeiten
 
 
 def pruefungszeiten(pruefungen: dict[str, list[Pruefung]]) -> list[tuple[datetime, datetime]]:

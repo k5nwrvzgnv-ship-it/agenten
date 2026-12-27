@@ -68,6 +68,10 @@ class TestSprache(unittest.TestCase):
             self.pruefen(n)
         n, _ = schleifen.morgen_nachricht(HEUTE + timedelta(days=6), HEUTE, [], NAMEN, KURZ, {}, False, WOCHE, [], [])
         self.pruefen(n)
+        n, _ = schleifen.morgen_nachricht(HEUTE + timedelta(days=5), HEUTE, [], NAMEN, KURZ, {}, True, WOCHE, [], [],
+                                          [], ["Morgen um 11 Uhr ist mündliche Prüfung Holzschutz."])
+        self.assertIn("kein Lerntag", n.text)
+        self.pruefen(n)
 
     def test_entscheidungen(self):
         p = lernplan.pruefungen_laden({"module": {"holzschutz": {"pruefungen": [
