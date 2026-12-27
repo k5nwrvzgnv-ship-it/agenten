@@ -190,6 +190,77 @@ class TestJansWoche(Ablage):
         self.assertIn("Dein Plan für morgen", self.gemeldet[0]["text"])
 
 
+class TestKonflikte(Ablage):
+    def setUp(self):
+        super().setUp()
+        daten = json.loads(json.dumps(PRUEFUNGEN))
+        daten["sommersemester"] = {"anmeldung_bis": "2027-05-17"}
+        (self.lernen / "pruefungen.json").write_text(json.dumps(daten))
+        arbeit = json.loads(json.dumps(ARBEIT))
+        arbeit["posten"] += [
+            {"id": "lernen-hs", "modul": "hs", "art": "lernen", "titel": "Lernen", "minuten": 90, "anzahl": 40,
+             "frist": "2027-01-08"},
+            {"id": "fp1", "modul": "fp1", "art": "schreiben", "titel": "Schreiben", "minuten": 90, "anzahl": 40,
+             "frist": "2027-01-08"}]
+        (self.lernen / "arbeit.json").write_text(json.dumps(arbeit))
+        stand = self.json("entscheidungen.json")
+        stand["entscheidungen"][0]["status"] = "beantwortet"
+        (self.lernen / "entscheidungen.json").write_text(json.dumps(stand))
+
+    def konflikte(self):
+        return {e["posten"]: e for e in self.json("entscheidungen.json")["entscheidungen"] if e["art"] == "konflikt"}
+
+    def test_erst_messen_dann_vorlegen_und_ins_sommersemester(self):
+        self.schritt("2026-12-28T07:30")
+        self.assertEqual(set(self.konflikte()), {"fp1"})  # Holzschutz: Eingangstest fehlt noch
+        self.assertEqual(self.konflikte()["fp1"]["knoepfe"], [lernplan.NACH_FRIST, lernplan.WEGLASSEN])
+        abend = self.schritt("2026-12-28T20:30")[0]["text"]
+        self.assertIn("„Lernen Holzschutz“ passt nicht mehr vor den 08.01.", abend)  # zugeklappt im Abend
+        stand = self.json("arbeit_stand.json")
+        stand["erledigt"]["et-hs"] = 1
+        (self.lernen / "arbeit_stand.json").write_text(json.dumps(stand))
+        neu = self.schritt("2026-12-29T07:30")
+        self.assertIn("lernen-hs", self.konflikte())
+        e = next(m for m in neu if "Lernen Holzschutz" in m["text"] and m["text"].startswith("Entscheidung"))
+        self.assertEqual(e["knoepfe"], [[lernplan.SOMMER, lernplan.ANTRETEN_PASST, lernplan.MORGEN_NOCHMAL]])
+        self.assertIn("spätestens bis Donnerstag, 21.01.", e["text"])
+        zeile, antwort = self.klick("2026-12-29T08:00", lernplan.SOMMER, meldung=e["id"])
+        text = antwort[0]["text"]
+        self.assertIn("Holzschutz ist aus dem Plan. Der Freiversuch für das Modul geht verloren (RSPO § 16 Abs. 8).",
+                      text)
+        self.assertIn("Melde dich selbst in emma ab, spätestens bis Donnerstag, 21.01.", text)
+        self.assertIn("neu an, bis 17.05.2027.", text)
+        lauf = self.lauf("2026-12-29T09:00")
+        self.assertFalse(lauf.dabei("hs"))
+        offene = lernplan.einheiten(lauf.arbeit["posten"], lauf.stand, lauf.posten_aktiv, lauf.pruefungen)
+        self.assertNotIn("hs", {x.modul for x in offene})
+        self.assertNotIn("hs", lauf.abfragemodule())
+
+    def test_kurz_vor_der_abmeldefrist_auch_ohne_eingangstest(self):
+        self.schritt("2027-01-12T07:30")  # Abmeldefrist Holzschutz 21.01.: 9 Tage
+        self.assertIn("lernen-hs", self.konflikte())
+
+    def test_nach_der_abmeldefrist_nur_antreten(self):
+        (self.lernen / "arbeit_stand.json").write_text(json.dumps({"erledigt": {"et-hs": 1, "et-cp": 1},
+                                                                   "weggelassen": ["fp1"]}))
+        arbeit = self.json("arbeit.json")
+        next(p for p in arbeit["posten"] if p["id"] == "lernen-hs")["frist"] = "2027-01-27"
+        (self.lernen / "arbeit.json").write_text(json.dumps(arbeit))
+        neu = self.schritt("2027-01-22T07:30")
+        e = next(m for m in neu if m["text"].startswith("Entscheidung: „Lernen Holzschutz“"))
+        self.assertEqual(e["knoepfe"], [[lernplan.ANTRETEN_PASST]])
+        self.assertIn("Die Abmeldefrist war am 21.01. Ich schlage darum „Antreten mit dem, was passt“ vor.", e["text"])
+
+    def test_alter_knopf_nach_der_frist(self):
+        (self.lernen / "arbeit_stand.json").write_text(json.dumps({"weggelassen": ["fp1"]}))  # sonst käme FP1 zuerst
+        self.schritt("2027-01-12T07:30")
+        e = next(m for m in self.gemeldet if m["text"].startswith("Entscheidung: „Lernen Holzschutz“"))
+        zeile, antwort = self.klick("2027-01-25T08:00", lernplan.SOMMER, meldung=e["id"])
+        self.assertIn("Die Abmeldefrist war am 21.01. Abmelden geht nicht mehr.", antwort[0]["text"])
+        self.assertEqual(self.konflikte()["lernen-hs"]["antwort"], lernplan.ANTRETEN_PASST)
+        self.assertTrue(self.lauf("2027-01-25T09:00").dabei("hs"))
+
+
 class TestLernblock(Ablage):
     def test_thema_aus_dem_eingangstest_und_blatt(self):
         (self.lernen / "hs" / "pruefungsplan.json").write_text(json.dumps({"themen": [

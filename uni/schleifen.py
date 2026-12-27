@@ -255,6 +255,21 @@ def entscheidung_nachricht(e: dict, heute: date, pruefung: lernplan.Pruefung | N
                 f"Abmelden machst du selbst in emma, spätestens bis {bis}.\n"
                 "Mit der Abmeldung geht der Freiversuch verloren (RSPO § 16 Abs. 8).")
         return Nachricht(text, [knoepfe])
+    if e.get("art") == "konflikt" and e.get("pruefung"):
+        frist = lernplan.datum(e.get("abmeldefrist"))
+        if frist and frist >= heute:
+            sommer = (f"„{lernplan.SOMMER}“: du meldest dich in emma ab, spätestens bis "
+                      f"{lernplan.tag_text(frist, heute)}. Der Freiversuch geht dabei verloren.")
+        elif frist:
+            sommer = (f"Die Abmeldefrist war am {frist:%d.%m.} Ich schlage darum "
+                      f"„{lernplan.ANTRETEN_PASST}“ vor.")
+        else:
+            sommer = f"„{lernplan.SOMMER}“: du meldest dich in emma ab. Der Freiversuch geht dabei verloren."
+        text = (f"Entscheidung: {e['frage']}\n"
+                "Ich habe nichts enger gepackt.\n"
+                f"{sommer}\n"
+                f"„{lernplan.ANTRETEN_PASST}“: ich plane nur, was vor die Prüfung passt.")
+        return Nachricht(text, [lernplan.konflikt_knoepfe(e, heute)])
     if e.get("art") == "konflikt":
         text = (f"Entscheidung: {e['frage']}\n"
                 "Ich habe nichts enger gepackt.\n"
@@ -267,9 +282,29 @@ def entscheidung_nachricht(e: dict, heute: date, pruefung: lernplan.Pruefung | N
 
 
 def antwort_nachricht(e: dict, antwort: str, heute: date, pruefung: lernplan.Pruefung | None,
-                      wartet: str, naechstes: str) -> Nachricht:
+                      wartet: str, naechstes: str, name: str = "", sommer: date | None = None,
+                      zu_spaet: bool = False) -> Nachricht:
+    """Bestätigung einer Antwort. name: Modul, sommer: Anmeldeschluss im Sommersemester, zu_spaet: Jan hat
+    „Ins Sommersemester“ nach der Abmeldefrist getippt (eingetragen ist dann „Antreten mit dem, was passt“)."""
     if antwort == lernplan.MORGEN_NOCHMAL:
         return Nachricht(ergebnis("In Ordnung, ich frage morgen früh noch einmal.", "noch nichts entschieden.",
+                                  wartet, naechstes))
+    frist = lernplan.datum(e.get("abmeldefrist"))
+    if zu_spaet:
+        return Nachricht(ergebnis(f"Die Abmeldefrist war am {frist:%d.%m.} Abmelden geht nicht mehr.",
+                                  f"eingetragen ist „{lernplan.ANTRETEN_PASST}“. Ich plane nur, was vor die Prüfung "
+                                  "passt.", wartet, naechstes))
+    if e.get("art") == "konflikt" and antwort == lernplan.SOMMER:
+        bis = lernplan.tag_text(frist, heute) if frist else "zur Abmeldefrist"
+        anmelden = f"Im Sommersemester meldest du dich neu an, bis {sommer:%d.%m.%Y}." if sommer else ""
+        return Nachricht(ergebnis(
+            f"Eingetragen: „{lernplan.SOMMER}“.",
+            f"{name} ist aus dem Plan. Der Freiversuch für das Modul geht verloren (RSPO § 16 Abs. 8).",
+            wartet, f"Melde dich selbst in emma ab, spätestens bis {bis}.",
+            anmelden + " Karten und Blöcke für das Modul plane ich nicht mehr ein."))
+    if e.get("art") == "konflikt" and antwort == lernplan.ANTRETEN_PASST:
+        return Nachricht(ergebnis(f"Eingetragen: „{lernplan.ANTRETEN_PASST}“.",
+                                  "ich plane nur, was vor die Prüfung passt, und frage dazu nicht noch einmal.",
                                   wartet, naechstes))
     kopf = f"Eingetragen: „{antwort}“."
     erledigt = "deine Antwort ist festgehalten, der Plan richtet sich danach."
@@ -319,9 +354,8 @@ def abend_nachricht(heute: date, bloecke: list[lernplan.Block], karten: dict[str
         teile.append(f"„{k.titel} {kurz.get(k.modul, k.modul)}“ passt nicht mehr vor den {k.frist:%d.%m.} "
                      f"Es fehlen etwa {lernplan.stunden_text(k.fehlstunden)}.")
     if konflikte:
-        teile.append("Ich habe nichts enger gepackt. Jeden Morgen lege ich dir einen davon als Entscheidung vor, "
-                     "den dringendsten zuerst." if len(konflikte) > 1 else
-                     "Ich habe nichts enger gepackt. Morgen früh lege ich dir das als Entscheidung vor.")
+        teile.append("Ich habe nichts enger gepackt. Was du entscheiden musst, lege ich dir morgens vor, "
+                     "einzeln und frühestens nach dem Eingangstest des Moduls.")
     if entscheidungen_offen:
         teile.append("Offene Entscheidungen: " + "; ".join(f"„{e['frage']}“" for e in entscheidungen_offen)
                      + ". Die Knöpfe in der Nachricht vom Morgen gelten weiter.")

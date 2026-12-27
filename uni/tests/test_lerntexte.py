@@ -92,6 +92,19 @@ class TestSprache(unittest.TestCase):
                                              "Heute gelaufen: nichts.", [])
             self.pruefen(n)
 
+    def test_konflikt_mit_pruefung(self):
+        hs = lernplan.pruefungen_laden({"module": {"holzschutz": {"pruefungen": [
+            {"id": "hs-m", "art": "mündliche Prüfung", "beginn": "2027-01-28T11:00"}]}}})["holzschutz"][0]
+        k = lernplan.Konflikt("lernen-holzschutz", "holzschutz", "Lernen", date(2027, 1, 26), 18, 27, 90)
+        liste = []
+        e = lernplan.konflikte_als_entscheidung(liste, [k], HEUTE, KURZ, lambda _k: hs)[0]
+        for tag in (HEUTE, date(2027, 1, 21), date(2027, 1, 22)):
+            self.pruefen(schleifen.entscheidung_nachricht(e, tag, None, None, None, NAMEN))
+        for antwort, zu_spaet in ((lernplan.SOMMER, False), (lernplan.ANTRETEN_PASST, False),
+                                  (lernplan.ANTRETEN_PASST, True), (lernplan.MORGEN_NOCHMAL, False)):
+            self.pruefen(schleifen.antwort_nachricht(e, antwort, HEUTE, hs, "nichts.", "um 10:15 Uhr Lernen CP.",
+                                                     "Holzschutz", date(2027, 5, 17), zu_spaet))
+
     def test_entscheidungen(self):
         p = lernplan.pruefungen_laden({"module": {"holzschutz": {"pruefungen": [
             {"id": "hs-m", "art": "mündliche Prüfung", "beginn": "2027-01-28T11:00"}]},

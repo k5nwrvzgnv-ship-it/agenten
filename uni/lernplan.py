@@ -87,7 +87,11 @@ SCHWELLE_VORGABE = 0.7
 HORIZONT_TAGE = 70           # so weit plant der Planer höchstens voraus
 PORTAL = "https://uni.meldro.de"
 ANTRETEN, ABMELDEN, MORGEN_NOCHMAL = "Antreten", "Abmelden", "Morgen nochmal"
-NACH_FRIST, WEGLASSEN = "Nach der Frist planen", "Weglassen"
+NACH_FRIST, WEGLASSEN = "Nach der Frist planen", "Weglassen"           # Konflikt ohne Prüfung
+SOMMER, ANTRETEN_PASST = "Ins Sommersemester", "Antreten mit dem, was passt"  # Konflikt mit Prüfung
+PRUEFUNGSARTEN = ("lernen", "muendlich", "vortrag", "probeklausur")  # hängen ohne Feld pruefung am Modul
+VORLEGEN_TAGE = 10       # Konflikt vor dem Eingangstest nur, wenn die Abmeldefrist näher ist
+AENDERUNG = 0.5          # „Antreten mit dem, was passt“ gilt, bis sich die Fehlstunden um mehr als 50 % ändern
 
 
 class PlanFehler(Exception):
@@ -260,13 +264,14 @@ def naechste_pruefung(pruefungen: list[Pruefung], ab: datetime) -> Pruefung | No
 
 
 def antwort_wert(entscheidungen: list[dict], feld: str, modul: str | None):
-    """Wert, den Jans Antwort auf eine Entscheidung mit dieser Wirkung setzt (None: keine Antwort)."""
-    for e in entscheidungen:
-        w = e.get("wirkung") or {}
-        if e.get("status") == "beantwortet" and w.get("feld") == feld and w.get("modul") in (modul, None):
-            if e.get("antwort") in w.get("werte", {}):
-                return w["werte"][e["antwort"]]
-    return None
+    """Wert, den Jans letzte Antwort auf eine Entscheidung mit dieser Wirkung setzt (None: keine Antwort)."""
+    treffer = [e for e in entscheidungen if e.get("status") == "beantwortet"
+               and (e.get("wirkung") or {}).get("feld") == feld and (e.get("wirkung") or {}).get("modul") in (modul, None)
+               and e.get("antwort") in (e.get("wirkung") or {}).get("werte", {})]
+    if not treffer:
+        return None
+    letzte = max(treffer, key=lambda e: (e.get("beantwortet_am") or "", entscheidungen.index(e)))
+    return letzte["wirkung"]["werte"][letzte["antwort"]]
 
 
 def dabei(pruefungen_roh: dict, entscheidungen: list[dict], modul: str) -> bool:
@@ -310,25 +315,57 @@ def entscheidungen_ergaenzen(entscheidungen: list[dict], pruefungen: dict[str, l
 
 
 def konflikte_als_entscheidung(entscheidungen: list[dict], konflikte: list["Konflikt"], heute: date,
-                               kurz: dict[str, str] | None = None) -> list[dict]:
-    """Je Posten, der nicht vor seine Frist passt, eine offene Entscheidung (nur einmal je Posten)."""
+                               kurz: dict[str, str] | None = None, pruefung_von=None, vorlegen=None) -> list[dict]:
+    """Konflikte als offene Entscheidungen. Gibt die neuen zurück.
+
+    pruefung_von(k): Prüfung, an der der Posten hängt (None: keine). Dann heißen die Knöpfe „Ins Sommersemester“,
+    „Antreten mit dem, was passt“, „Morgen nochmal“, sonst „Nach der Frist planen“, „Weglassen“.
+    vorlegen(k, pruefung): False hält den Konflikt zurück (z. B. vor dem Eingangstest des Moduls).
+    Je Posten höchstens eine offene Entscheidung. Nach „Antreten mit dem, was passt“ erst wieder, wenn sich die
+    Fehlstunden um mehr als AENDERUNG geändert haben; nach anderen Antworten nie wieder."""
     kurz = kurz or {}
-    vorhanden = {e["id"] for e in entscheidungen}
     neu = []
     for k in konflikte:
-        eid = f"konflikt-{k.posten}"
-        if eid in vorhanden:
+        p = pruefung_von(k) if pruefung_von else None
+        if vorlegen and not vorlegen(k, p):
             continue
-        vorhanden.add(eid)
-        neu.append({"id": eid, "art": "konflikt", "posten": k.posten, "modul": k.modul,
-                    "frage": f"„{k.titel} {kurz.get(k.modul, k.modul)}“ passt nicht mehr vor den {k.frist:%d.%m.} "
-                             + ("Er ist noch nicht erledigt." if k.anzahl == 1 else
-                                f"Es fehlen {k.offen} von {k.anzahl} Blöcken, etwa {stunden_text(k.fehlstunden)}."),
-                    "knoepfe": [NACH_FRIST, WEGLASSEN], "frist": k.frist.isoformat(),
-                    "zeigen_ab": heute.isoformat(), "status": "offen", "antwort": None, "beantwortet_am": None,
-                    "gezeigt": [], "quelle": "Planer"})
+        frueher = [e for e in entscheidungen + neu if e.get("art") == "konflikt" and e.get("posten") == k.posten]
+        if frueher:
+            letzte = frueher[-1]
+            if letzte.get("status") == "offen" or letzte.get("antwort") != ANTRETEN_PASST:
+                continue
+            alt = float(letzte.get("fehlstunden") or 0)
+            if alt and abs(k.fehlstunden - alt) / alt <= AENDERUNG:
+                continue
+        eid = f"konflikt-{k.posten}" + (f"-{len(frueher) + 1}" if frueher else "")
+        frage = (f"„{k.titel} {kurz.get(k.modul, k.modul)}“ passt nicht mehr vor den {k.frist:%d.%m.} "
+                 + ("Er ist noch nicht erledigt." if k.anzahl == 1 else
+                    f"Es fehlen {k.offen} von {k.anzahl} Blöcken, etwa {stunden_text(k.fehlstunden)}."))
+        eintrag = {"id": eid, "art": "konflikt", "posten": k.posten, "modul": k.modul, "frage": frage,
+                   "knoepfe": [NACH_FRIST, WEGLASSEN], "frist": k.frist.isoformat(), "posten_frist": k.frist.isoformat(),
+                   "fehlstunden": round(k.fehlstunden, 1), "zeigen_ab": heute.isoformat(), "status": "offen",
+                   "antwort": None, "beantwortet_am": None, "gezeigt": [], "quelle": "Planer"}
+        if p is not None:
+            eintrag.update(knoepfe=[SOMMER, ANTRETEN_PASST, MORGEN_NOCHMAL], pruefung=p.id,
+                           abmeldefrist=p.abmeldefrist.isoformat() if p.abmeldefrist else None,
+                           wirkung={"modul": k.modul, "feld": "dabei", "werte": {SOMMER: False}})
+            if p.abmeldefrist and p.abmeldefrist >= heute:
+                eintrag["frist"] = min(p.abmeldefrist, k.frist).isoformat()  # dringend ist, was zuerst abläuft
+        neu.append(eintrag)
     entscheidungen.extend(neu)
     return neu
+
+
+def konflikt_knoepfe(e: dict, heute: date) -> list[str]:
+    """Knöpfe eines Konflikts für heute: nach der Abmeldefrist kein „Ins Sommersemester“, ab dem Fristtag kein
+    „Morgen nochmal“ (wie bei den Entscheidungstagen)."""
+    knoepfe = list(e.get("knoepfe", []))
+    frist = datum(e.get("abmeldefrist"))
+    if frist and frist < heute and SOMMER in knoepfe:
+        knoepfe.remove(SOMMER)
+    if frist and heute >= frist and MORGEN_NOCHMAL in knoepfe:
+        knoepfe.remove(MORGEN_NOCHMAL)
+    return knoepfe
 
 
 def dringendste(entscheidungen: list[dict], heute: date) -> dict | None:

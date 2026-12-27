@@ -185,6 +185,58 @@ class TestEntscheidungen(unittest.TestCase):
         self.assertEqual(lernplan.konflikte_als_entscheidung(self.liste, [k], MONTAG), [])
 
 
+class TestKonfliktMitPruefung(unittest.TestCase):
+    def setUp(self):
+        self.hs = lernplan.pruefungen_laden(PRUEFUNGEN)["hs"][0]  # Abmeldefrist 21.01.
+        self.k = lernplan.Konflikt("lernen-hs", "hs", "Lernen", date(2027, 1, 26), 18, 27, 90)
+
+    def anlegen(self, liste, k=None, heute=MONTAG, vorlegen=None):
+        return lernplan.konflikte_als_entscheidung(liste, [k or self.k], heute, {"hs": "Holzschutz"},
+                                                   lambda _k: self.hs, vorlegen)
+
+    def test_knoepfe_frist_und_wirkung(self):
+        liste = []
+        e = self.anlegen(liste)[0]
+        self.assertEqual(e["knoepfe"], [lernplan.SOMMER, lernplan.ANTRETEN_PASST, lernplan.MORGEN_NOCHMAL])
+        self.assertEqual((e["frist"], e["abmeldefrist"], e["pruefung"]), ("2027-01-21", "2027-01-21", "hs-m"))
+        self.assertEqual(lernplan.konflikt_knoepfe(e, date(2027, 1, 20)), e["knoepfe"])
+        self.assertEqual(lernplan.konflikt_knoepfe(e, date(2027, 1, 21)), [lernplan.SOMMER, lernplan.ANTRETEN_PASST])
+        self.assertEqual(lernplan.konflikt_knoepfe(e, date(2027, 1, 22)), [lernplan.ANTRETEN_PASST])
+        self.assertTrue(lernplan.dabei(PRUEFUNGEN, liste, "hs"))
+        lernplan.beantworten(e, lernplan.SOMMER, datetime(2027, 1, 10, 8, tzinfo=Z))
+        self.assertFalse(lernplan.dabei(PRUEFUNGEN, liste, "hs"))
+
+    def test_ohne_pruefung_bisherige_knoepfe(self):
+        liste = []
+        k = lernplan.Konflikt("fp1", "fp1", "Schreiben", date(2027, 3, 1), 2, 4, 90)
+        e = lernplan.konflikte_als_entscheidung(liste, [k], MONTAG, {}, lambda _k: None)[0]
+        self.assertEqual(e["knoepfe"], [lernplan.NACH_FRIST, lernplan.WEGLASSEN])
+        self.assertNotIn("wirkung", e)
+
+    def test_antreten_mit_dem_was_passt_bis_sich_viel_aendert(self):
+        liste = []
+        e = self.anlegen(liste)[0]
+        self.assertEqual(self.anlegen(liste), [])  # offen: nicht doppelt
+        lernplan.beantworten(e, lernplan.ANTRETEN_PASST, datetime(2027, 1, 5, 8, tzinfo=Z))
+        self.assertEqual(self.anlegen(liste), [])
+        weniger = lernplan.Konflikt("lernen-hs", "hs", "Lernen", date(2027, 1, 26), 10, 27, 90)  # 15 h statt 27 h
+        self.assertEqual(self.anlegen(liste, weniger), [])  # minus 44 %: gilt weiter
+        viel = lernplan.Konflikt("lernen-hs", "hs", "Lernen", date(2027, 1, 26), 5, 27, 90)  # 7,5 h: minus 72 %
+        neu = self.anlegen(liste, viel)
+        self.assertEqual(neu[0]["id"], "konflikt-lernen-hs-2")
+        lernplan.beantworten(neu[0], lernplan.SOMMER, datetime(2027, 1, 6, 8, tzinfo=Z))
+        self.assertEqual(self.anlegen(liste, self.k), [])  # nach „Ins Sommersemester“ nie wieder
+
+    def test_zurueckhalten_und_letzte_antwort_gilt(self):
+        liste = [{"id": "nh", "status": "beantwortet", "antwort": "Ja, dabei", "beantwortet_am": "2026-12-28T08:00",
+                  "wirkung": {"modul": "hs", "feld": "dabei", "werte": {"Ja, dabei": True}}}]
+        self.assertEqual(self.anlegen(liste, vorlegen=lambda k, p: False), [])
+        e = self.anlegen(liste, vorlegen=lambda k, p: p is self.hs)[0]
+        self.assertTrue(lernplan.dabei(PRUEFUNGEN, liste, "hs"))
+        lernplan.beantworten(e, lernplan.SOMMER, datetime(2027, 1, 10, 8, tzinfo=Z))
+        self.assertFalse(lernplan.dabei(PRUEFUNGEN, liste, "hs"))  # die spätere Antwort gilt
+
+
 class TestPlaner(unittest.TestCase):
     def setUp(self):
         self.w = lernplan.woche_laden(WOCHE)

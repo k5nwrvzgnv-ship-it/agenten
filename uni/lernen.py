@@ -262,6 +262,28 @@ class Lauf:
                                   f"{p.art} {self.name(modul)}.")
         return saetze
 
+    def posten(self, posten_id: str) -> dict | None:
+        return next((p for p in self.arbeit.get("posten", []) if p["id"] == posten_id), None)
+
+    def konflikt_pruefung(self, k: lernplan.Konflikt) -> lernplan.Pruefung | None:
+        """Prüfung, an der ein Posten hängt: sein Feld pruefung, sonst bei Lern- und Übungsarten die Prüfung des
+        Moduls mit der frühesten Abmeldefrist. Schreibposten ohne pruefung (FP1, Exkursionsbericht) hängen an keiner."""
+        p = self.posten(k.posten) or {}
+        if p.get("pruefung"):
+            return self.pruefung(p["pruefung"])
+        if p.get("art") not in lernplan.PRUEFUNGSARTEN:
+            return None
+        mit_frist = [x for x in self.pruefungen.get(k.modul, []) if x.abmeldefrist]
+        return min(mit_frist, key=lambda x: x.abmeldefrist) if mit_frist else None
+
+    def konflikt_vorlegen(self, k: lernplan.Konflikt, p: lernplan.Pruefung | None) -> bool:
+        """Erst messen: vor dem Eingangstest des Moduls nur, wenn die Abmeldefrist weniger als 10 Tage entfernt ist."""
+        tests = [x for x in self.arbeit.get("posten", []) if x["modul"] == k.modul and x.get("art") == "eingangstest"
+                 and int(self.stand["erledigt"].get(x["id"], 0)) < int(x.get("anzahl", 1))]
+        if not tests:
+            return True
+        return bool(p and p.abmeldefrist and (p.abmeldefrist - self.heute).days < lernplan.VORLEGEN_TAGE)
+
     def messung(self, modul: str) -> tuple[int, int] | None:
         if not (self.lernen / modul / "karten.json").exists():
             return None
@@ -280,11 +302,13 @@ class Lauf:
                     break
                 tag += timedelta(days=1)
         lernplan.entscheidungen_ergaenzen(self.entscheidungen, self.pruefungen, self.namen, self.heute)
-        for e in self.entscheidungen:  # Modul nicht dabei: kein Entscheidungstag
-            if e.get("art") == "antreten" and e.get("status") == "offen" and not self.dabei(e.get("modul", "")):
+        for e in self.entscheidungen:  # Modul nicht dabei: kein Entscheidungstag, kein Konflikt mehr
+            if e.get("art") in ("antreten", "konflikt") and e.get("status") == "offen" \
+                    and not self.dabei(e.get("modul", "")):
                 e["status"] = "entfallen"
         bloecke, konflikte, hinweise = self.plan_bauen(tag, self.jetzt if tag == self.heute else None)
-        lernplan.konflikte_als_entscheidung(self.entscheidungen, konflikte, self.heute, self.kurz)
+        lernplan.konflikte_als_entscheidung(self.entscheidungen, konflikte, self.heute, self.kurz,
+                                            self.konflikt_pruefung, self.konflikt_vorlegen)
         dateien = [b.blatt for b in bloecke if b.blatt and (HIER / b.blatt).is_file() and b.status == "offen"]
         for b in bloecke:
             if b.blatt and b.blatt not in dateien and b.status == "offen":
@@ -325,7 +349,7 @@ class Lauf:
         tests = [(m, e) for m in module for e in eingangstest.ergebnisse(self.lernen / m, self.heute.isoformat())]
         morgen, konflikte, hinweise = self.plan_bauen(self.heute + timedelta(days=1), None)
         lernplan.konflikte_als_entscheidung(self.entscheidungen, konflikte, self.heute + timedelta(days=1),
-                                             self.kurz)
+                                            self.kurz, self.konflikt_pruefung, self.konflikt_vorlegen)
         n, zuordnung = schleifen.abend_nachricht(
             self.heute, bloecke, karten, tests, morgen, konflikte, self.offene_entscheidungen(), self._entwuerfe(),
             self.namen, self.kurz, schleifen.schleifen_text(self.herz, self.heute), hinweise)
@@ -544,12 +568,19 @@ class Lauf:
             self.senden(Nachricht("Deine Antwort konnte ich keinem Knopf zuordnen. Hier die Frage noch einmal."))
             self.entscheidung_senden(e)
             return "Antwort ohne Knopf"
-        if e.get("art") == "konflikt" and e.get("status") == "beantwortet":
+        zu_spaet = False
+        if e.get("art") == "konflikt" and e.get("antwort") == lernplan.SOMMER:
+            frist = lernplan.datum(e.get("abmeldefrist"))
+            if frist and frist < self.heute:  # alter Knopf nach der Abmeldefrist: Abmelden geht nicht mehr
+                e["antwort"], zu_spaet = lernplan.ANTRETEN_PASST, True
+        if e.get("art") == "konflikt" and e.get("antwort") in (lernplan.NACH_FRIST, lernplan.WEGLASSEN):
             liste = "nach_frist" if e["antwort"] == lernplan.NACH_FRIST else "weggelassen"
             if e["posten"] not in self.stand[liste]:
                 self.stand[liste].append(e["posten"])
+        sommer = lernplan.datum((self.pruefungen_roh.get("sommersemester") or {}).get("anmeldung_bis"))
         n = schleifen.antwort_nachricht(e, e.get("antwort") or lernplan.MORGEN_NOCHMAL, self.heute,
-                                        self.pruefung(e.get("pruefung")), self.wartet(), self.naechstes())
+                                        self.pruefung(e.get("pruefung")), self.wartet(), self.naechstes(),
+                                        self.name(e.get("modul", "")), sommer, zu_spaet)
         self.senden(n)
         return f"Entscheidung {eid}: {e.get('antwort') or 'morgen nochmal'}"
 
