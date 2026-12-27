@@ -7,7 +7,9 @@ Anleitung für ihr Claude, Skills, Werkzeug, Einrichtung, Anleitung für ihren M
 Claude. Ihre Dateien liegen nicht hier, sondern in `/home/agent/Lia`.
 
 Entschieden (Jan 27.12.2026): kein eigener Linux-User mehr, Lia arbeitet als `agent` in ihrem Ordner, „keine unnötigen Bremsen“.
-Damit entfallen root, Speichergrenze und eigene Sicherung. Bewusst in Kauf genommen: Lias Mac hat denselben Zugang wie Jans.
+Damit entfallen root, Speichergrenze und eigene Sicherung: Der Ordner
+läuft in der nächtlichen Datensicherung mit (shared/sicherung/daten.py, 27.12. zurückgespielt und Datei für Datei verglichen).
+Bewusst in Kauf genommen: Lias Mac hat denselben Zugang wie Jans.
 Kein drittes Abo, sie nutzt eins von Jans beiden, am besten nicht das der Agenten (deren Login ist das Pro-Abo auf dem Server).
 
 Warum `/home/agent/Lia` und nicht unter ~/agenten/lia: Dort lädt Claude Jans CLAUDE.md (auf Okay warten, Git-Commits), Jans
@@ -73,11 +75,9 @@ Lia ist ungeduldig: Sie soll sofort sehen, was entsteht, beim Bauen dazwischenre
 
 ## Offen
 1. Schlüssel von Lias Mac eintragen, ANLEITUNG-MAC.md mit ihr durchgehen, Probe an einer echten Aufgabe, Jan schaut zu.
-2. Sicherung: `/home/agent/Lia` liegt außerhalb von ~/agenten und ist in shared/sicherung/daten.py noch nicht dabei (Haupt-STATUS
-   Punkt 52 d). Bis dahin gibt es von Lias neuer Arbeit keine Sicherung.
-3. Web-App, lia/chat und Lias Zentrale laufen weiter, bis die Probe gelungen ist. Danach Jan vorschlagen, was wegkann. Der Plan
+2. Web-App, lia/chat und Lias Zentrale laufen weiter, bis die Probe gelungen ist. Danach Jan vorschlagen, was wegkann. Der Plan
    lia/auswertung/plan-webapp-gleichstand.md ruht. lia-vabali.timer hat seit 06.12. nichts mehr zu tun und kann aus.
-4. Regeln, die Lias Claude in Regeln.md einträgt, meldet niemand an Jan (anders als beim Feedback-Dienst mit Stopp-Knopf).
+3. Regeln, die Lias Claude in Regeln.md einträgt, meldet niemand an Jan (anders als beim Feedback-Dienst mit Stopp-Knopf).
 
 ## Entwickeln
 - Tests: `../schnell/.venv/bin/python -m unittest discover -s tests -t .` (nutzt die Pakete von lia/schnell).

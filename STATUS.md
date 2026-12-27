@@ -1402,8 +1402,8 @@ Offen, wartet auf Jan:
        diese über zwei Zeilen geht. So wurde am 08.11. eine Regel in lia/theater/STATUS.md zerteilt (24.12. im alten
        Wortlaut wiederhergestellt). Regeln anderer Agenten auf dasselbe prüfen.
     c) CLAUDE.md, Abschnitt Architektur: `lia/schule/` nachtragen (baut Lias Ordner /home/agent/Lia für Claude Code, kein Agent).
-    d) shared/sicherung/daten.py: `HEIM / "Lia"` in QUELLEN aufnehmen (rund 0,5 GB, .venv ist schon ausgeschlossen). Der Ordner liegt
-       außerhalb von ~/agenten und wird bisher nicht gesichert.
+    d) erledigt (Jans Okay 27.12.): /home/agent/Lia ist in shared/sicherung/daten.py, samt Keynote-Dateien (*.key ist sonst
+       ausgeschlossen).
     Punkt 47, 49 und 50 (Ausbau der Web-App) ruhen bis nach der Probe mit Lia.
 
 ## Gelernte Regeln

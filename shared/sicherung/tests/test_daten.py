@@ -22,6 +22,11 @@ class DatenTest(unittest.TestCase):
             self.assertIn(muster, ohne)
         self.assertFalse([a for a in aufrufe[0] if "vinted" in a or "kcalbot" in a or a.endswith("/agents")])
 
+    def test_lias_ordner_mit_keynote(self):
+        self.assertIn(Path.home() / "Lia", daten.QUELLEN)
+        muster = daten.ausschluesse()[1::2]
+        self.assertGreater(muster.index(f"!{Path.home()}/Lia/**/*.key"), muster.index("*.key"))  # das letzte Muster gilt
+
     def test_fehler_wird_text(self):
         def kaputt(*args):
             raise daten.SicherungFehler("restic backup: Code 1: Netz weg")

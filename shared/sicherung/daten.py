@@ -22,16 +22,19 @@ from agentkit import config  # noqa: E402
 
 HAUPT = HIER.parent.parent
 HEIM = Path.home()
+LIA = HEIM / "Lia"  # Lias Arbeitsordner für Claude Code, gebaut von lia/schule (Jans Okay 27.12.2026)
 RESTIC = HEIM / ".local" / "bin" / "restic"
 ZIEL = "sftp:neurolign-neu:sicherung-agenten"
 KENNWORT = "RESTIC_PASSWORD"
-QUELLEN = (HAUPT, HEIM / ".claude" / "projects" / "-home-agent-agenten" / "memory",
+QUELLEN = (HAUPT, LIA, HEIM / ".claude" / "projects" / "-home-agent-agenten" / "memory",
            *sorted(p for p in (HEIM / ".config" / "systemd" / "user").glob("*.*") if "vinted" not in p.name and p.is_file()))
 OHNE = (".env", ".env.*", "credentials*.json", "token*.json", "cookies*", "browser-profile", "*.pem", "*.key",
         ".venv", "node_modules", "__pycache__", "*.pyc", ".ruff_cache", "*.lock", "*.sperre",
         "*.gguf", "*.safetensors", "*.onnx", "*.pt",
         f"{HAUPT}/.git", f"{HAUPT}/fehlstellenscan", f"{HAUPT}/uni/data/kurse", f"{HAUPT}/uni/data/modelle",
         f"{HAUPT}/.claude/worktrees")  # lia/.claude/worktrees bleibt drin: dort liegt Arbeit, die nicht in main ist
+# Ausnahme von *.key: Bei Lia sind das Keynote-Präsentationen vom Mac, keine Schlüssel. Muss nach OHNE stehen.
+DOCH = (f"!{LIA}/**/*.key",)
 BEHALTEN = ("--keep-daily", "7", "--keep-weekly", "4", "--keep-monthly", "6",
             "--keep-tag", "rueckspielprobe")  # diesen Stand holt rueckspielprobe.sh auf dem Mac
 ZEITLIMIT_S = 1500
@@ -57,7 +60,7 @@ def restic(*args: str, env: dict | None = None, laufen=subprocess.run) -> str:
 
 
 def ausschluesse() -> list[str]:
-    return [teil for muster in OHNE for teil in ("--exclude", muster)]
+    return [teil for muster in (*OHNE, *DOCH) for teil in ("--exclude", muster)]
 
 
 def sichern(laufen=restic) -> tuple[bool, str]:
