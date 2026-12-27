@@ -15,7 +15,7 @@ Aktueller Stand, kein Verlauf. Wie es dazu kam: `git log`. Architektur und Konve
 - Zentrale: Klick-Aufträge still abschließen (Punkt 6) gibt es weiter nicht als eigenes Feld; uni-lernen nutzt dafür
   daten.nur_freigabe (logik.nur_freigabe_verweis). Ein Feld "still" wäre sauberer.
 - Zentrale: Sprachnachrichten nimmt sie nicht an (kein Handler). Spracheingang für uni (faster-whisper liegt in uni,
-  Bestätigung des erkannten Texts) nur nach Jans Okay; Vorschlag im Board-Plan 1, noch nicht entschieden.
+  Bestätigung des erkannten Texts): Jan 27.12. „Ja, nach dem 03.01., wenn die Schleifen stabil laufen“.
 
 ## familie (Stand 25.12.2026)
 Neuer Agent familie/ (Auftrag Jan 25.12.2026), Stufe 1 gebaut und getestet, noch ohne .env und Dienste. Jans Okay
