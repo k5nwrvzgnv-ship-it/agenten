@@ -53,29 +53,38 @@ def abfrage_gelaufen(daten: dict, tag: date, slot: str) -> bool:
     return slot in daten.get("tage", {}).get(tag.isoformat(), {}).get("abfrage", [])
 
 
-def am_stueck(daten: dict, heute: date) -> int:
-    """Tage am Stück bis heute, an denen alle drei Schleifen liefen."""
+def faellige(tag: date, woche: lernplan.Woche | None = None) -> tuple[str, ...]:
+    """Schleifen, die an diesem Tag dran sind. An Tagen ohne Abfrage (z. B. Montag, Wochenende, Feiertag) fehlt sie
+    nicht. Ohne woche: alle drei."""
+    return SCHLEIFEN if woche is None or woche.abfragetag(tag) else ("morgen", "abend")
+
+
+def am_stueck(daten: dict, heute: date, woche: lernplan.Woche | None = None) -> int:
+    """Tage am Stück bis heute, an denen alles lief, was dran war."""
     n, tag = 0, heute
-    while all(gelaufen(daten, tag, s) for s in SCHLEIFEN):
+    while all(gelaufen(daten, tag, s) for s in faellige(tag, woche)):
         n += 1
         tag -= timedelta(days=1)
     return n
 
 
-def schleifen_text(daten: dict, heute: date) -> str:
+def schleifen_text(daten: dict, heute: date, woche: lernplan.Woche | None = None) -> str:
     tag = daten.get("tage", {}).get(heute.isoformat(), {})
+    dran = faellige(heute, woche)
     teile = []
     for s in SCHLEIFEN:
         if s == "abfrage" and tag.get("abfrage"):
             teile.append(mehrzahl(len(tag["abfrage"]), "Abfrage", "Abfragen"))
         elif tag.get(s):
             teile.append(SCHLEIFE_TEXT[s])
-    fehlt = [SCHLEIFE_TEXT[s] for s in SCHLEIFEN if not tag.get(s)]
-    n = am_stueck(daten, heute)
+    fehlt = [SCHLEIFE_TEXT[s] for s in dran if not tag.get(s)]
+    n = am_stueck(daten, heute, woche)
     satz = f"Heute gelaufen: {aufzaehlen(teile) or 'nichts'}."
     if fehlt:
         satz += f" Nicht gelaufen: {aufzaehlen(fehlt)}."
-    return satz + f" Alle drei liefen {mehrzahl(n, 'Tag', 'Tage')} am Stück."
+    if "abfrage" not in dran:
+        satz += " Karten gab es heute nicht."
+    return satz + f" Ohne Ausfall: {mehrzahl(n, 'Tag', 'Tage')} am Stück."
 
 
 # ---------- Zuordnung der Meldungen ----------
@@ -276,6 +285,8 @@ def entscheidung_nachricht(e: dict, heute: date, pruefung: lernplan.Pruefung | N
                 f"„{lernplan.NACH_FRIST}“ plant den Rest nach der Frist ein.\n"
                 f"„{lernplan.WEGLASSEN}“ nimmt den Posten aus dem Plan.")
         return Nachricht(text, [knoepfe])
+    if e.get("frist") and heute >= lernplan.datum(e["frist"]) and lernplan.MORGEN_NOCHMAL in knoepfe:
+        knoepfe.remove(lernplan.MORGEN_NOCHMAL)  # am letzten Tag kein Aufschub mehr
     warum = f"\n{e['warum']}" if e.get("warum") else ""
     bis = f"\nIch brauche die Antwort bis {lernplan.tag_text(lernplan.datum(e['frist']), heute)}." if e.get("frist") else ""
     return Nachricht(f"Eine Frage an dich: {e['frage']}{warum}{bis}\nTippe einfach einen Knopf.", [knoepfe])
@@ -283,9 +294,11 @@ def entscheidung_nachricht(e: dict, heute: date, pruefung: lernplan.Pruefung | N
 
 def antwort_nachricht(e: dict, antwort: str, heute: date, pruefung: lernplan.Pruefung | None,
                       wartet: str, naechstes: str, name: str = "", sommer: date | None = None,
-                      zu_spaet: bool = False) -> Nachricht:
+                      zu_spaet: bool = False, nachfrage: bool = False) -> Nachricht:
     """Bestätigung einer Antwort. name: Modul, sommer: Anmeldeschluss im Sommersemester, zu_spaet: Jan hat
-    „Ins Sommersemester“ nach der Abmeldefrist getippt (eingetragen ist dann „Antreten mit dem, was passt“)."""
+    „Ins Sommersemester“ nach der Abmeldefrist getippt (eingetragen ist dann „Antreten mit dem, was passt“),
+    nachfrage: morgen kommt die Frage, ob die Abmeldung in emma geklappt hat."""
+    nochmal = " Morgen früh frage ich nach, ob es geklappt hat." if nachfrage else ""
     if antwort == lernplan.MORGEN_NOCHMAL:
         return Nachricht(ergebnis("In Ordnung, ich frage morgen früh noch einmal.", "noch nichts entschieden.",
                                   wartet, naechstes))
@@ -301,7 +314,7 @@ def antwort_nachricht(e: dict, antwort: str, heute: date, pruefung: lernplan.Pru
             f"Eingetragen: „{lernplan.SOMMER}“.",
             f"{name} ist aus dem Plan. Der Freiversuch für das Modul geht verloren (RSPO § 16 Abs. 8).",
             wartet, f"Melde dich selbst in emma ab, spätestens bis {bis}.",
-            anmelden + " Karten und Blöcke für das Modul plane ich nicht mehr ein."))
+            anmelden + " Karten und Blöcke für das Modul plane ich nicht mehr ein." + nochmal))
     if e.get("art") == "konflikt" and antwort == lernplan.ANTRETEN_PASST:
         return Nachricht(ergebnis(f"Eingetragen: „{lernplan.ANTRETEN_PASST}“.",
                                   "ich plane nur, was vor die Prüfung passt, und frage dazu nicht noch einmal.",
@@ -313,7 +326,7 @@ def antwort_nachricht(e: dict, antwort: str, heute: date, pruefung: lernplan.Pru
         bis = lernplan.tag_text(pruefung.abmeldefrist, heute) if pruefung.abmeldefrist else "zur Frist"
         naechstes = f"Melde dich selbst in emma ab, spätestens bis {bis}."
         einzelheiten = ("Der Freiversuch geht mit der Abmeldung verloren (RSPO § 16 Abs. 8). "
-                        "Ich plane für diese Prüfung nichts mehr ein.")
+                        "Karten und Blöcke für das Modul plane ich nicht mehr ein." + nochmal)
     return Nachricht(ergebnis(kopf, erledigt, wartet, naechstes, einzelheiten))
 
 

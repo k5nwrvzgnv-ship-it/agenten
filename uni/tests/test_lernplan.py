@@ -155,6 +155,33 @@ class TestEntscheidungen(unittest.TestCase):
         self.assertTrue(lernplan.abgemeldet(self.liste, "cp-v"))
         self.assertFalse(lernplan.abgemeldet(self.liste, "cp-k"))
 
+    def test_abmelden_nimmt_das_ganze_modul_aus_dem_plan(self):
+        lernplan.entscheidungen_ergaenzen(self.liste, self.p, {}, MONTAG)
+        cp = next(x for x in self.liste if x["id"] == "antreten-cp-v")
+        jetzt = datetime(2027, 1, 18, 8, tzinfo=Z)
+        lernplan.beantworten(cp, lernplan.ANTRETEN, jetzt)
+        self.assertTrue(lernplan.dabei(PRUEFUNGEN, self.liste, "cp"))
+        lernplan.beantworten(cp, lernplan.ABMELDEN, jetzt)
+        self.assertFalse(lernplan.dabei(PRUEFUNGEN, self.liste, "cp"))  # Vortrag, Klausur und mündlich: ein Modul
+        self.assertTrue(lernplan.dabei(PRUEFUNGEN, self.liste, "hs"))
+
+    def test_abmeldung_nachfragen_morgen_und_am_fristtag(self):
+        frist, heute = date(2027, 1, 20), date(2027, 1, 18)
+        liste = []
+        e = lernplan.abmeldung_nachfragen(liste, "cp", "Computerbasierte Planung", frist, heute)
+        self.assertEqual(e["frage"], "Hast du dich in emma von Computerbasierte Planung abgemeldet?")
+        self.assertIsNone(lernplan.abmeldung_nachfragen(liste, "cp", "CP", frist, heute))  # nur einmal
+        self.assertIsNone(lernplan.abmeldung_nachfragen([], "cp", "CP", heute, heute))  # letzter Tag: nichts mehr
+        self.assertIsNone(lernplan.dringendste(liste, heute))
+        self.assertIs(lernplan.dringendste(liste, date(2027, 1, 19)), e)
+        lernplan.als_gezeigt(e, date(2027, 1, 19))
+        self.assertIsNone(lernplan.dringendste(liste, date(2027, 1, 19)))
+        self.assertIs(lernplan.dringendste(liste, frist), e)  # am Tag der Frist noch einmal
+        lernplan.als_gezeigt(e, frist)
+        self.assertIsNone(lernplan.dringendste(liste, date(2027, 1, 21)))
+        self.assertTrue(lernplan.beantworten(e, "abgemeldet", datetime(2027, 1, 20, 9, tzinfo=Z)))
+        self.assertEqual(e["status"], "beantwortet")
+
     def test_antreten_nach_der_frist_nicht_mehr(self):
         lernplan.entscheidungen_ergaenzen(self.liste, self.p, {}, MONTAG)
         for e in self.liste:
@@ -261,6 +288,19 @@ class TestPlaner(unittest.TestCase):
         self.assertEqual(len(plan.tage[MONTAG]), 3)
         self.assertEqual(len({b.posten for b in plan.tage[MONTAG]}), 3)
         self.assertEqual(sum(len(t) for t in plan.tage.values()), 10)
+
+    def test_zweite_einheit_nur_in_zeit_die_sonst_frei_bliebe(self):
+        # Montag: 300 Minuten frei, mit 20 % Puffer 240 nutzbar
+        viel = posten("viel", "hs", "lernen", 60, 6, frist="2027-01-05", am_tag=2)
+        tag = self.plan([viel]).tage[MONTAG]
+        self.assertEqual([(b.posten, b.nr) for b in tag], [("viel", 1), ("viel", 2)])
+        self.assertGreaterEqual(tag[1].beginn, tag[0].ende + timedelta(minutes=10))
+        andere = [posten("a", "fp2", "schreiben", 60, 2, frist="2027-02-01"),
+                  posten("b", "fp2", "schreiben", 60, 2, frist="2027-02-02")]
+        tag = self.plan([viel, *andere]).tage[MONTAG]
+        self.assertEqual({b.posten for b in tag}, {"viel", "a", "b"})  # erst jeder Posten einmal, höchstens drei
+        ohne = posten("viel", "hs", "lernen", 60, 6, frist="2027-01-05")
+        self.assertEqual(len(self.plan([ohne]).tage[MONTAG]), 1)
 
     def test_puffer_bleibt_frei_und_nichts_wird_gequetscht(self):
         # Dienstag: 150 Minuten frei, mit 20 % Puffer 120 Minuten nutzbar

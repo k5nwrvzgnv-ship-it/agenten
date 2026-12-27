@@ -131,8 +131,12 @@ class TestSprache(unittest.TestCase):
         lernplan.konflikte_als_entscheidung(liste, [k], HEUTE)
         self.pruefen(schleifen.entscheidung_nachricht(liste[0], HEUTE, None, None, None, NAMEN))
         for antwort in (lernplan.ABMELDEN, lernplan.ANTRETEN, lernplan.MORGEN_NOCHMAL):
-            self.pruefen(schleifen.antwort_nachricht(e, antwort, tag, hs, "1 Entscheidung und 1 Entwurf.",
-                                                     "um 9 Uhr Vortrag üben CP, 20 Minuten."))
+            for nachfrage in (False, True):
+                self.pruefen(schleifen.antwort_nachricht(e, antwort, tag, hs, "1 Entscheidung und 1 Entwurf.",
+                                                         "um 9 Uhr Vortrag üben CP, 20 Minuten.", nachfrage=nachfrage))
+        nach = lernplan.abmeldung_nachfragen([], "holzschutz", "Holzschutz", date(2027, 1, 21), tag)
+        for heute in (tag + timedelta(days=1), date(2027, 1, 21)):
+            self.pruefen(schleifen.entscheidung_nachricht(nach, heute, None, None, None, NAMEN))
 
     def test_abend_und_bloecke(self):
         bloecke = [BLOECKE[0], BLOECKE[1], block("probe", "computerbasierte-planung", "probeklausur", "Probeklausur",
@@ -142,7 +146,7 @@ class TestSprache(unittest.TestCase):
         n, _ = schleifen.abend_nachricht(
             HEUTE, bloecke, {"holzschutz": (9, 14), "computerbasierte-planung": (6, 8)},
             [("holzschutz", test)], BLOECKE, [k], [{"frage": "Ist Nachhaltigkeit dabei?"}], ["Mail an Herrn Baier"],
-            NAMEN, KURZ, "Heute gelaufen: Plan am Morgen, 2 Abfragen und Rückblick. Alle drei liefen 3 Tage am Stück.",
+            NAMEN, KURZ, "Heute gelaufen: Plan am Morgen, 2 Abfragen und Rückblick. Ohne Ausfall: 3 Tage am Stück.",
             [])
         self.pruefen(n)
         n, _ = schleifen.abend_nachricht(HEUTE, [], {}, [], [], [], [], [], NAMEN, KURZ, "Heute gelaufen: nichts.", [])
@@ -175,7 +179,10 @@ class TestSprache(unittest.TestCase):
                      "Für Holzschutz habe ich keine Karten für einen Eingangstest.",
                      "Bitte bewerte mit einem der Knöpfe.",
                      schleifen.schleifen_text({"tage": {"2026-12-28": {"morgen": "07:30", "abfrage": ["12:30"]}}},
-                                              HEUTE)):
+                                              HEUTE),
+                     schleifen.schleifen_text({}, HEUTE, lernplan.woche_laden({
+                         "morgen": "08:00", "abend": "20:30", "lernfenster": {},
+                         "abfrage": {"zeiten": ["10:00"], "tage": ["di"], "module": []}}))):
             self.pruefen(text)
 
     def test_knoepfe_passen(self):

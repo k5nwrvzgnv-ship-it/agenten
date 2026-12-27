@@ -406,6 +406,35 @@ class TestEntscheidungen(Ablage):
         lauf = self.lauf("2027-01-18T08:00")
         offene = lernplan.einheiten(lauf.arbeit["posten"], lauf.stand, lauf.posten_aktiv, lauf.pruefungen)
         self.assertNotIn("vortrag", {x.posten for x in offene})  # abgemeldet: wird nicht mehr geplant
+        self.assertFalse(lauf.dabei("cp"))
+        self.assertNotIn("cp", lauf.abfragemodule())
+
+    def test_nach_dem_abmelden_nachfragen_ob_es_in_emma_steht(self):
+        stand = self.json("entscheidungen.json")
+        stand["entscheidungen"][0]["status"] = "beantwortet"
+        (self.lernen / "entscheidungen.json").write_text(json.dumps(stand))
+        self.schritt("2027-01-18T07:30")
+        _, antwort = self.klick("2027-01-18T07:40", "Abmelden")
+        self.assertIn("Morgen früh frage ich nach, ob es geklappt hat.", antwort[0]["text"])
+
+        def nachfragen(jetzt):
+            return [m for m in self.schritt(jetzt) if "abgemeldet?" in m["text"]]
+
+        frage = nachfragen("2027-01-19T07:30")[0]
+        self.assertIn("Hast du dich in emma von Computerbasierte Planung abgemeldet?", frage["text"])
+        self.assertIn("zählt ein Fehlen als 5,0 (RSPO § 17 Abs. 1)", frage["text"])
+        self.assertEqual(frage["knoepfe"], [[lernplan.ABGEMELDET, lernplan.MORGEN_NOCHMAL]])
+        letzte = nachfragen("2027-01-20T07:30")[0]  # Tag der Frist: noch einmal, ohne Aufschub
+        self.assertEqual(letzte["knoepfe"], [[lernplan.ABGEMELDET]])
+        self.klick("2027-01-20T08:00", lernplan.ABGEMELDET, meldung=frage["id"])  # der alte Knopf gilt weiter
+        self.assertEqual(nachfragen("2027-01-21T07:30"), [])
+
+    def test_pruefung_eines_verschobenen_moduls_belegt_keine_lernzeit(self):
+        lauf = self.lauf("2027-01-18T07:30")
+        beginn = lauf.pruefung("cp-v").beginn
+        self.assertIn(beginn, [a for a, _ in lauf.belegte_zeiten(lauf.heute, [])])
+        lauf.pruefungen_roh["module"]["cp"]["dabei"] = False
+        self.assertNotIn(beginn, [a for a, _ in lauf.belegte_zeiten(lauf.heute, [])])
 
     def test_kein_entscheidungstag_wenn_modul_nicht_dabei(self):
         daten = json.loads(json.dumps(PRUEFUNGEN))
@@ -445,7 +474,7 @@ class TestAbend(Ablage):
         self.assertIn("Erledigt: 1 Karte, 1 davon gewusst.", text)
         self.assertIn("3 Blöcke rücken nach.", text)
         self.assertIn("Heute gelaufen: Plan am Morgen, 1 Abfrage und Rückblick.", text)
-        self.assertIn("Alle drei liefen 1 Tag am Stück.", text)
+        self.assertIn("Ohne Ausfall: 1 Tag am Stück.", text)
         self.assertIn("„Mail an Herrn Baier“", text)
         self.assertIn("im Menü unter „Entwürfe“", text)
         self.assertIn("Plan für morgen:", text)
@@ -463,6 +492,21 @@ class TestAbend(Ablage):
         self.assertNotIn("2026-12-29", herz["tage"])
         self.assertIn("Nicht gelaufen: Abfrage und Rückblick.", schleifen.schleifen_text(
             {"tage": {"2026-12-29": {"morgen": "07:30"}}}, date(2026, 12, 29)))
+
+    def test_tage_ohne_abfrage_brechen_die_reihe_nicht(self):
+        woche = lernplan.woche_laden({**WOCHE, "abfrage": {**WOCHE["abfrage"], "tage": ["di", "mi", "do", "fr"]}})
+        herz = {"tage": {}}
+        for tag in range(8, 13):  # Freitag 08.01. bis Dienstag 12.01.2027
+            for s in ("morgen", "abend"):
+                schleifen.herzschlag(herz, s, zeit(f"2027-01-{tag:02d}T08:00"))
+            if tag in (8, 12):
+                schleifen.herzschlag(herz, "abfrage", zeit(f"2027-01-{tag:02d}T12:30"), "12:30")
+        self.assertEqual(schleifen.am_stueck(herz, date(2027, 1, 12), woche), 5)
+        sonntag = schleifen.schleifen_text(herz, date(2027, 1, 10), woche)
+        self.assertEqual(sonntag, "Heute gelaufen: Plan am Morgen und Rückblick. Karten gab es heute nicht. "
+                                  "Ohne Ausfall: 3 Tage am Stück.")
+        del herz["tage"]["2027-01-12"]["abfrage"]  # an einem Lerntag fehlt sie
+        self.assertEqual(schleifen.am_stueck(herz, date(2027, 1, 12), woche), 0)
 
 
 class TestProbe(Ablage):

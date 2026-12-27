@@ -44,6 +44,8 @@ arbeit.json – Arbeitsliste für den Planer
        "notiz": "..." | null,                              # Satz für Jan, steht beim Block (z. B. „Gliederung …“)
        "blatt": "data/lernen/<modul>/blaetter/x.pdf" | null, # geht als Anhang mit dem Tagesplan
        "pruefung": "<prüfungs-id>" | null,                 # nach „Abmelden“ für diese Prüfung nicht mehr geplant
+       "am_tag": 2,                                        # optional (Vorgabe 1): so viele Einheiten an einem Tag,
+                                                           # die zweite nur in Zeit, die sonst frei bliebe
        "taeglich": false}]}                                # taeglich: läuft über die Abfragezeiten, kein Block
 
 arbeit_stand.json – Fortschritt (schreibt lernen.py)
@@ -58,10 +60,13 @@ entscheidungen.json – offene Fragen an Jan (lernen.py ergänzt Entscheidungsta
        "status": "offen|beantwortet|entfallen", "antwort": null,   # entfallen: Modul nicht dabei "beantwortet_am": null, "gezeigt": ["2026-12-28"],
        "quelle": "..."}]}
   Jede offene Entscheidung kommt höchstens einmal in der Morgenschleife (Feld gezeigt), "Morgen nochmal" setzt
-  zeigen_ab auf morgen. Die Knöpfe der Nachricht wirken weiter, bis Jan antwortet.
+  zeigen_ab auf morgen. Die Knöpfe der Nachricht wirken weiter, bis Jan antwortet. Mit "am_fristtag": true kommt sie
+  am Tag der Frist noch einmal (nur „Hast du dich in emma abgemeldet?“, siehe abmeldung_nachfragen: sonst droht 5,0).
+  „Abmelden“ am Entscheidungstag nimmt das ganze Modul aus dem Plan (emma führt eine Anmeldung je Modul).
 
 Planer (planen): Blöcke je Tag aus den Lernfenstern minus belegter Zeiten (Kalender, Schichten, Prüfungen), höchstens
-max_bloecke, puffer der freien Zeit bleibt frei, je Posten höchstens eine Einheit am Tag. Reihenfolge nach der
+max_bloecke, puffer der freien Zeit bleibt frei, je Posten eine Einheit am Tag (mehr nur mit am_tag, in Zeit, die
+kein anderer Posten braucht). Reihenfolge nach der
 wirksamen Frist (eigene Frist, sonst die früheste der abhängigen Posten, sonst Prüfungsbeginn des Moduls minus 1 Tag).
 Eingangstests kommen vor allem anderen desselben Moduls. Was nicht vor die Frist passt, wird nicht gequetscht,
 sondern kommt als Konflikt zurück.
@@ -89,6 +94,7 @@ PORTAL = "https://uni.meldro.de"
 ANTRETEN, ABMELDEN, MORGEN_NOCHMAL = "Antreten", "Abmelden", "Morgen nochmal"
 NACH_FRIST, WEGLASSEN = "Nach der Frist planen", "Weglassen"           # Konflikt ohne Prüfung
 SOMMER, ANTRETEN_PASST = "Ins Sommersemester", "Antreten mit dem, was passt"  # Konflikt mit Prüfung
+ABGEMELDET = "Abgemeldet"  # Antwort auf die Nachfrage, ob die Abmeldung in emma erledigt ist
 PRUEFUNGSARTEN = ("lernen", "muendlich", "vortrag", "probeklausur")  # hängen ohne Feld pruefung am Modul
 VORLEGEN_TAGE = 10       # Konflikt vor dem Eingangstest nur, wenn die Abmeldefrist näher ist
 AENDERUNG = 0.5          # „Antreten mit dem, was passt“ gilt, bis sich die Fehlstunden um mehr als 50 % ändern
@@ -309,9 +315,28 @@ def entscheidungen_ergaenzen(entscheidungen: list[dict], pruefungen: dict[str, l
                         "knoepfe": [ANTRETEN, ABMELDEN, MORGEN_NOCHMAL], "frist": p.abmeldefrist.isoformat(),
                         "zeigen_ab": p.entscheidungstag.isoformat(), "status": "offen", "antwort": None,
                         "beantwortet_am": None, "gezeigt": [],
+                        "wirkung": {"modul": modul, "feld": "dabei", "werte": {ABMELDEN: False}},
                         "quelle": "RSPO § 12 Abs. 3: Abmeldefrist 7 Tage vor Beginn, Entscheidung 2 Tage davor"})
     entscheidungen.extend(neu)
     return neu
+
+
+def abmeldung_nachfragen(entscheidungen: list[dict], modul: str, name: str, frist: date | None, heute: date,
+                         zeigen_ab: date | None = None, quelle: str = "") -> dict | None:
+    """Nachfrage anlegen, ob Jan sich in emma abgemeldet hat: ab morgen (oder zeigen_ab), am Tag der Frist noch einmal.
+
+    Ohne Abmeldung zählt ein Fehlen als 5,0 (RSPO § 17 Abs. 1). None: keine Frist mehr offen oder schon angelegt."""
+    eid = f"abgemeldet-{modul}"
+    if not frist or frist <= heute or any(e["id"] == eid for e in entscheidungen):
+        return None
+    e = {"id": eid, "art": "frage", "modul": modul, "frage": f"Hast du dich in emma von {name} abgemeldet?",
+         "knoepfe": [ABGEMELDET, MORGEN_NOCHMAL], "frist": frist.isoformat(),
+         "zeigen_ab": (zeigen_ab or heute + timedelta(days=1)).isoformat(), "am_fristtag": True,
+         "warum": "Ohne Abmeldung zählt ein Fehlen als 5,0 (RSPO § 17 Abs. 1).",
+         "status": "offen", "antwort": None, "beantwortet_am": None, "gezeigt": [],
+         "quelle": quelle or "Nachfrage nach Jans Antwort"}
+    entscheidungen.append(e)
+    return e
 
 
 def konflikte_als_entscheidung(entscheidungen: list[dict], konflikte: list["Konflikt"], heute: date,
@@ -380,9 +405,13 @@ def dringendste(entscheidungen: list[dict], heute: date) -> dict | None:
 
 
 def als_gezeigt(e: dict, heute: date) -> None:
-    """Gezeigt wird je zeigen_ab genau einmal (Schlüssel zeigen_ab; fehlt es, nur ein einziges Mal)."""
+    """Gezeigt wird je zeigen_ab genau einmal (Schlüssel zeigen_ab; fehlt es, nur ein einziges Mal). Mit am_fristtag
+    folgt danach nur noch der Tag der Frist."""
     e.setdefault("gezeigt", []).append(e.get("zeigen_ab") or "")
     e["zuletzt_gezeigt"] = heute.isoformat()
+    frist = datum(e.get("frist"))
+    if e.get("am_fristtag") and frist and heute < frist:
+        e["zeigen_ab"] = frist.isoformat()
 
 
 def beantworten(e: dict, antwort: str, jetzt: datetime) -> bool:
@@ -413,8 +442,9 @@ class Einheit:
     abhaengig_von: list[str]
     link: str | None = None
     blatt: str | None = None
-    ohne_frist: bool = False
-    notiz: str | None = None  # nach der Frist eingeplant (Jans Entscheidung): keine Frist mehr ableiten
+    ohne_frist: bool = False  # nach der Frist eingeplant (Jans Entscheidung): keine Frist mehr ableiten
+    notiz: str | None = None
+    am_tag: int = 1           # höchstens so viele Einheiten des Postens an einem Tag
 
 
 @dataclass
@@ -490,7 +520,7 @@ def einheiten(posten: list[dict], stand: dict, aktiv, pruefungen: dict[str, list
             ergebnis.append(Einheit(p["id"], p["modul"], p["art"], p.get("titel", p["id"]), int(p["minuten"]), nr,
                                     anzahl, frist, datum(p.get("frueheste")), list(p.get("abhaengig_von", [])),
                                     link_fuer(p["modul"], p["art"], p.get("link")), p.get("blatt"),
-                                    p["id"] in nach_frist, p.get("notiz")))
+                                    p["id"] in nach_frist, p.get("notiz"), int(p.get("am_tag") or 1)))
     _abhaengigkeiten_ergaenzen(ergebnis, posten, stand)
     _fristen_wirksam(ergebnis, pruefungen)
     return ergebnis
@@ -569,30 +599,31 @@ def planen(von: date, woche: Woche, offene: list[Einheit], belegt: list[tuple[da
         frei = freie_zeiten(tag, woche.fenster(tag), belegt,
                             ab=jetzt if jetzt and jetzt.date() == tag else None)
         kapazitaet = sum((e - a).total_seconds() / 60 for a, e in frei) * (1 - woche.puffer)
-        genutzt, bloecke, heute_posten = 0.0, [], set()
-        for einheit in list(rest):
-            if len(bloecke) >= woche.max_bloecke:
-                break
-            if einheit.posten in heute_posten or (einheit.frueheste and einheit.frueheste > tag):
-                continue
-            if einheit.frist and einheit.frist < tag:
-                continue
-            if genutzt + einheit.minuten > kapazitaet:
-                continue
-            platz = _platz(frei, einheit, fertig_bis, offen_je_posten, woche.pause_minuten)
-            if platz is None:
-                continue
-            beginn = platz
-            ende = beginn + timedelta(minutes=einheit.minuten)
-            frei = _belegen(frei, beginn, ende + timedelta(minutes=woche.pause_minuten))
-            bloecke.append(Block(f"{tag:%Y%m%d}-{einheit.posten}-{einheit.nr}", einheit.posten, einheit.modul,
-                                 einheit.art, einheit.titel, beginn, ende, einheit.nr, einheit.anzahl,
-                                 einheit.link, einheit.blatt, notiz=einheit.notiz))
-            genutzt += einheit.minuten
-            heute_posten.add(einheit.posten)
-            rest.remove(einheit)
-            offen_je_posten[einheit.posten] -= 1
-            fertig_bis[einheit.posten] = max(fertig_bis.get(einheit.posten, ende), ende)
+        genutzt, bloecke, heute_posten = 0.0, [], {}
+        # Runde 1: je Posten eine Einheit. Weitere Runden füllen übrige Zeit mit Posten, die am_tag > 1 erlauben.
+        for runde in range(1, max(e.am_tag for e in rest) + 1):
+            for einheit in list(rest):
+                if len(bloecke) >= woche.max_bloecke:
+                    break
+                if heute_posten.get(einheit.posten, 0) >= min(runde, einheit.am_tag):
+                    continue
+                if (einheit.frueheste and einheit.frueheste > tag) or (einheit.frist and einheit.frist < tag):
+                    continue
+                if genutzt + einheit.minuten > kapazitaet:
+                    continue
+                beginn = _platz(frei, einheit, fertig_bis, offen_je_posten, woche.pause_minuten)
+                if beginn is None:
+                    continue
+                ende = beginn + timedelta(minutes=einheit.minuten)
+                frei = _belegen(frei, beginn, ende + timedelta(minutes=woche.pause_minuten))
+                bloecke.append(Block(f"{tag:%Y%m%d}-{einheit.posten}-{einheit.nr}", einheit.posten, einheit.modul,
+                                     einheit.art, einheit.titel, beginn, ende, einheit.nr, einheit.anzahl,
+                                     einheit.link, einheit.blatt, notiz=einheit.notiz))
+                genutzt += einheit.minuten
+                heute_posten[einheit.posten] = heute_posten.get(einheit.posten, 0) + 1
+                rest.remove(einheit)
+                offen_je_posten[einheit.posten] -= 1
+                fertig_bis[einheit.posten] = max(fertig_bis.get(einheit.posten, ende), ende)
         if bloecke:
             plan.tage[tag] = sorted(bloecke, key=lambda b: b.beginn)
         tag += timedelta(days=1)

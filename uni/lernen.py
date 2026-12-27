@@ -167,7 +167,8 @@ class Lauf:
 
     def belegte_zeiten(self, von: date, hinweise: list[str]) -> list[tuple[datetime, datetime]]:
         beginn = datetime.combine(von, datetime.min.time(), ZONE)
-        belegt = lernplan.pruefungszeiten(self.pruefungen) + lernplan.abfragezeiten(self.woche, von)
+        belegt = lernplan.pruefungszeiten({m: p for m, p in self.pruefungen.items() if self.dabei(m)}) \
+            + lernplan.abfragezeiten(self.woche, von)
         try:
             belegt += [(t.beginn, t.ende) for t in self._termine(beginn, beginn + timedelta(days=lernplan.HORIZONT_TAGE))
                        if not t.ganztags]
@@ -352,7 +353,7 @@ class Lauf:
                                             self.kurz, self.konflikt_pruefung, self.konflikt_vorlegen)
         n, zuordnung = schleifen.abend_nachricht(
             self.heute, bloecke, karten, tests, morgen, konflikte, self.offene_entscheidungen(), self._entwuerfe(),
-            self.namen, self.kurz, schleifen.schleifen_text(self.herz, self.heute), hinweise)
+            self.namen, self.kurz, schleifen.schleifen_text(self.herz, self.heute, self.woche), hinweise)
         self.senden(n, "plan", {"datum": self.heute.isoformat(), "knoepfe": zuordnung})
         if probe:
             schleifen.herzschlag(self.herz, "abend", self.jetzt, probe=True)
@@ -577,10 +578,15 @@ class Lauf:
             liste = "nach_frist" if e["antwort"] == lernplan.NACH_FRIST else "weggelassen"
             if e["posten"] not in self.stand[liste]:
                 self.stand[liste].append(e["posten"])
+        nachfrage = None
+        if e.get("antwort") in (lernplan.ABMELDEN, lernplan.SOMMER):  # emma zeigt es erst, wenn Jan es dort tut
+            frist = lernplan.datum(e.get("abmeldefrist") or e.get("frist"))
+            nachfrage = lernplan.abmeldung_nachfragen(self.entscheidungen, e["modul"], self.name(e["modul"]), frist,
+                                                      self.heute)
         sommer = lernplan.datum((self.pruefungen_roh.get("sommersemester") or {}).get("anmeldung_bis"))
         n = schleifen.antwort_nachricht(e, e.get("antwort") or lernplan.MORGEN_NOCHMAL, self.heute,
                                         self.pruefung(e.get("pruefung")), self.wartet(), self.naechstes(),
-                                        self.name(e.get("modul", "")), sommer, zu_spaet)
+                                        self.name(e.get("modul", "")), sommer, zu_spaet, nachfrage is not None)
         self.senden(n)
         return f"Entscheidung {eid}: {e.get('antwort') or 'morgen nochmal'}"
 
