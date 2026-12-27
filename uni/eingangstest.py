@@ -207,6 +207,20 @@ def ergebnisse(ordner: Path, datum: str | None = None) -> list[dict]:
     return [lernmodell.lies_json(p, {}) for p in dateien]
 
 
+def lernthemen(themen: dict[str, dict], letztes: dict | None) -> list[str]:
+    """Reihenfolge der Themen für Lernblöcke: schwächste aus dem letzten Eingangstest zuerst (Quote, dann Score),
+    danach die übrigen ab Score 3 nach Score. Ohne Test: Score 5 zuerst, dann 4 und 3."""
+    reihe = list(themen)
+    nach_score = sorted([t for t in reihe if themen[t].get("score", 0) >= MIN_SCORE],
+                        key=lambda t: (-themen[t].get("score", 0), reihe.index(t)))
+    if not letztes or not letztes.get("themen"):
+        return nach_score
+    getestet = sorted((t for t in letztes["themen"] if t["id"] in themen and t["quote"] < 1),
+                      key=lambda t: (t["quote"], -t.get("score", 0)))
+    zuerst = [t["id"] for t in getestet]
+    return zuerst + [t for t in nach_score if t not in zuerst]
+
+
 GRUND_TEXT = {"fertig": "", "abgebrochen": "Abgebrochen nach {n} von {g} Fragen.",
               "zeit_um": "Die 30 Minuten waren um, nach {n} von {g} Fragen."}
 

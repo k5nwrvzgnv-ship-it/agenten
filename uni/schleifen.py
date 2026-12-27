@@ -99,11 +99,13 @@ def block_kurz(b: lernplan.Block, kurz: dict[str, str]) -> str:
 
 def block_zeile(b: lernplan.Block, namen: dict[str, str]) -> str:
     nr = f" ({b.nr} von {b.anzahl})" if b.anzahl > 1 else ""
+    thema = f": „{b.thema}“" if b.thema else ""
     link = f" · {b.link}" if b.link else ""
     blatt = " · Blatt im Anhang" if b.blatt else ""
+    notiz = f" · {b.notiz}" if b.notiz else ""
     stand = " · erledigt" if b.status == "erledigt" else ""
     return (f"{lernplan.uhr(b.beginn)} bis {lernplan.uhr(b.ende)} · {namen.get(b.modul, b.modul)} · "
-            f"{b.titel}{nr}, {b.minuten} Minuten{blatt}{link}{stand}")
+            f"{b.titel}{thema}{nr}, {b.minuten} Minuten{blatt}{notiz}{link}{stand}")
 
 
 def bloecke_kurz(bloecke: list[lernplan.Block], kurz: dict[str, str]) -> str:
@@ -313,9 +315,13 @@ def abend_nachricht(heute: date, bloecke: list[lernplan.Block], karten: dict[str
         teile.append("Offen geblieben, rückt nach: " + aufzaehlen([block_kurz(b, kurz) for b in offen_b]) + ".")
     if morgen:
         teile.append("Plan für morgen:\n" + "\n".join(block_zeile(b, namen) for b in morgen))
-    for k in konflikte:
+    for k in sorted(konflikte, key=lambda k: k.frist):
         teile.append(f"„{k.titel} {kurz.get(k.modul, k.modul)}“ passt nicht mehr vor den {k.frist:%d.%m.} "
-                     "Ich lege dir das morgen früh als Entscheidung vor.")
+                     f"Es fehlen etwa {lernplan.stunden_text(k.fehlstunden)}.")
+    if konflikte:
+        teile.append("Ich habe nichts enger gepackt. Jeden Morgen lege ich dir einen davon als Entscheidung vor, "
+                     "den dringendsten zuerst." if len(konflikte) > 1 else
+                     "Ich habe nichts enger gepackt. Morgen früh lege ich dir das als Entscheidung vor.")
     if entscheidungen_offen:
         teile.append("Offene Entscheidungen: " + "; ".join(f"„{e['frage']}“" for e in entscheidungen_offen)
                      + ". Die Knöpfe in der Nachricht vom Morgen gelten weiter.")

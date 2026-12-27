@@ -190,6 +190,34 @@ class TestJansWoche(Ablage):
         self.assertIn("Dein Plan für morgen", self.gemeldet[0]["text"])
 
 
+class TestLernblock(Ablage):
+    def test_thema_aus_dem_eingangstest_und_blatt(self):
+        (self.lernen / "hs" / "pruefungsplan.json").write_text(json.dumps({"themen": [
+            {"id": "pilze", "titel": "Hausfäulepilze bestimmen", "score": 5},
+            {"id": "gk", "titel": "Gebrauchsklassen und Holzartenwahl", "score": 4}]}))
+        blaetter = self.lernen / "hs" / "blaetter"
+        blaetter.mkdir()
+        (blaetter / "HS Thema - Gebrauchsklassen und Holzartenwahl.pdf").write_bytes(b"%PDF")
+        arbeit = json.loads(json.dumps(ARBEIT))
+        arbeit["posten"].append({"id": "lernen-hs", "modul": "hs", "art": "lernen", "titel": "Lernen", "minuten": 90,
+                                 "anzahl": 10, "frist": "2027-01-26"})
+        (self.lernen / "arbeit.json").write_text(json.dumps(arbeit))
+        (self.lernen / "arbeit_stand.json").write_text(json.dumps({"erledigt": {"et-hs": 1, "et-cp": 1}}))
+        test = self.lernen / "hs" / "eingangstest"
+        test.mkdir()
+        (test / "2026-12-27.json").write_text(json.dumps({"themen": [
+            {"id": "pilze", "quote": 0.8, "score": 5}, {"id": "gk", "quote": 0.2, "score": 4}]}))
+        plan = self.schritt("2026-12-28T07:30")[0]
+        block = next(b for b in self.json("plaene/2026-12-28.json")["bloecke"] if b["posten"] == "lernen-hs")
+        self.assertEqual(block["thema"], "Gebrauchsklassen und Holzartenwahl")  # schwächstes Thema zuerst
+        self.assertEqual(block["link"], "https://uni.meldro.de/modul/hs")
+        self.assertTrue(block["blatt"].endswith("HS Thema - Gebrauchsklassen und Holzartenwahl.pdf"))
+        self.assertIn("Lernen: „Gebrauchsklassen und Holzartenwahl“ (1 von 10), 90 Minuten · Blatt im Anhang",
+                      plan["text"])
+        self.assertTrue(any(str(d).endswith("Holzartenwahl.pdf") for d in plan["dateien"]))
+        self.assertIn(["Erledigt: Lernen Holzschutz"], plan["knoepfe"])
+
+
 class TestAbfrageUndRouting(Ablage):
     def test_slot_nur_ohne_termin_und_einmal(self):
         self.schritt("2026-12-28T07:30")

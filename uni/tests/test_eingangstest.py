@@ -134,5 +134,18 @@ class TestDurchlauf(unittest.TestCase):
         self.assertEqual(n.knoepfe, eingangstest.EINLADUNG_KNOEPFE)
 
 
+class TestLernthemen(unittest.TestCase):
+    THEMEN = {"a": {"titel": "A", "score": 3}, "b": {"titel": "B", "score": 5}, "c": {"titel": "C", "score": 5},
+              "d": {"titel": "D", "score": 4}, "e": {"titel": "E", "score": 1}}
+
+    def test_ohne_test_score_zuerst(self):
+        self.assertEqual(eingangstest.lernthemen(self.THEMEN, None), ["b", "c", "d", "a"])
+
+    def test_schwaechste_aus_dem_test_zuerst(self):
+        letztes = {"themen": [{"id": "c", "quote": 1.0, "score": 5}, {"id": "a", "quote": 0.0, "score": 3},
+                              {"id": "d", "quote": 0.5, "score": 4}, {"id": "b", "quote": 0.5, "score": 5}]}
+        self.assertEqual(eingangstest.lernthemen(self.THEMEN, letztes), ["a", "b", "d", "c"])
+
+
 if __name__ == "__main__":
     unittest.main()

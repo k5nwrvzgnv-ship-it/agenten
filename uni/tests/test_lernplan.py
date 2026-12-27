@@ -174,11 +174,13 @@ class TestEntscheidungen(unittest.TestCase):
         self.assertEqual(lernplan.schwelle(hs, self.liste), 0.6)
 
     def test_konflikt_als_entscheidung_einmal(self):
-        k = lernplan.Konflikt("vortrag", "cp", "Vortrag üben", date(2027, 1, 25), 2, 3)
+        k = lernplan.Konflikt("vortrag", "cp", "Vortrag üben", date(2027, 1, 25), 2, 3, 20)
         neu = lernplan.konflikte_als_entscheidung(self.liste, [k, k], MONTAG, {"cp": "CP"})
         self.assertEqual(len(neu), 1)
         self.assertEqual(neu[0]["frage"], "„Vortrag üben CP“ passt nicht mehr vor den 25.01. "
-                                          "Noch offen sind 2 von 3 Einheiten.")
+                                          "Es fehlen 2 von 3 Blöcken, etwa 40 Minuten.")
+        self.assertEqual(lernplan.Konflikt("x", "hs", "Lernen", date(2027, 1, 26), 12, 27, 90).fehlstunden, 18)
+        self.assertEqual(lernplan.stunden_text(18), "18 Stunden")
         self.assertEqual(neu[0]["knoepfe"], [lernplan.NACH_FRIST, lernplan.WEGLASSEN])
         self.assertEqual(lernplan.konflikte_als_entscheidung(self.liste, [k], MONTAG), [])
 
@@ -257,6 +259,32 @@ class TestPlaner(unittest.TestCase):
         frei = lernplan.freie_zeiten(MONTAG, fenster, belegt)
         self.assertEqual([(a.time(), e.time()) for a, e in frei], [(time(9), time(10)), (time(10, 30), time(11, 30))])
         self.assertEqual(lernplan.freie_zeiten(MONTAG, fenster, [], ab=datetime(2026, 12, 28, 12, tzinfo=Z)), [])
+
+
+class TestLernen(unittest.TestCase):
+    def test_lernen_haengt_am_eingangstest_und_verlinkt_die_modulseite(self):
+        p = lernplan.pruefungen_laden(PRUEFUNGEN)
+        liste = [posten("lernen-hs", "hs", "lernen", 90, 5, frist="2027-01-26"),
+                 posten("et-hs", "hs", "eingangstest", 30, frueheste="2026-12-28"),
+                 posten("lernen-pm", "pm", "lernen", 90, 2, frist="2027-02-17", link=False,
+                        notiz="Mit deinen Unterlagen.")]
+        offene = lernplan.einheiten(liste, {}, immer, p)
+        lernen_hs = next(e for e in offene if e.posten == "lernen-hs")
+        self.assertIn("et-hs", lernen_hs.abhaengig_von)
+        self.assertEqual(lernen_hs.link, "https://uni.meldro.de/modul/hs")
+        pm = next(e for e in offene if e.posten == "lernen-pm")
+        self.assertEqual((pm.link, pm.notiz), (None, "Mit deinen Unterlagen."))
+        tag = lernplan.planen(MONTAG, lernplan.woche_laden(WOCHE), offene, []).tage[MONTAG]
+        self.assertEqual([b.posten for b in tag][:2], ["et-hs", "lernen-hs"])
+        self.assertEqual(next(b for b in tag if b.posten == "lernen-pm").notiz, "Mit deinen Unterlagen.")
+
+    def test_blatt_zum_thema(self):
+        dateien = ["CP Thema - Erzeugnisstruktur und Stücklisten.pdf", "CP Thema - Erzeugnisstruktur und Stücklisten.docx",
+                   "CP Thema - Nummerung und Nummernsysteme.pdf",
+                   "CP Prüfung - Vortragsgerüst - Erzeugnisstruktur und Stücklisten.pdf"]
+        self.assertEqual(lernplan.blatt_fuer("Erzeugnisstruktur und Stücklisten", dateien), dateien[0])
+        self.assertIsNone(lernplan.blatt_fuer("Agiles Projektmanagement mit Scrum", dateien))
+        self.assertIsNone(lernplan.blatt_fuer("Stücklisten", dateien))  # ein Wort reicht nicht
 
 
 class TestSchichtplan(unittest.TestCase):

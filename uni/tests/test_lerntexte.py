@@ -45,6 +45,11 @@ def block(posten, modul, art, titel, beginn, minuten, nr=1, anzahl=1, status="of
                           nr, anzahl, link, blatt, status)
 
 
+LERNBLOCK = block("lernen-cp", "computerbasierte-planung", "lernen", "Lernen", time(11), 90, 3, 20,
+                  link="https://uni.meldro.de/modul/computerbasierte-planung")
+LERNBLOCK.thema = "Erzeugnisstruktur und Stücklisten"
+VORTRAG = block("vortrag-vorb", "computerbasierte-planung", "vortrag", "Vortrag vorbereiten", time(13), 90, 1, 4)
+VORTRAG.notiz = "Die Gliederung machst du selbst, ich gebe keine Inhalte vor."
 BLOECKE = [block("et-cp", "computerbasierte-planung", "eingangstest", "Eingangstest", time(9), 30,
                  link="https://uni.meldro.de/modul/computerbasierte-planung/ueben"),
            block("vortrag", "computerbasierte-planung", "vortrag", "Vortrag üben", time(9, 40), 20, 1, 3),
@@ -72,6 +77,20 @@ class TestSprache(unittest.TestCase):
                                           [], ["Morgen um 11 Uhr ist mündliche Prüfung Holzschutz."])
         self.assertIn("kein Lerntag", n.text)
         self.pruefen(n)
+
+    def test_lernbloecke_und_konflikte_mit_stunden(self):
+        n, _ = schleifen.morgen_nachricht(HEUTE, HEUTE, [LERNBLOCK, VORTRAG], NAMEN, KURZ, {}, True, WOCHE, [], [])
+        self.assertIn("Lernen: „Erzeugnisstruktur und Stücklisten“ (3 von 20)", n.text)
+        self.assertIn("Die Gliederung machst du selbst", n.text)
+        self.pruefen(n)
+        for k in (lernplan.Konflikt("lernen-nh", "nachhaltigkeit", "Lernen", date(2027, 2, 8), 12, 24, 90),
+                  lernplan.Konflikt("fp2", "forschungsprojekt-2", "Hausarbeit schreiben", date(2027, 2, 26), 9, 30, 90)):
+            liste = []
+            lernplan.konflikte_als_entscheidung(liste, [k], HEUTE, KURZ | {"forschungsprojekt-2": "FP2"})
+            self.pruefen(schleifen.entscheidung_nachricht(liste[0], HEUTE, None, None, None, NAMEN))
+            n, _ = schleifen.abend_nachricht(HEUTE, [], {}, [], [LERNBLOCK], [k], [], [], NAMEN, KURZ,
+                                             "Heute gelaufen: nichts.", [])
+            self.pruefen(n)
 
     def test_entscheidungen(self):
         p = lernplan.pruefungen_laden({"module": {"holzschutz": {"pruefungen": [

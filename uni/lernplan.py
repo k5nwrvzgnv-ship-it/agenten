@@ -35,10 +35,13 @@ pruefungen.json – Prüfungen je Modul (RSPO § 12 Abs. 3: Abmeldung bis 7 Kale
 arbeit.json – Arbeitsliste für den Planer
   {"quelle": "...", "posten": [{
        "id": "vortrag-cp", "modul": "computerbasierte-planung",
-       "art": "eingangstest|karten|muendlich|probeklausur|vortrag|schreiben",
+       "art": "eingangstest|karten|muendlich|probeklausur|vortrag|schreiben|lernen",
+                                                           # lernen: Themen mit vorhandenem Material, je Block ein
+                                                           # Thema (schwächste aus dem letzten Eingangstest zuerst)
        "titel": "Vortrag üben", "minuten": 20, "anzahl": 3,  # anzahl Einheiten zu je minuten
        "frist": "2027-01-25" | null, "frueheste": "2026-12-28" | null, "abhaengig_von": ["posten-id"],
-       "link": "https://..." | null,                       # ohne: Portal (Karten üben bzw. Modulseite)
+       "link": "https://..." | null | false,               # null: Portal (Üben bzw. Modulseite), false: kein Link
+       "notiz": "..." | null,                              # Satz für Jan, steht beim Block (z. B. „Gliederung …“)
        "blatt": "data/lernen/<modul>/blaetter/x.pdf" | null, # geht als Anhang mit dem Tagesplan
        "pruefung": "<prüfungs-id>" | null,                 # nach „Abmelden“ für diese Prüfung nicht mehr geplant
        "taeglich": false}]}                                # taeglich: läuft über die Abfragezeiten, kein Block
@@ -65,6 +68,7 @@ sondern kommt als Konflikt zurück.
 """
 
 import json
+import re
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
@@ -76,7 +80,7 @@ from agentkit import kalender
 ZONE = ZoneInfo("Europe/Berlin")
 TAGE_KURZ = ("mo", "di", "mi", "do", "fr", "sa", "so")
 WOCHENTAGE = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
-ARTEN = ("eingangstest", "karten", "muendlich", "probeklausur", "vortrag", "schreiben")
+ARTEN = ("eingangstest", "karten", "muendlich", "probeklausur", "vortrag", "schreiben", "lernen")
 ABMELDUNG_TAGE = 7           # RSPO § 12 Abs. 3
 ENTSCHEIDUNG_VORLAUF = 2     # Entscheidungstag = Abmeldefrist minus 2 Tage
 SCHWELLE_VORGABE = 0.7
@@ -319,7 +323,7 @@ def konflikte_als_entscheidung(entscheidungen: list[dict], konflikte: list["Konf
         neu.append({"id": eid, "art": "konflikt", "posten": k.posten, "modul": k.modul,
                     "frage": f"„{k.titel} {kurz.get(k.modul, k.modul)}“ passt nicht mehr vor den {k.frist:%d.%m.} "
                              + ("Er ist noch nicht erledigt." if k.anzahl == 1 else
-                                f"Noch offen sind {k.offen} von {k.anzahl} Einheiten."),
+                                f"Es fehlen {k.offen} von {k.anzahl} Blöcken, etwa {stunden_text(k.fehlstunden)}."),
                     "knoepfe": [NACH_FRIST, WEGLASSEN], "frist": k.frist.isoformat(),
                     "zeigen_ab": heute.isoformat(), "status": "offen", "antwort": None, "beantwortet_am": None,
                     "gezeigt": [], "quelle": "Planer"})
@@ -372,7 +376,8 @@ class Einheit:
     abhaengig_von: list[str]
     link: str | None = None
     blatt: str | None = None
-    ohne_frist: bool = False  # nach der Frist eingeplant (Jans Entscheidung): keine Frist mehr ableiten
+    ohne_frist: bool = False
+    notiz: str | None = None  # nach der Frist eingeplant (Jans Entscheidung): keine Frist mehr ableiten
 
 
 @dataclass
@@ -389,6 +394,8 @@ class Block:
     link: str | None = None
     blatt: str | None = None
     status: str = "offen"
+    thema: str | None = None   # Lernblöcke: Titel des Themas
+    notiz: str | None = None
 
     @property
     def minuten(self) -> int:
@@ -398,14 +405,14 @@ class Block:
         return {"id": self.id, "posten": self.posten, "modul": self.modul, "art": self.art, "titel": self.titel,
                 "beginn": self.beginn.isoformat(timespec="minutes"), "ende": self.ende.isoformat(timespec="minutes"),
                 "minuten": self.minuten, "nr": self.nr, "anzahl": self.anzahl, "link": self.link,
-                "blatt": self.blatt, "status": self.status}
+                "blatt": self.blatt, "status": self.status, "thema": self.thema, "notiz": self.notiz}
 
     @staticmethod
     def aus_dict(d: dict) -> "Block":
         return Block(id=d["id"], posten=d["posten"], modul=d["modul"], art=d["art"], titel=d["titel"],
                      beginn=zeitpunkt(d["beginn"]), ende=zeitpunkt(d["ende"]), nr=d.get("nr", 1),
                      anzahl=d.get("anzahl", 1), link=d.get("link"), blatt=d.get("blatt"),
-                     status=d.get("status", "offen"))
+                     status=d.get("status", "offen"), thema=d.get("thema"), notiz=d.get("notiz"))
 
 
 @dataclass
@@ -416,6 +423,11 @@ class Konflikt:
     frist: date
     offen: int
     anzahl: int
+    minuten: int = 0   # je Einheit
+
+    @property
+    def fehlstunden(self) -> float:
+        return self.offen * self.minuten / 60
 
 
 @dataclass
@@ -441,7 +453,7 @@ def einheiten(posten: list[dict], stand: dict, aktiv, pruefungen: dict[str, list
             ergebnis.append(Einheit(p["id"], p["modul"], p["art"], p.get("titel", p["id"]), int(p["minuten"]), nr,
                                     anzahl, frist, datum(p.get("frueheste")), list(p.get("abhaengig_von", [])),
                                     link_fuer(p["modul"], p["art"], p.get("link")), p.get("blatt"),
-                                    p["id"] in nach_frist))
+                                    p["id"] in nach_frist, p.get("notiz")))
     _abhaengigkeiten_ergaenzen(ergebnis, posten, stand)
     _fristen_wirksam(ergebnis, pruefungen)
     return ergebnis
@@ -538,7 +550,7 @@ def planen(von: date, woche: Woche, offene: list[Einheit], belegt: list[tuple[da
             frei = _belegen(frei, beginn, ende + timedelta(minutes=woche.pause_minuten))
             bloecke.append(Block(f"{tag:%Y%m%d}-{einheit.posten}-{einheit.nr}", einheit.posten, einheit.modul,
                                  einheit.art, einheit.titel, beginn, ende, einheit.nr, einheit.anzahl,
-                                 einheit.link, einheit.blatt))
+                                 einheit.link, einheit.blatt, notiz=einheit.notiz))
             genutzt += einheit.minuten
             heute_posten.add(einheit.posten)
             rest.remove(einheit)
@@ -552,7 +564,7 @@ def planen(von: date, woche: Woche, offene: list[Einheit], belegt: list[tuple[da
         if e.frist and e.frist < bis + timedelta(days=1) and e.posten not in gesehen:
             gesehen.add(e.posten)
             plan.konflikte.append(Konflikt(e.posten, e.modul, e.titel, e.frist,
-                                           sum(1 for x in rest if x.posten == e.posten), e.anzahl))
+                                           sum(1 for x in rest if x.posten == e.posten), e.anzahl, e.minuten))
     return plan
 
 
@@ -645,20 +657,54 @@ def ics_tag(bloecke: list[Block], namen: dict[str, str], jetzt: datetime | None 
     """Alle Blöcke eines Tages als EINE .ics-Datei (mehrere VEVENT), gebaut mit agentkit.kalender.ics."""
     events = []
     for b in bloecke:
-        titel = f"{namen.get(b.modul, b.modul)}: {b.titel}"
+        titel = f"{namen.get(b.modul, b.modul)}: {b.titel}" + (f" – {b.thema}" if b.thema else "")
+        beschreibung = "\n".join([f"Lernblock {b.nr} von {b.anzahl}" if b.anzahl > 1 else "Lernblock"]
+                                  + ([b.notiz] if b.notiz else []))
         text = kalender.ics(titel, b.beginn, b.ende, kalender.feste_uid(titel, b.beginn, "uni-lernen"),
-                            beschreibung=f"Lernblock {b.nr} von {b.anzahl}" if b.anzahl > 1 else "Lernblock",
-                            link=b.link or "", jetzt=jetzt)
+                            beschreibung=beschreibung, link=b.link or "", jetzt=jetzt)
         zeilen = text.split("\r\n")
         events += zeilen[zeilen.index("BEGIN:VEVENT"):zeilen.index("END:VEVENT") + 1]
     kopf = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//agenten//uni-lernen//DE", "METHOD:PUBLISH"]
     return "\r\n".join(kopf + events + ["END:VCALENDAR"]) + "\r\n"
 
 
-def link_fuer(modul: str, art: str, link: str | None) -> str | None:
-    """Link zum Material: eigener Link des Postens, sonst bei Karten und Eingangstest die Übungsseite im Portal."""
+def link_fuer(modul: str, art: str, link: str | bool | None) -> str | None:
+    """Link zum Material: eigener Link des Postens; false heißt keiner; sonst bei Karten und Eingangstest die
+    Übungsseite im Portal, bei Lernblöcken die Modulseite."""
+    if link is False:
+        return None
     if link:
         return link
     if art in ("karten", "eingangstest"):
         return f"{PORTAL}/modul/{modul}/ueben"
+    if art == "lernen":
+        return f"{PORTAL}/modul/{modul}"
     return None
+
+
+def stunden_text(stunden: float) -> str:
+    """Dauer in Worten: unter anderthalb Stunden in Minuten, sonst gerundete Stunden."""
+    if stunden < 1.5:
+        return f"{round(stunden * 60)} Minuten"
+    return f"{round(stunden)} Stunden"
+
+
+WORT = re.compile(r"[a-zäöüß0-9]{4,}")
+NICHT_ALS_BLATT = ("vortragsgerüst", "folien", "probeklausur")  # Gliederung macht Jan selbst, Prüfungsstücke nicht
+
+
+def blatt_fuer(titel: str, dateien: list) -> str | None:
+    """Höchstens ein Blatt (PDF) zu einem Thema: die Datei mit den meisten gemeinsamen Wörtern (mindestens 2).
+
+    Gleichstand: keins, damit nichts Falsches mitkommt."""
+    woerter = set(WORT.findall(titel.lower()))
+    wertung = []
+    for d in dateien:
+        name = Path(d).name.lower()
+        if not name.endswith(".pdf") or any(w in name for w in NICHT_ALS_BLATT):
+            continue
+        wertung.append((len(woerter & set(WORT.findall(name))), str(d)))
+    wertung.sort(reverse=True)
+    if not wertung or wertung[0][0] < 2 or (len(wertung) > 1 and wertung[1][0] == wertung[0][0]):
+        return None
+    return wertung[0][1]

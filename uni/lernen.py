@@ -192,9 +192,29 @@ class Lauf:
         plan = lernplan.planen(tag, self.woche, offene, self.belegte_zeiten(tag, hinweise), jetzt=ab)
         erledigt = [b for b in self.plan_laden(tag) if b.status == "erledigt"]
         neu = plan.tage.get(tag, [])[: max(0, self.woche.max_bloecke - len(erledigt))]
+        for b in neu:
+            if b.art == "lernen":
+                self.lernblock_fuellen(b)
         bloecke = sorted(erledigt + neu, key=lambda b: b.beginn)
         self.plan_schreiben(tag, bloecke, plan.konflikte)
         return bloecke, plan.konflikte, hinweise
+
+    def lernblock_fuellen(self, b: lernplan.Block) -> None:
+        """Thema des Lernblocks (je Block das nächste der Reihe aus eingangstest.lernthemen) und höchstens ein
+        passendes Blatt aus blaetter/. Kein neues Material, nur Vorhandenes."""
+        if not (self.lernen / b.modul / "pruefungsplan.json").exists():
+            return
+        m = self.modul(b.modul)
+        tests = eingangstest.ergebnisse(m.ordner)
+        reihe = eingangstest.lernthemen(m.themen, tests[-1] if tests else None)
+        if not reihe:
+            return
+        thema = reihe[(b.nr - 1) % len(reihe)]
+        b.thema = m.themen[thema].get("titel", thema)
+        ordner = self.lernen / b.modul / "blaetter"
+        if not b.blatt and ordner.is_dir():
+            blatt = lernplan.blatt_fuer(b.thema, sorted(ordner.iterdir()))
+            b.blatt = self.relativ(Path(blatt)) if blatt else None
 
     def ics_schreiben(self, tag: date, bloecke: list[lernplan.Block]) -> Path:
         pfad = self.lernen / "plaene" / f"Lernplan-{tag.isoformat()}.ics"
