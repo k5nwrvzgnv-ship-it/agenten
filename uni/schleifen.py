@@ -2,7 +2,7 @@
 
 Herzschlag data/lernen/schleifen.json: je Tag, welche Schleife gelaufen ist (Abnahme am Handy, Abendnachricht).
   {"tage": {"2026-12-28": {"morgen": "07:30", "abfrage": ["12:30", "18:00"], "abend": "20:30",
-                           "test": ["holzschutz"]}},
+                           "test": ["holzschutz"], "dran": ["morgen", "abfrage", "abend"]}},   # dran: was fällig war
    "proben": [{"zeit": "...", "art": "morgen"}]}
 Die Proben (lernen.py --probe) stehen getrennt und zählen nicht für „Tage am Stück“.
 
@@ -28,13 +28,17 @@ MAX_KNOPF = 40
 
 # ---------- Herzschlag ----------
 
-def herzschlag(daten: dict, schleife: str, jetzt: datetime, wert: str | None = None, probe: bool = False) -> None:
-    """Lauf einer Schleife vermerken. abfrage/test sammeln Werte (Uhrzeit der Abfrage, Modul des Tests)."""
+def herzschlag(daten: dict, schleife: str, jetzt: datetime, wert: str | None = None, probe: bool = False,
+               woche: lernplan.Woche | None = None) -> None:
+    """Lauf einer Schleife vermerken. abfrage/test sammeln Werte (Uhrzeit der Abfrage, Modul des Tests). Mit woche
+    wird festgehalten, was an diesem Tag dran ist: Ändert Jan die Woche später, bleibt die Reihe der Tage richtig."""
     if probe:
         daten.setdefault("proben", []).append({"zeit": jetzt.isoformat(timespec="seconds"), "art": schleife})
         daten["proben"] = daten["proben"][-50:]
         return
     tag = daten.setdefault("tage", {}).setdefault(jetzt.date().isoformat(), {})
+    if woche is not None:
+        tag["dran"] = list(faellige(jetzt.date(), woche))
     if schleife in ("abfrage", "test"):
         tag.setdefault(schleife, [])
         if (wert or "") not in tag[schleife]:
@@ -62,7 +66,8 @@ def faellige(tag: date, woche: lernplan.Woche | None = None) -> tuple[str, ...]:
 def am_stueck(daten: dict, heute: date, woche: lernplan.Woche | None = None) -> int:
     """Tage am Stück bis heute, an denen alles lief, was dran war."""
     n, tag = 0, heute
-    while all(gelaufen(daten, tag, s) for s in faellige(tag, woche)):
+    while all(gelaufen(daten, tag, s)
+              for s in daten.get("tage", {}).get(tag.isoformat(), {}).get("dran") or faellige(tag, woche)):
         n += 1
         tag -= timedelta(days=1)
     return n

@@ -72,6 +72,7 @@ class Lauf:
         self.pruefungen = lernplan.pruefungen_laden(self.pruefungen_roh)
         self.e_datei = lernplan.lies(self.lernen / "entscheidungen.json", {"entscheidungen": []})
         self.entscheidungen = self.e_datei.setdefault("entscheidungen", [])
+        self.woche.frei_aktiv = lernplan.antwort_wert(self.entscheidungen, "freie_tage", None) is True
         self.arbeit = lernplan.lies(self.lernen / "arbeit.json", {"posten": []})
         self.stand = lernplan.lies(self.lernen / "arbeit_stand.json", {})
         for k, leer in (("erledigt", {}), ("weggelassen", []), ("nach_frist", [])):
@@ -264,7 +265,7 @@ class Lauf:
         return schleifen.naechstes_text(self.jetzt, self.woche, self.plan_laden(self.heute), self.kurz, offen)
 
     def abfragezeiten(self, tag: date) -> list:
-        return self.woche.abfrage_zeiten if self.woche.abfragetag(tag) else []
+        return self.woche.zeiten_am(tag)
 
     def anstehend(self, tag: date) -> list[str]:
         """Prüfungen heute und morgen (Module, die dabei sind), als Sätze für die Morgennachricht."""
@@ -345,7 +346,7 @@ class Lauf:
             self.entscheidung_senden(e)
             if not probe:
                 lernplan.als_gezeigt(e, self.heute)
-        schleifen.herzschlag(self.herz, "morgen", self.jetzt, probe=probe)
+        schleifen.herzschlag(self.herz, "morgen", self.jetzt, probe=probe, woche=self.woche)
         logger.info("Morgen%s: %d Blöcke, Entscheidungen: %s", " (Probe)" if probe else "", len(bloecke),
                     ", ".join(e["id"] for e in vorlegen) or "keine")
 
@@ -396,12 +397,11 @@ class Lauf:
         logger.info("Abfrage %s: %d Karten", slot, len(s["warteschlange"]))
 
     def aktueller_slot(self) -> str | None:
-        if not self.woche.abfragetag(self.heute):
-            return None
-        zeiten = self.woche.abfrage_zeiten
+        zeiten = self.abfragezeiten(self.heute)
         for i, z in enumerate(zeiten):
             beginn = datetime.combine(self.heute, z, ZONE)
-            ende = datetime.combine(self.heute, zeiten[i + 1] if i + 1 < len(zeiten) else self.woche.abfrage_bis, ZONE)
+            ende = datetime.combine(self.heute, zeiten[i + 1] if i + 1 < len(zeiten) else
+                                    self.woche.abfrage_ende(self.heute), ZONE)
             if beginn <= self.jetzt < ende:
                 return z.strftime("%H:%M")
         return None
@@ -419,7 +419,7 @@ class Lauf:
         a = self.sitzung.get("aktiv")
         if a and a["art"] == "abfrage" and a["phase"] == "pause" \
                 and self.jetzt >= datetime.fromisoformat(a["pause_bis"]) \
-                and self.jetzt.time() < self.woche.abfrage_bis and a["datum"] == self.heute.isoformat():
+                and self.jetzt.time() < self.woche.abfrage_ende(self.heute) and a["datum"] == self.heute.isoformat():
             n = abfrage.frage(a, self._abfrage_module(a), self.namen)
             a["meldung"] = self.senden(n, "abfrage", {"slot": a["slot"]})
         test_laeuft = bool(a) and a["art"] == "eingangstest"

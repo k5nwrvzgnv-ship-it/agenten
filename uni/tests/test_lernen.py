@@ -184,6 +184,25 @@ class TestJansWoche(Ablage):
         plan = next(m for m in neu if "kein Lerntag" in m["text"])
         self.assertIn("Als Nächstes: Morgen um 11 Uhr ist mündliche Prüfung Holzschutz.", plan["text"])
 
+    def test_karten_an_freien_tagen_erst_nach_jans_ja(self):
+        woche = self.json("woche.json")
+        woche["abfrage"]["freie_tage"] = {"zeiten": ["18:00"], "bis": "20:15"}
+        (self.lernen / "woche.json").write_text(json.dumps(woche))
+        frage = {"id": "freie-tage", "art": "frage", "frage": "Auch am Wochenende Karten?", "knoepfe": ["Ja", "Nein"],
+                 "zeigen_ab": "2026-12-28", "status": "offen", "gezeigt": [],
+                 "wirkung": {"modul": None, "feld": "freie_tage", "werte": {"Ja": True, "Nein": False}}}
+        (self.lernen / "entscheidungen.json").write_text(json.dumps({"entscheidungen": [frage]}))
+        neu = self.schritt("2026-12-28T08:00")  # Montag
+        self.assertEqual(self.lauf("2026-12-28T18:00").aktueller_slot(), None)
+        self.klick("2026-12-28T08:05", "Ja", meldung=neu[0]["id"])
+        self.assertEqual(self.lauf("2026-12-28T17:59").aktueller_slot(), None)
+        self.assertTrue(any(m["text"].startswith("Abfrage:") for m in self.schritt("2026-12-28T18:00")))
+        self.assertEqual(self.lauf("2026-12-28T20:15").aktueller_slot(), None)
+        self.assertEqual(self.lauf("2026-12-29T10:00").aktueller_slot(), "10:00")  # Lerntage wie bisher
+        self.assertEqual(self.lauf("2026-12-29T18:00").aktueller_slot(), None)
+        abend = self.schritt("2026-12-28T20:30")[0]["text"]
+        self.assertIn("Ohne Ausfall: 1 Tag am Stück.", abend)
+
     def test_probe_am_montag_zeigt_dienstag(self):
         lauf = self.lauf("2026-12-28T08:00")
         lauf.probe("morgen")
@@ -574,6 +593,12 @@ class TestAbend(Ablage):
         sonntag = schleifen.schleifen_text(herz, date(2027, 1, 10), woche)
         self.assertEqual(sonntag, "Heute gelaufen: Plan am Morgen und Rückblick. Karten gab es heute nicht. "
                                   "Ohne Ausfall: 3 Tage am Stück.")
+        woche.frei_zeiten, woche.frei_aktiv = [woche.abfrage_zeiten[0]], True  # ab jetzt auch an freien Tagen
+        self.assertEqual(schleifen.am_stueck(herz, date(2027, 1, 12), woche), 1)  # ohne „dran“ zählte es rückwirkend
+        for tag in ("2027-01-09", "2027-01-10", "2027-01-11"):
+            herz["tage"][tag]["dran"] = ["morgen", "abend"]
+        self.assertEqual(schleifen.am_stueck(herz, date(2027, 1, 12), woche), 5)
+        woche.frei_aktiv = False
         del herz["tage"]["2027-01-12"]["abfrage"]  # an einem Lerntag fehlt sie
         self.assertEqual(schleifen.am_stueck(herz, date(2027, 1, 12), woche), 0)
 

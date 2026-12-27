@@ -9,6 +9,8 @@ woche.json – Jans typische Woche
    "abfrage": {"zeiten": ["10:00", "14:30"],               # Kartenabfragen; jede gilt bis zur nächsten bzw. "bis"
                "minuten": 15, "bis": "15:00",
                "tage": ["di", "mi", "do", "fr"],           # ohne Angabe: jeden Tag
+               "freie_tage": {"zeiten": ["18:00"], "bis": "20:15"},  # an allen anderen Tagen, nur wenn Jan die Frage
+                                                           # danach mit Ja beantwortet (wirkung feld "freie_tage")
                "module": ["holzschutz", ...]},             # Module mit Karten, die abgefragt werden
    "lernfenster": {"mo": [["09:00", "11:30"], ["14:00", "16:30"]], "di": ..., "sa": [...], "so": []},
    "feiertage": "BB",                                      # Feiertage des Lands aus agentkit.termine: frei
@@ -201,12 +203,27 @@ class Woche:
     abfrage_tage: frozenset = frozenset(range(7))   # Wochentage mit Abfrage, 0 = Montag
     frei: frozenset = frozenset()                   # freie Tage (von Hand und Feiertage, siehe Lauf)
     feiertage: str | None = None                    # Bundesland für agentkit.termine
+    frei_zeiten: list[time] = field(default_factory=list)  # Abfragen an freien Tagen …
+    frei_bis: time = time(20, 15)
+    frei_aktiv: bool = False                        # … nur, wenn Jan sie will (setzt Lauf aus den Entscheidungen)
 
     def lerntag(self, tag: date) -> bool:
         return tag not in self.frei and bool(self.lernfenster.get(tag.weekday()))
 
-    def abfragetag(self, tag: date) -> bool:
+    def _ueblich(self, tag: date) -> bool:
         return tag not in self.frei and tag.weekday() in self.abfrage_tage
+
+    def zeiten_am(self, tag: date) -> list[time]:
+        """Abfragezeiten dieses Tages."""
+        if self._ueblich(tag):
+            return self.abfrage_zeiten
+        return self.frei_zeiten if self.frei_aktiv else []
+
+    def abfrage_ende(self, tag: date) -> time:
+        return self.abfrage_bis if self._ueblich(tag) else self.frei_bis
+
+    def abfragetag(self, tag: date) -> bool:
+        return bool(self.zeiten_am(tag))
 
     def fenster(self, tag: date) -> list[tuple[time, time]]:
         return [] if tag in self.frei else self.lernfenster.get(tag.weekday(), [])
@@ -223,6 +240,7 @@ def woche_laden(roh: dict) -> Woche:
                     raise PlanFehler(f"Lernfenster {kurz} {von}-{bis}: Ende vor Beginn")
                 fenster[i].append((a, b))
         abfrage = roh["abfrage"]
+        freie_tage = abfrage.get("freie_tage") or {}
         w = Woche(morgen=uhrzeit(roh["morgen"]), abend=uhrzeit(roh["abend"]),
                   abfrage_zeiten=sorted(uhrzeit(z) for z in abfrage["zeiten"]),
                   abfrage_minuten=int(abfrage.get("minuten", 15)), abfrage_bis=uhrzeit(abfrage.get("bis", "22:00")),
@@ -231,7 +249,9 @@ def woche_laden(roh: dict) -> Woche:
                   pause_minuten=int(roh.get("pause_minuten", 10)), schichtplan=roh.get("schichtplan"),
                   quelle=roh.get("quelle", ""),
                   abfrage_tage=frozenset(TAGE_KURZ.index(t) for t in abfrage.get("tage", TAGE_KURZ)),
-                  frei=frozenset(datum(d) for d in roh.get("frei", [])), feiertage=roh.get("feiertage"))
+                  frei=frozenset(datum(d) for d in roh.get("frei", [])), feiertage=roh.get("feiertage"),
+                  frei_zeiten=sorted(uhrzeit(z) for z in freie_tage.get("zeiten", [])),
+                  frei_bis=uhrzeit(freie_tage.get("bis", "20:15")))
     except (KeyError, TypeError, ValueError) as f:
         raise PlanFehler(f"woche.json unvollständig: {f!r}") from None
     if not 0 <= w.puffer < 1 or w.max_bloecke < 1:
@@ -745,10 +765,9 @@ def abfragezeiten(woche: Woche, von: date, tage: int = HORIZONT_TAGE) -> list[tu
     zeiten = []
     for i in range(tage + 1):
         tag = von + timedelta(days=i)
-        if woche.abfragetag(tag):
-            for z in woche.abfrage_zeiten:
-                beginn = datetime.combine(tag, z, ZONE)
-                zeiten.append((beginn, beginn + timedelta(minutes=woche.abfrage_minuten)))
+        for z in woche.zeiten_am(tag):
+            beginn = datetime.combine(tag, z, ZONE)
+            zeiten.append((beginn, beginn + timedelta(minutes=woche.abfrage_minuten)))
     return zeiten
 
 
