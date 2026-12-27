@@ -3,32 +3,40 @@
 ## Zweck
 Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
 
-## Prüfungsphase WS 26/27 (Board-Auftrag 27.12.2026, Stand 27.12. abends)
-- Entscheidungsgrundlage mit Wortlaut und Fundstellen: data/lernen/pruefungsphase/ (faktenblatt.md, szenarien.md,
-  briefe/ mit zwei Entwürfen, noch NICHT in der Freigabe). Board-Plan 1 mit Auswahlfeldern und Rechner:
-  https://jan.meldro.de/plan1 (Quelle im Board-Repo uni, docs/pruefungsphase-plan.html).
-- Kern: SPO 2024 § 8 Abs. 3 (54 ECTS, davon 18 Wahlpflicht der Vertiefung) heißt, höchstens eines der zehn Module aus
-  FS 1 und 2 darf vor der Masterarbeit fehlen; Biobasierte Werkstoffe fehlt (12.11. nicht angemeldet, kein Versuch).
-  RSPO § 12 Abs. 3 Abmeldung bis 7 Kalendertage vorher, § 16 Abs. 8 ein Freiversuch für FS 1-2, Abmeldung verliert ihn.
-- Jan 27.12.: Woche Mo Büro, Lernzeit Di-Fr 10-15; Tochter geb. 11.10.2021; kein Flexibilitätssemester genutzt;
-  Weiterförderungsantrag ab 03/2027 gestellt; Ergebnisse FS 1 aus emma ab 03.01. (bis 02.01. nur VPN).
-  Empfehlung im Plan: Szenario B (Nachhaltigkeit, Praxis-Modul, FO1 ins SoSe 2027) plus Brief wegen Sonderstudienplan;
-  Jan hat auf der Seite noch nichts gewählt.
-- Offen bis 03.01.: emma abgleichen (Fachsemester, Ergebnisse, Versuche, Termine BIM/CAM und FO1), Briefe fertigstellen
-  und in die Freigabe (Prüfungsamt studieren@hnee.de, BAföG-Amt aus dem Bescheid), Bescheid (Ende FHD) fehlt noch.
-- Tägliche Schleifen über den Dienst uni-lernen (ohne Claude, Timer alle 15 min, Einstieg lernen.py):
+## Prüfungsphase WS 26/27 (Board-Auftrag 27.12.2026, Stand 27.12., 23:45 Uhr)
+- Grundlage mit Wortlaut und Fundstellen: data/lernen/pruefungsphase/ (faktenblatt.md, szenarien.md, briefe/). Board-Plan 1
+  mit Rechner: https://jan.meldro.de/plan1 (Quelle im Board-Repo uni, docs/pruefungsphase-plan.html).
+- **Entschieden (Jan 27.12., 22:31):** Praxis-Modul, Holzschutz, Computerbasierte Planung (CP), FP1 und FP2 dieses Semester;
+  Nachhaltigkeit ins Sommersemester (in emma bis 02.02. abmelden, bis 17.05.2027 neu anmelden); Schwelle 70 %; Spracheingang
+  nach dem 03.01., wenn die Schleifen stabil laufen; Token erzeugt Jan, Eintrag über die private Karte im Board.
+- **Rechnung:** Aus FS 1 sind laut Jan 12 ECTS bestanden (AIW, AKH/Ingenieurholzbau), nach Februar also höchstens 48. Die
+  Masterarbeit (ab 54 ECTS, SPO § 8 Abs. 3) beginnt in jedem Fall frühestens nach den Prüfungen im Juli 2027, Abschluss
+  frühestens etwa April 2028. Nur ein Sonderstudienplan (RSPO § 7 Abs. 2, § 13 Abs. 1) könnte das vorziehen.
+- **Briefe:** drei Entwürfe seit 27.12., 23:15 Uhr in der Freigabe (Prüfungsamt, Prüfungsausschuss, BAföG-Amt), laufen am 03.01.
+  abends ab. Prüfungsausschuss tagt am 20.01. Antworten kommen ins HNEE-Postfach.
+- **Offen bei Jan:** Formblatt 3 der Mutter in BAföG-digital nachgereicht (Frist 31.12.)? Knopf „Allow live deploy“ im Board.
+- **Offen ab 03.01.:** emma abgleichen (12 ECTS, Fachsemester, Versuche, Termine BIM/CAM und FP1) und mit
+  pruefungen.json vergleichen; nach dem Eingangstest die Stunden in arbeit.json anpassen (sind Schätzungen).
+- **Tägliche Schleifen, Dienst uni-lernen** (ohne Claude, Timer alle 15 min, Einstieg lernen.py, noch NICHT eingerichtet):
   lernplan.py (Formate, Fristen, Entscheidungen, Planer, Schichtplan nur lesend, Kalenderdatei), abfrage.py (Karten aller
-  Module), eingangstest.py (20 Karten + 4 mündliche Fragen, höchstens 30 min, Score 5 zuerst), schleifen.py (Morgen 8 Uhr,
-  Abend 20:30, Entscheidungen, Herzschlag), lerntexte.py (Aufbau Erledigt / Wartet auf dich / Als Nächstes).
-  Abfrage Di-Fr 10:00 und 14:30, Lernblöcke nur Di-Fr 10-15, Feiertage aus agentkit.termine.
-  Daten in data/lernen/: woche.json, pruefungen.json, arbeit.json (Schätzungen 27.12., nach Eingangstest anpassen),
-  entscheidungen.json, meldungen.json (Knopf-Zuordnung 120 Tage), schleifen.json (Herzschlag 30 Tage),
-  <modul>/eingangstest/<datum>.json; jede Bewertung in <modul>/verlauf.jsonl (Eingangstest mit "art").
-  Klick-Aufträge schließt uni-lernen still ab (daten nur_freigabe, Zentrale sendet dann kein Ergebnis).
+  Module), eingangstest.py (20 Karten + 4 mündliche Fragen, höchstens 30 min), schleifen.py (Morgen 8 Uhr, Abend 20:30,
+  Herzschlag), lerntexte.py (Aufbau Erledigt / Wartet auf dich / Als Nächstes). Regeln, die leicht übersehen werden:
+  - Erst messen: Karten eines Moduls erst nach seinem Eingangstest (vorrang_bis), Tests Di 29.12.
+  - Entscheidungstage gehen vor: Fragen mit Abmeldefrist kommen an ihrem Tag immer, sonst höchstens eine am Tag.
+    CP Mo 18.01. (eine Entscheidung fürs ganze Modul), Holzschutz Di 19.01., Praxis Di 09.02., FP2 Mi 17.02.
+    „Abmelden“ nimmt das ganze Modul aus dem Plan und fragt am nächsten Morgen und am Fristtag „in emma abgemeldet?“.
+    Für Nachhaltigkeit kommt diese Frage am 31.01. und 02.02.
+  - Ergebnis der Proben (Probeklausur, mündliche Probe, Vortrag) fragt uni nach „Erledigt“ ab, es steht am Entscheidungstag.
+  - Konflikte je Modul einer, erst ab 4 fehlenden Stunden und nur vor der Abmeldefrist, nie enger gepackt. Für Holzschutz (22 h)
+    und CP (15 h) ist „Antreten mit dem, was passt“ schon eingetragen (Jans Notiz); gefragt wird erst wieder, wenn sich
+    die Fehlstunden um mehr als die Hälfte ändern.
+  - Karten kommen Di-Fr 10:00 und 14:30. Sa, So, Mo, Feiertag 18 Uhr nur, wenn Jan die erste Frage mit Ja beantwortet.
+  Daten in data/lernen/: woche.json, pruefungen.json, arbeit.json, entscheidungen.json, meldungen.json (Knopf-Zuordnung
+  120 Tage), schleifen.json (Herzschlag 30 Tage), <modul>/eingangstest/<datum>.json, <modul>/verlauf.jsonl.
+  Probelauf 27.12. über alle Tage bis 28.02. an einer Kopie, dreimal (alles, nichts, die Hälfte erledigt): Entscheidungstage
+  kamen jedes Mal am richtigen Tag, höchstens 5 Nachrichten am Tag. Plan: 117 h Bedarf, 79,5 h passen.
   Probe am Handy: `.venv/bin/python lernen.py --probe morgen|abfrage|abend|test` (echte Nachricht, kein Herzschlag).
-  Planer-Probelauf 27.12. auf echten Daten: 192,5 h offen, 78,5 h planbar bis 25.02.; Konflikte werden als Entscheidung
-  [Ins Sommersemester] [Antreten mit dem, was passt] vorgelegt, nie enger gepackt, vor dem Eingangstest nur im Abend.
-  Einrichtung: wartet auf Jans Okay im Board (fl permit deploy). Rückweg: systemctl --user disable --now uni-lernen.timer.
+  Einrichtung wartet auf Jans Okay im Board. Rückweg: systemctl --user disable --now uni-lernen.timer.
 - Fehlt der Zentrale (Bedarf in ../STATUS.md): Entwurf auf Wunsch erneut mit Freigabe-Knöpfen zeigen, Sprachnachrichten,
   eigenes Feld "still" statt nur_freigabe.
 

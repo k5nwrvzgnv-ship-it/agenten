@@ -3,6 +3,12 @@
 Aktueller Stand, kein Verlauf. Wie es dazu kam: `git log`. Architektur und Konventionen: CLAUDE.md.
 
 ## Bedarf aus uni (27.12.2026, Board-Auftrag Prüfungsphase, uni/STATUS.md oben)
+- Familie: Die BAföG-Fristen im Handbuch (familie/data/handbuch.json, F1 bis F5) rechnen mit April und Oktober. An der HNEE
+  läuft das Sommersemester 01.03. bis 31.08., das Wintersemester ab 01.09. (hnee.de, Semestertermine), Jans Antrag gilt ab 03/2027.
+  Alle Fristen liegen dort also einen Monat zu spät. F1 ist erledigt (Antrag gestellt 24.11.2026, BAföG-digital), die Frist
+  für Vollständigkeit ist der 31.12.2026, nicht der 31.01. Nächste: Verlängerung ab 09/2027, beantragen bis 30.06.2027
+  (§ 50 Abs. 4 BAföG). H3: Reihenfolge und Gründe im Flexibilitätssemester regelt VwV Tz 15.4.4, der Rest steht im Brief
+  ans BAföG-Amt (uni/data/lernen/pruefungsphase/briefe/). Nicht geändert, das macht der Chat im Ordner familie.
 - Zentrale: Ein Agent soll einen offenen Entwurf erneut mit seinen Freigabe-Knöpfen zeigen lassen können (z. B.
   Meldungsfeld entwurf=<id>, das entwurf_zeigen auslöst). Der Abend-Rückblick von uni nennt offene Entwürfe bis dahin
   nur mit Titel und Hinweis aufs Menü. uni gibt nie selbst frei.
