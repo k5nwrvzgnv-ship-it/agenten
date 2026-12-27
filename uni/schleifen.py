@@ -129,9 +129,10 @@ def plan_knoepfe(bloecke: list[lernplan.Block], kurz: dict[str, str]) -> tuple[l
         if b.status != "offen":
             continue
         vor = STARTEN_VOR if b.art == "eingangstest" else ERLEDIGT_VOR
-        text = kuerzen(vor + block_kurz(b, kurz), MAX_KNOPF)
-        if text in zuordnung:
-            continue
+        text, n = kuerzen(vor + block_kurz(b, kurz), MAX_KNOPF), 1
+        while text in zuordnung:  # zwei gleiche Blöcke am Tag brauchen zwei Knöpfe
+            n += 1
+            text = kuerzen(vor + block_kurz(b, kurz), MAX_KNOPF - 9) + f" ({n}. Mal)"
         zeilen.append([text])
         zuordnung[text] = b.id
     return zeilen, zuordnung
@@ -194,11 +195,12 @@ def naechstes_text(jetzt: datetime, woche: lernplan.Woche, bloecke: list[lernpla
 # ---------- Morgen ----------
 
 def morgen_nachricht(tag: date, heute: date, bloecke: list[lernplan.Block], namen: dict[str, str],
-                     kurz: dict[str, str], gestern: dict[str, tuple[int, int]], entscheidung: bool,
+                     kurz: dict[str, str], gestern: dict[str, tuple[int, int]], entscheidungen: int,
                      woche: lernplan.Woche, hinweise: list[str], dateien: list[str], abfrage_zeiten=None,
                      anstehend: list[str] = ()) -> tuple[Nachricht, dict]:
-    """Tagesplan mit Knopf je Block. abfrage_zeiten: Abfragen an diesem Tag (None: alle aus der Woche),
-    anstehend: Sätze zu Prüfungen heute und morgen. Gibt (Nachricht, Beschriftung -> Block-ID) zurück."""
+    """Tagesplan mit Knopf je Block. entscheidungen: wie viele gleich danach kommen, abfrage_zeiten: Abfragen an
+    diesem Tag (None: alle aus der Woche), anstehend: Sätze zu Prüfungen heute und morgen. Gibt (Nachricht,
+    Beschriftung -> Block-ID) zurück."""
     zeiten_tag = woche.abfrage_zeiten if abfrage_zeiten is None else abfrage_zeiten
     minuten = sum(b.minuten for b in bloecke)
     wann = lernplan.tag_text(tag, heute)
@@ -215,7 +217,8 @@ def morgen_nachricht(tag: date, heute: date, bloecke: list[lernplan.Block], name
         kopf = f"{wann.capitalize()} ist kein Lerntag."
         naechstes = anstehend[0] if anstehend else "nichts weiter."
     zeiten = aufzaehlen([lernplan.uhr(z) for z in zeiten_tag])
-    wartet = "1 Entscheidung, sie kommt gleich." if entscheidung else "nichts."
+    wartet = {0: "nichts.", 1: "1 Entscheidung, sie kommt gleich."}.get(
+        int(entscheidungen), f"{int(entscheidungen)} Entscheidungen, sie kommen gleich.")
     zeilen = [block_zeile(b, namen) for b in bloecke]
     karten = (f"Karten kommen um {zeiten}, je höchstens {woche.abfrage_minuten} Minuten." if zeiten_tag
               else "An diesem Tag kommen keine Karten.")
@@ -232,11 +235,27 @@ def morgen_nachricht(tag: date, heute: date, bloecke: list[lernplan.Block], name
 
 # ---------- Entscheidungen ----------
 
+def proben_satz(proben: list[tuple], ziel: float | None) -> str:
+    """Ergebnisse der Proben (lernplan.proben) mit Vergleich der letzten Quote, höchstens die letzten drei."""
+    if not proben:
+        return ""
+    saetze = [f"{titel} am {tag:%d.%m.}: {antwort}." for titel, tag, antwort, _ in proben[-3:]]
+    quoten = [wert for *_, wert in proben if wert is not None]
+    if quoten and ziel:
+        saetze.append(f"Das liegt {'über' if quoten[-1] >= ziel else 'unter'} deinem Ziel von {lernplan.prozent(ziel)}."
+                      if len(proben) == 1 else
+                      f"Die letzte Quote liegt {'über' if quoten[-1] >= ziel else 'unter'} deinem Ziel.")
+    return " ".join(saetze) + "\n"
+
+
 def entscheidung_nachricht(e: dict, heute: date, pruefung: lernplan.Pruefung | None, messung: tuple[int, int] | None,
-                           ziel: float | None, namen: dict[str, str]) -> Nachricht:
+                           ziel: float | None, namen: dict[str, str], proben: list[tuple] = ()) -> Nachricht:
     """Die Entscheidung des Tages mit ihren Knöpfen. messung: (gewusst, bewertet) der letzten 14 Tage, None ohne
-    Karten."""
+    Karten. proben: Ergebnisse der Probeprüfungen des Moduls (lernplan.proben)."""
     knoepfe = list(e.get("knoepfe", []))
+    if e.get("art") == "ergebnis":
+        return Nachricht(f"{e['frage']}\nIch merke es mir für den Entscheidungstag.",
+                         [knoepfe[i:i + 2] for i in range(0, len(knoepfe), 2)])
     if e.get("art") == "antreten" and pruefung is not None:
         frist = pruefung.abmeldefrist
         if frist and heute >= frist and lernplan.MORGEN_NOCHMAL in knoepfe:
@@ -259,8 +278,8 @@ def entscheidung_nachricht(e: dict, heute: date, pruefung: lernplan.Pruefung | N
             gemessen = (f"Gemessen: {gewusst(*messung)} in den letzten {MESSZEIT_TAGE} Tagen, also "
                         f"{lernplan.prozent(quote)}. Das liegt {vergleich} deinem Ziel von {lernplan.prozent(ziel or 0)}.")
         bis = lernplan.tag_text(frist, heute) if frist else "zur Frist"
-        text = (f"Entscheidung heute: Trittst du in {name} an? {pruefung.art.capitalize()} {wann}.\n"
-                f"{gemessen}\n"
+        text = (f"Entscheidung heute: Trittst du in {name} an? {pruefung.art[:1].upper()}{pruefung.art[1:]} {wann}.\n"
+                f"{proben_satz(proben, ziel)}{gemessen}\n"
                 f"Abmelden machst du selbst in emma, spätestens bis {bis}.\n"
                 "Mit der Abmeldung geht der Freiversuch verloren (RSPO § 16 Abs. 8).")
         return Nachricht(text, [knoepfe])
@@ -320,6 +339,8 @@ def antwort_nachricht(e: dict, antwort: str, heute: date, pruefung: lernplan.Pru
                                   "ich plane nur, was vor die Prüfung passt, und frage dazu nicht noch einmal.",
                                   wartet, naechstes))
     kopf = f"Eingetragen: „{antwort}“."
+    if e.get("art") == "ergebnis":
+        return Nachricht(ergebnis(kopf, f"{e['titel']} mit Ergebnis.", wartet, naechstes))
     erledigt = "deine Antwort ist festgehalten, der Plan richtet sich danach."
     einzelheiten = ""
     if e.get("art") == "antreten" and antwort == lernplan.ABMELDEN and pruefung is not None:
@@ -341,7 +362,8 @@ def abend_nachricht(heute: date, bloecke: list[lernplan.Block], karten: dict[str
     offen_b = [b for b in bloecke if b.status == "offen"]
     n_karten = sum(x[1] for x in karten.values())
     karten_teil = f"{mehrzahl(n_karten, 'Karte', 'Karten')} hast du bewertet."
-    kopf = (f"Rückblick auf heute: {len(erledigt_b)} von {mehrzahl(len(bloecke), 'Block', 'Blöcken')} sind fertig, "
+    sind = "ist" if 1 in (len(erledigt_b), len(bloecke)) else "sind"
+    kopf = (f"Rückblick auf heute: {len(erledigt_b)} von {mehrzahl(len(bloecke), 'Block', 'Blöcken')} {sind} fertig, "
             + karten_teil if bloecke else f"Rückblick auf heute: {karten_teil}")
     r = sum(x[0] for x in karten.values())
     erledigt = f"{mehrzahl(n_karten, 'Karte', 'Karten')}, {r} davon gewusst." if n_karten else "keine Karte."

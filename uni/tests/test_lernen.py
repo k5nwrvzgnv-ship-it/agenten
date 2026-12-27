@@ -240,16 +240,25 @@ class TestKonflikte(Ablage):
         self.schritt("2027-01-12T07:30")  # Abmeldefrist Holzschutz 21.01.: 9 Tage
         self.assertIn("lernen-hs", self.konflikte())
 
-    def test_nach_der_abmeldefrist_nur_antreten(self):
+    def test_nach_der_abmeldefrist_keine_entscheidung_mehr(self):
         (self.lernen / "arbeit_stand.json").write_text(json.dumps({"erledigt": {"et-hs": 1, "et-cp": 1},
                                                                    "weggelassen": ["fp1"]}))
         arbeit = self.json("arbeit.json")
         next(p for p in arbeit["posten"] if p["id"] == "lernen-hs")["frist"] = "2027-01-27"
         (self.lernen / "arbeit.json").write_text(json.dumps(arbeit))
         neu = self.schritt("2027-01-22T07:30")
-        e = next(m for m in neu if m["text"].startswith("Entscheidung: „Lernen Holzschutz“"))
-        self.assertEqual(e["knoepfe"], [[lernplan.ANTRETEN_PASST]])
-        self.assertIn("Die Abmeldefrist war am 21.01. Ich schlage darum „Antreten mit dem, was passt“ vor.", e["text"])
+        self.assertFalse(any(m["text"].startswith("Entscheidung") for m in neu))  # es gäbe nur noch einen Knopf
+        self.assertIn("„Lernen Holzschutz“ passt nicht mehr vor den 27.01.", self.schritt("2027-01-22T20:30")[0]["text"])
+
+    def test_entscheidungstag_geht_vor_konflikt(self):
+        (self.lernen / "arbeit_stand.json").write_text(json.dumps({"erledigt": {"et-hs": 1, "et-cp": 1}}))
+        neu = self.schritt("2027-01-18T07:30")  # Montag: Konflikte Holzschutz und FP1 sind älter
+        self.assertTrue({"lernen-hs", "fp1"} <= set(self.konflikte()))
+        fragen = [m["text"].splitlines()[0] for m in neu[1:]]
+        self.assertEqual(fragen, ["Entscheidung heute: Trittst du in Computerbasierte Planung an? Vortrag Mittwoch, "
+                                  "27.01., 8 Uhr."])
+        neu = self.schritt("2027-01-19T07:30")
+        self.assertIn("Mündliche Prüfung Donnerstag, 28.01., 11 Uhr.", neu[1]["text"])
 
     def test_alter_knopf_nach_der_frist(self):
         (self.lernen / "arbeit_stand.json").write_text(json.dumps({"weggelassen": ["fp1"]}))  # sonst käme FP1 zuerst
@@ -259,6 +268,58 @@ class TestKonflikte(Ablage):
         self.assertIn("Die Abmeldefrist war am 21.01. Abmelden geht nicht mehr.", antwort[0]["text"])
         self.assertEqual(self.konflikte()["lernen-hs"]["antwort"], lernplan.ANTRETEN_PASST)
         self.assertTrue(self.lauf("2027-01-25T09:00").dabei("hs"))
+
+
+class TestNachDerPruefung(Ablage):
+    def test_posten_einer_vergangenen_pruefung_fallen_weg(self):
+        vortrag = next(p for p in self.lauf("2027-01-27T07:30").arbeit["posten"] if p["id"] == "vortrag")
+        test = next(p for p in self.lauf("2027-01-27T07:30").arbeit["posten"] if p["id"] == "et-cp")
+        self.assertTrue(self.lauf("2027-01-27T07:30").posten_aktiv(vortrag))
+        self.assertFalse(self.lauf("2027-01-27T20:30").posten_aktiv(vortrag, date(2027, 1, 28)))  # Plan für morgen
+        self.assertFalse(self.lauf("2027-01-28T07:30").posten_aktiv(test))  # einzige Prüfung des Moduls vorbei
+        self.schritt("2027-01-28T07:30")
+        self.assertNotIn("vortrag", {b["posten"] for b in self.json("plaene/2027-01-28.json")["bloecke"]})
+
+    def test_waehrend_der_pruefung_keine_karten(self):
+        daten = json.loads(json.dumps(PRUEFUNGEN))
+        daten["module"]["cp"]["pruefungen"][0].update(beginn="2027-01-27T12:00", ende="2027-01-27T14:00")
+        (self.lernen / "pruefungen.json").write_text(json.dumps(daten))
+        self.schritt("2027-01-27T07:30")
+        self.assertEqual(self.schritt("2027-01-27T12:30"), [])
+        self.assertTrue(any(m["text"].startswith("Abfrage:") for m in self.schritt("2027-01-27T14:00")))
+
+
+class TestProben(Ablage):
+    def test_ergebnis_nach_dem_block_und_am_entscheidungstag(self):
+        arbeit = json.loads(json.dumps(ARBEIT))
+        arbeit["posten"] += [{"id": "klausur", "modul": "cp", "art": "probeklausur", "titel": "Probeklausur",
+                              "minuten": 60, "frist": "2027-01-15", "ergebnis": "prozent"}]
+        (self.lernen / "arbeit.json").write_text(json.dumps(arbeit))
+        (self.lernen / "arbeit_stand.json").write_text(json.dumps({"erledigt": {"et-hs": 1, "et-cp": 1, "vortrag": 3}}))
+        stand = self.json("entscheidungen.json")
+        stand["entscheidungen"][0]["status"] = "beantwortet"
+        (self.lernen / "entscheidungen.json").write_text(json.dumps(stand))
+        plan = self.schritt("2027-01-12T07:30")[0]
+        _, neu = self.klick("2027-01-12T11:00", "Erledigt: Probeklausur CP", meldung=plan["id"])
+        self.assertIn("Probeklausur: Wie viel Prozent der Punkte hattest du?", neu[1]["text"])
+        self.assertEqual([len(z) for z in neu[1]["knoepfe"]], [2, 2, 1])
+        _, antwort = self.klick("2027-01-12T11:01", "60 bis 70 %")
+        self.assertIn("Eingetragen: „60 bis 70 %“.", antwort[0]["text"])
+        e = next(m for m in self.schritt("2027-01-18T07:30") if m["text"].startswith("Entscheidung heute"))
+        self.assertIn("Probeklausur am 12.01.: 60 bis 70 %. Das liegt unter deinem Ziel von 70 %.", e["text"])
+
+    def test_zwei_gleiche_bloecke_haben_zwei_knoepfe(self):
+        arbeit = {"posten": [{"id": "lernen", "modul": "hs", "art": "lernen", "titel": "Lernen", "minuten": 60,
+                              "anzahl": 4, "frist": "2027-01-20", "am_tag": 2}]}
+        (self.lernen / "arbeit.json").write_text(json.dumps(arbeit))
+        plan = self.schritt("2026-12-28T07:30")[0]
+        self.assertEqual(plan["knoepfe"], [["Erledigt: Lernen Holzschutz"], ["Erledigt: Lernen Holzschutz (2. Mal)"]])
+        self.klick("2026-12-28T12:00", "Erledigt: Lernen Holzschutz (2. Mal)", meldung=plan["id"])
+        self.assertEqual([b["status"] for b in self.json("plaene/2026-12-28.json")["bloecke"]], ["offen", "erledigt"])
+
+    def test_am_wochenende_nur_fragen_mit_abmeldefrist(self):
+        self.assertFalse(any("Trefferquote" in m["text"] for m in self.schritt("2027-01-02T07:30")))  # Samstag
+        self.assertTrue(any("Trefferquote" in m["text"] for m in self.schritt("2027-01-04T07:30")))
 
 
 class TestLernblock(Ablage):
@@ -472,6 +533,9 @@ class TestAbend(Ablage):
         text = neu[0]["text"]
         self.assertIn("Rückblick auf heute: 0 von 3 Blöcken sind fertig, 1 Karte hast du bewertet.", text)
         self.assertIn("Erledigt: 1 Karte, 1 davon gewusst.", text)
+        plan = next(m for m in self.gemeldet if m["text"].startswith("Dein Plan"))
+        self.klick("2026-12-28T20:31", plan["knoepfe"][1][0], meldung=plan["id"])
+        self.assertIn("1 von 3 Blöcken ist fertig", self._abend_noch_einmal())
         self.assertIn("3 Blöcke rücken nach.", text)
         self.assertIn("Heute gelaufen: Plan am Morgen, 1 Abfrage und Rückblick.", text)
         self.assertIn("Ohne Ausfall: 1 Tag am Stück.", text)
@@ -479,6 +543,11 @@ class TestAbend(Ablage):
         self.assertIn("im Menü unter „Entwürfe“", text)
         self.assertIn("Plan für morgen:", text)
         self.assertEqual(neu[0]["knoepfe"][0], ["Starten: Eingangstest CP"])  # heute Offenes noch abhaken
+
+    def _abend_noch_einmal(self) -> str:
+        lauf = self.lauf("2026-12-28T20:45")
+        lauf.abend(probe=True)
+        return self.gemeldet[-1]["text"]
 
     def test_tage_am_stueck(self):
         herz = {"tage": {}}

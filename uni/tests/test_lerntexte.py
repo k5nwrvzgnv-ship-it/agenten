@@ -116,6 +116,15 @@ class TestSprache(unittest.TestCase):
         for messung in ((41, 60), (45, 60), (2, 4), None):
             self.pruefen(schleifen.entscheidung_nachricht(e, tag, hs, messung, 0.7, NAMEN))
         self.pruefen(schleifen.entscheidung_nachricht(e, date(2027, 2, 9), pm, None, 0.7, {"praxis-modul": "Praxis-Modul"}))
+        proben = [("Mündliche Probe", date(2027, 1, 13), "50 bis 60 %", 0.55), ("Vortrag üben", date(2027, 1, 15),
+                                                                                 "9:30 bis 10:30", None)]
+        for p in (proben[:1], proben, proben * 2):
+            self.pruefen(schleifen.entscheidung_nachricht(e, tag, hs, (41, 60), 0.7, NAMEN, p))
+        for art in lernplan.ERGEBNISSE:
+            frage = lernplan.ergebnis_erfragen([], BLOECKE[2], art, HEUTE)
+            self.pruefen(schleifen.entscheidung_nachricht(frage, HEUTE, None, None, None, NAMEN))
+            self.pruefen(schleifen.antwort_nachricht(frage, frage["knoepfe"][0], HEUTE, None, "nichts.",
+                                                     "um 10:15 Uhr Lernen CP."))
         letzte = schleifen.entscheidung_nachricht(e, date(2027, 1, 21), hs, (41, 60), 0.7, NAMEN)
         self.assertNotIn(lernplan.MORGEN_NOCHMAL, letzte.knoepfe[0])  # am Fristtag kein Aufschub mehr
         frage = {"id": "nh", "art": "frage", "frage": "Ist Nachhaltigkeit mit der Prüfung am 09.02. dieses Semester "

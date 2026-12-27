@@ -182,6 +182,43 @@ class TestEntscheidungen(unittest.TestCase):
         self.assertTrue(lernplan.beantworten(e, "abgemeldet", datetime(2027, 1, 20, 9, tzinfo=Z)))
         self.assertEqual(e["status"], "beantwortet")
 
+    def test_fragen_mit_abmeldefrist_gehen_vor_und_kommen_alle(self):
+        lernplan.entscheidungen_ergaenzen(self.liste, self.p, {}, MONTAG)
+        k = lernplan.Konflikt("lernen-hs", "hs", "Lernen", date(2027, 1, 14), 18, 27, 90)
+        lernplan.konflikte_als_entscheidung(self.liste, [k], date(2027, 1, 18), {}, lambda _k: self.p["hs"][0])
+        lernplan.abmeldung_nachfragen(self.liste, "cp", "CP", date(2027, 1, 20), date(2027, 1, 18))
+        ids = [e["id"] for e in lernplan.entscheidungen_heute(self.liste, date(2027, 1, 18))]
+        self.assertEqual(ids, ["antreten-cp-v", "antreten-cp-k"])  # weder „ziel“ noch der ältere Konflikt
+        for e in self.liste:
+            if e["id"].startswith("antreten-cp"):
+                e["status"] = "entfallen"
+        ids = [e["id"] for e in lernplan.entscheidungen_heute(self.liste, date(2027, 1, 19))]
+        self.assertEqual(ids, ["abgemeldet-cp", "antreten-hs-m"])
+        self.assertTrue(lernplan.abgelaufen(self.liste[-1], date(2027, 1, 21)))
+        # sonst höchstens eine am Tag, an freien Tagen keine
+        self.assertEqual([e["id"] for e in lernplan.entscheidungen_heute(self.liste, MONTAG)], ["ziel"])
+        self.assertEqual(lernplan.entscheidungen_heute(self.liste, MONTAG, frei=True), [])
+        self.assertEqual(len(lernplan.entscheidungen_heute(self.liste, date(2027, 1, 19), frei=True)), 2)
+
+    def test_ergebnis_einer_probe(self):
+        def block(titel, tag, art="probeklausur"):
+            b = datetime(2027, 1, tag, 10, tzinfo=Z)
+            return lernplan.Block(f"202701{tag}-p-1", "p", "cp", art, titel, b, b + timedelta(minutes=90), 1, 1)
+
+        liste = []
+        self.assertIsNone(lernplan.ergebnis_erfragen(liste, block("Lernen", 12), None, date(2027, 1, 12)))
+        e = lernplan.ergebnis_erfragen(liste, block("Probeklausur", 12), "prozent", date(2027, 1, 12))
+        self.assertEqual(e["frage"], "Probeklausur: Wie viel Prozent der Punkte hattest du?")
+        self.assertIsNone(lernplan.ergebnis_erfragen(liste, block("Probeklausur", 12), "prozent", date(2027, 1, 12)))
+        self.assertEqual(lernplan.entscheidungen_heute(liste, date(2027, 1, 13)), [])  # fragt nicht noch einmal
+        self.assertEqual(lernplan.proben(liste, "cp"), [])
+        lernplan.beantworten(e, "60 bis 70 %", datetime(2027, 1, 12, 12, tzinfo=Z))
+        v = lernplan.ergebnis_erfragen(liste, block("Vortrag üben", 15), "vortrag", date(2027, 1, 15))
+        lernplan.beantworten(v, "9:30 bis 10:30", datetime(2027, 1, 15, 12, tzinfo=Z))
+        self.assertEqual(lernplan.proben(liste, "cp"), [("Probeklausur", date(2027, 1, 12), "60 bis 70 %", 0.65),
+                                                        ("Vortrag üben", date(2027, 1, 15), "9:30 bis 10:30", None)])
+        self.assertEqual(lernplan.proben(liste, "hs"), [])
+
     def test_antreten_nach_der_frist_nicht_mehr(self):
         lernplan.entscheidungen_ergaenzen(self.liste, self.p, {}, MONTAG)
         for e in self.liste:
@@ -254,6 +291,23 @@ class TestKonfliktMitPruefung(unittest.TestCase):
         lernplan.beantworten(neu[0], lernplan.SOMMER, datetime(2027, 1, 6, 8, tzinfo=Z))
         self.assertEqual(self.anlegen(liste, self.k), [])  # nach „Ins Sommersemester“ nie wieder
 
+    def test_je_modul_ein_konflikt_mit_der_summe(self):
+        liste = []
+        probe = lernplan.Konflikt("probe-hs", "hs", "Mündliche Probe", date(2027, 1, 20), 2, 2, 30)
+        neu = lernplan.konflikte_als_entscheidung(liste, [probe, self.k], MONTAG, {"hs": "Holzschutz"},
+                                                  lambda _k: self.hs)
+        self.assertEqual([(e["posten"], e["fehlstunden"]) for e in neu], [("lernen-hs", 28.0)])  # 27 h + 1 h
+        lernplan.beantworten(neu[0], lernplan.ANTRETEN_PASST, datetime(2027, 1, 5, 8, tzinfo=Z))
+        self.assertEqual(self.anlegen(liste, probe), [])  # der kleine Rest allein ist keine neue Entscheidung
+
+    def test_kleine_luecke_und_nach_der_abmeldefrist_keine_entscheidung(self):
+        klein = lernplan.Konflikt("lernen-hs", "hs", "Lernen", date(2027, 1, 26), 1, 27, 90)
+        self.assertEqual(self.anlegen([], klein), [])
+        self.assertEqual(self.anlegen([], heute=date(2027, 1, 22)), [])  # Abmeldefrist 21.01.
+        self.assertEqual(len(self.anlegen([], heute=date(2027, 1, 21))), 1)
+        ohne = lernplan.konflikte_als_entscheidung([], [klein], MONTAG, {}, lambda _k: None)
+        self.assertIn("Es fehlt 1 von 27 Blöcken, etwa 90 Minuten.", ohne[0]["frage"])
+
     def test_zurueckhalten_und_letzte_antwort_gilt(self):
         liste = [{"id": "nh", "status": "beantwortet", "antwort": "Ja, dabei", "beantwortet_am": "2026-12-28T08:00",
                   "wirkung": {"modul": "hs", "feld": "dabei", "werte": {"Ja, dabei": True}}}]
@@ -301,6 +355,23 @@ class TestPlaner(unittest.TestCase):
         self.assertEqual({b.posten for b in tag}, {"viel", "a", "b"})  # erst jeder Posten einmal, höchstens drei
         ohne = posten("viel", "hs", "lernen", 60, 6, frist="2027-01-05")
         self.assertEqual(len(self.plan([ohne]).tage[MONTAG]), 1)
+
+    def test_ziel_zieht_vor_und_wird_nachgeholt(self):
+        liste = [posten("lernen", "hs", "lernen", 60, 2, frist="2027-01-20"),
+                 posten("probe", "hs", "muendlich", 30, frist="2027-01-27", ziel="2027-01-05")]
+        self.assertEqual(self.plan(liste).tage[MONTAG][0].posten, "probe")
+        spaet = self.plan(liste, von=date(2027, 1, 11))  # Ziel vorbei: kommt sofort dran, kein Konflikt
+        self.assertEqual(spaet.tage[date(2027, 1, 11)][0].posten, "probe")
+        self.assertEqual(spaet.konflikte, [])
+
+    def test_spaeter_eingangstest_haelt_das_modul_nicht_auf(self):
+        liste = [posten("et-cp", "cp", "eingangstest", 30, frueheste="2026-12-28"),
+                 posten("vortrag", "cp", "vortrag", 30, frist="2027-01-26", ziel="2027-01-14"),
+                 posten("lernen-cp", "cp", "lernen", 60, 2, frist="2027-02-02")]
+        plan = self.plan(liste, von=date(2027, 1, 18))  # Ziel 14.01. verpasst, Test noch offen
+        self.assertEqual([b.posten for b in plan.tage[date(2027, 1, 18)]], ["et-cp", "vortrag", "lernen-cp"])
+        plan = self.plan([liste[0], liste[2]], von=date(2027, 1, 28))  # sogar nach dem Vortrag am 27.01.
+        self.assertIn("et-cp", [b.posten for t in plan.tage.values() for b in t])
 
     def test_puffer_bleibt_frei_und_nichts_wird_gequetscht(self):
         # Dienstag: 150 Minuten frei, mit 20 % Puffer 120 Minuten nutzbar

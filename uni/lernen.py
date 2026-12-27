@@ -3,7 +3,8 @@
 Ein Dienst, ein Timer (alle 15 Minuten), ein Einstieg. Die Zentrale startet den Dienst auch nach jedem Klick.
 Jeder Lauf verarbeitet erst Jans Klicks und Antworten (Aufträge mit dienst "uni-lernen"), dann den Zeitschritt:
 1. Morgenschleife (woche.json "morgen", Vorgabe 7:30): Tagesplan mit höchstens drei Blöcken, Knopf je Block, die
-   Blöcke als eine Kalenderdatei, Blätter als Anhang; dazu genau eine Entscheidung des Tages als eigene Meldung.
+   Blöcke als eine Kalenderdatei, Blätter als Anhang; dazu höchstens eine Entscheidung des Tages als eigene Meldung
+   (Fragen mit Abmeldefrist kommen an ihrem Tag immer).
 2. Kartenabfrage zu den Abfragezeiten (Vorgabe 12:30 und 18 Uhr, je höchstens 15 Minuten) über alle Module aus
    woche.json, nur wenn kein Kalendertermin läuft (abfrage.py).
 3. Einladung zum Eingangstest, wenn ein geplanter Testblock beginnt (eingangstest.py). Start per Knopf.
@@ -122,9 +123,14 @@ class Lauf:
         return [m for m in self.woche.abfrage_module if self.dabei(m) and (self.lernen / m / "karten.json").exists()]
 
     def belegt(self) -> bool:
+        """Läuft gerade ein Termin oder eine Prüfung? Dann keine Karten und keine Einladung."""
         if self._belegt_wert is None:
-            self._belegt_wert = self._belegt(self.jetzt)
+            self._belegt_wert = any(a <= self.jetzt < b for a, b in self.pruefungszeiten()) or self._belegt(self.jetzt)
         return self._belegt_wert
+
+    def pruefungszeiten(self) -> list[tuple[datetime, datetime]]:
+        """Zeiten der Prüfungen, die dabei sind."""
+        return lernplan.pruefungszeiten({m: p for m, p in self.pruefungen.items() if self.dabei(m)})
 
     def senden(self, n: Nachricht | None, art: str | None = None, daten: dict | None = None) -> str | None:
         """Meldung ablegen (die Zentrale schickt sie). Mit Knöpfen wird sie für das Klick-Routing gemerkt."""
@@ -161,14 +167,22 @@ class Lauf:
             "konflikte": [k.__dict__ | {"frist": k.frist.isoformat()} for k in konflikte] or alt.get("konflikte", []),
             "eingeladen": eingeladen if eingeladen is not None else alt.get("eingeladen", [])})
 
-    def posten_aktiv(self, p: dict) -> bool:
-        return self.dabei(p["modul"]) and not (p.get("pruefung") and
-                                               lernplan.abgemeldet(self.entscheidungen, p["pruefung"]))
+    def posten_aktiv(self, p: dict, tag: date | None = None) -> bool:
+        """Steht der Posten ab tag (Vorgabe heute) noch an? Nicht bei verschobenem Modul, nach dem Abmelden und nach
+        der Prüfung, für die er da ist (ohne Feld pruefung: nach allen Prüfungen des Moduls, Schreiben läuft weiter)."""
+        if not self.dabei(p["modul"]):
+            return False
+        if p.get("pruefung"):
+            if lernplan.abgemeldet(self.entscheidungen, p["pruefung"]):
+                return False
+            fuer = [x for x in [self.pruefung(p["pruefung"])] if x]
+        else:
+            fuer = [] if p.get("art") == "schreiben" else self.pruefungen.get(p["modul"], [])
+        return not fuer or not all(x.beginn and x.beginn.date() < (tag or self.heute) for x in fuer)
 
     def belegte_zeiten(self, von: date, hinweise: list[str]) -> list[tuple[datetime, datetime]]:
         beginn = datetime.combine(von, datetime.min.time(), ZONE)
-        belegt = lernplan.pruefungszeiten({m: p for m, p in self.pruefungen.items() if self.dabei(m)}) \
-            + lernplan.abfragezeiten(self.woche, von)
+        belegt = self.pruefungszeiten() + lernplan.abfragezeiten(self.woche, von)
         try:
             belegt += [(t.beginn, t.ende) for t in self._termine(beginn, beginn + timedelta(days=lernplan.HORIZONT_TAGE))
                        if not t.ganztags]
@@ -189,7 +203,8 @@ class Lauf:
         """Plan ab tag neu rechnen; schon erledigte Blöcke des Tages bleiben stehen. Gibt (Blöcke des Tages,
         Konflikte, Hinweise) zurück und schreibt den Tag nach data/lernen/plaene/."""
         hinweise: list[str] = list(self.hinweise)
-        offene = lernplan.einheiten(self.arbeit.get("posten", []), self.stand, self.posten_aktiv, self.pruefungen)
+        offene = lernplan.einheiten(self.arbeit.get("posten", []), self.stand, lambda p: self.posten_aktiv(p, tag),
+                                    self.pruefungen)
         plan = lernplan.planen(tag, self.woche, offene, self.belegte_zeiten(tag, hinweise), jetzt=ab)
         erledigt = [b for b in self.plan_laden(tag) if b.status == "erledigt"]
         neu = plan.tage.get(tag, [])[: max(0, self.woche.max_bloecke - len(erledigt))]
@@ -303,9 +318,9 @@ class Lauf:
                     break
                 tag += timedelta(days=1)
         lernplan.entscheidungen_ergaenzen(self.entscheidungen, self.pruefungen, self.namen, self.heute)
-        for e in self.entscheidungen:  # Modul nicht dabei: kein Entscheidungstag, kein Konflikt mehr
-            if e.get("art") in ("antreten", "konflikt") and e.get("status") == "offen" \
-                    and not self.dabei(e.get("modul", "")):
+        for e in self.entscheidungen:  # Modul nicht dabei oder Abmeldefrist vorbei: nichts mehr zu entscheiden
+            if e.get("status") == "offen" and (lernplan.abgelaufen(e, self.heute) or (
+                    e.get("art") in ("antreten", "konflikt") and not self.dabei(e.get("modul", "")))):
                 e["status"] = "entfallen"
         bloecke, konflikte, hinweise = self.plan_bauen(tag, self.jetzt if tag == self.heute else None)
         lernplan.konflikte_als_entscheidung(self.entscheidungen, konflikte, self.heute, self.kurz,
@@ -317,27 +332,29 @@ class Lauf:
         if bloecke:
             dateien.append(self.relativ(self.ics_schreiben(tag, bloecke)))
         gestern = schleifen.karten_heute({m: self.modul(m) for m in self.kartenmodule()}, tag - timedelta(days=1))
-        e = lernplan.dringendste(self.entscheidungen, self.heute)
+        frei = self.heute.weekday() >= 5 or self.heute in self.woche.frei
+        vorlegen = lernplan.entscheidungen_heute(self.entscheidungen, self.heute, frei and not probe)
         anstehend = self.anstehend(tag)
         # Tag ohne Lernfenster (z. B. Montag, Wochenende, Feiertag): Plan nur, wenn eine Prüfung ansteht
         if probe or bloecke or self.woche.lerntag(tag) or anstehend:
             n, zuordnung = schleifen.morgen_nachricht(tag, self.heute, bloecke, self.namen, self.kurz, gestern,
-                                                      e is not None, self.woche, hinweise, dateien,
+                                                      len(vorlegen), self.woche, hinweise, dateien,
                                                       self.abfragezeiten(tag), anstehend)
             self.senden(n, "plan", {"datum": tag.isoformat(), "knoepfe": zuordnung})
-        if e is not None:
+        for e in vorlegen:
             self.entscheidung_senden(e)
             if not probe:
                 lernplan.als_gezeigt(e, self.heute)
         schleifen.herzschlag(self.herz, "morgen", self.jetzt, probe=probe)
-        logger.info("Morgen%s: %d Blöcke, Entscheidung %s", " (Probe)" if probe else "", len(bloecke),
-                    e["id"] if e else "-")
+        logger.info("Morgen%s: %d Blöcke, Entscheidungen: %s", " (Probe)" if probe else "", len(bloecke),
+                    ", ".join(e["id"] for e in vorlegen) or "keine")
 
     def entscheidung_senden(self, e: dict) -> None:
         p = self.pruefung(e.get("pruefung"))
         messung = self.messung(p.modul) if p else None
         ziel = lernplan.schwelle(p, self.entscheidungen) if p else None
-        n = schleifen.entscheidung_nachricht(e, self.heute, p, messung, ziel, self.namen)
+        proben = lernplan.proben(self.entscheidungen, p.modul) if p else []
+        n = schleifen.entscheidung_nachricht(e, self.heute, p, messung, ziel, self.namen, proben)
         self.senden(n, "entscheidung", {"id": e["id"]})
         e["zuletzt_gezeigt"] = self.heute.isoformat()
 
@@ -559,6 +576,10 @@ class Lauf:
         bloecke = self.plan_laden(tag)
         n, zuordnung = schleifen.block_nachricht(block, bloecke, self.kurz, self.wartet(), self.naechstes())
         self.senden(n, "plan", {"datum": tag.isoformat(), "knoepfe": zuordnung})
+        frage = lernplan.ergebnis_erfragen(self.entscheidungen, block, (self.posten(block.posten) or {}).get("ergebnis"),
+                                           self.heute)
+        if frage:
+            self.entscheidung_senden(frage)
         return "Block erledigt"
 
     def _entscheidung_klick(self, eid: str, text: str) -> str:

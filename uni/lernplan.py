@@ -40,12 +40,17 @@ arbeit.json – Arbeitsliste für den Planer
                                                            # Thema (schwächste aus dem letzten Eingangstest zuerst)
        "titel": "Vortrag üben", "minuten": 20, "anzahl": 3,  # anzahl Einheiten zu je minuten
        "frist": "2027-01-25" | null, "frueheste": "2026-12-28" | null, "abhaengig_von": ["posten-id"],
+       "ziel": "2027-01-15" | null,                        # optional: soll bis dahin fertig sein (z. B. Probe vor dem
+                                                           # Entscheidungstag). Zählt nur für die Reihenfolge, danach
+                                                           # rückt der Posten nach; Konflikt erst an der frist
        "link": "https://..." | null | false,               # null: Portal (Üben bzw. Modulseite), false: kein Link
        "notiz": "..." | null,                              # Satz für Jan, steht beim Block (z. B. „Gliederung …“)
        "blatt": "data/lernen/<modul>/blaetter/x.pdf" | null, # geht als Anhang mit dem Tagesplan
        "pruefung": "<prüfungs-id>" | null,                 # nach „Abmelden“ für diese Prüfung nicht mehr geplant
        "am_tag": 2,                                        # optional (Vorgabe 1): so viele Einheiten an einem Tag,
                                                            # die zweite nur in Zeit, die sonst frei bliebe
+       "ergebnis": "prozent|rubrik|vortrag",               # optional: nach „Erledigt“ fragt uni nach dem Ergebnis
+                                                           # der Probe (ERGEBNISSE), es steht am Entscheidungstag
        "taeglich": false}]}                                # taeglich: läuft über die Abfragezeiten, kein Block
 
 arbeit_stand.json – Fortschritt (schreibt lernen.py)
@@ -53,7 +58,7 @@ arbeit_stand.json – Fortschritt (schreibt lernen.py)
 
 entscheidungen.json – offene Fragen an Jan (lernen.py ergänzt Entscheidungstage und Konflikte)
   {"entscheidungen": [{
-       "id": "nachhaltigkeit-dabei", "art": "frage|antreten|konflikt", "frage": "...",
+       "id": "nachhaltigkeit-dabei", "art": "frage|antreten|konflikt|ergebnis", "frage": "...",
        "knoepfe": ["Ja, dabei", "Nein, später"], "frist": "2027-02-02" | null, "zeigen_ab": "2026-12-28",
        "wirkung": {"modul": "nachhaltigkeit" | null, "feld": "dabei|schwelle|...", "werte": {"Ja, dabei": true}},
        "modul": ..., "pruefung": ..., "posten": ...,       # je nach art
@@ -63,13 +68,17 @@ entscheidungen.json – offene Fragen an Jan (lernen.py ergänzt Entscheidungsta
   zeigen_ab auf morgen. Die Knöpfe der Nachricht wirken weiter, bis Jan antwortet. Mit "am_fristtag": true kommt sie
   am Tag der Frist noch einmal (nur „Hast du dich in emma abgemeldet?“, siehe abmeldung_nachfragen: sonst droht 5,0).
   „Abmelden“ am Entscheidungstag nimmt das ganze Modul aus dem Plan (emma führt eine Anmeldung je Modul).
+  Fragen mit Abmeldefrist (antreten, abgemeldet?) kommen an ihrem Tag immer, auch mehrere; sonst höchstens eine
+  Entscheidung am Tag (entscheidungen_heute). Konflikte mit Prüfung gibt es je Modul höchstens einen, erst ab
+  MIN_FEHLSTUNDEN und nur vor der Abmeldefrist: Danach gibt es nichts mehr zu entscheiden, der Abend nennt sie weiter.
 
 Planer (planen): Blöcke je Tag aus den Lernfenstern minus belegter Zeiten (Kalender, Schichten, Prüfungen), höchstens
 max_bloecke, puffer der freien Zeit bleibt frei, je Posten eine Einheit am Tag (mehr nur mit am_tag, in Zeit, die
 kein anderer Posten braucht). Reihenfolge nach der
-wirksamen Frist (eigene Frist, sonst die früheste der abhängigen Posten, sonst Prüfungsbeginn des Moduls minus 1 Tag).
-Eingangstests kommen vor allem anderen desselben Moduls. Was nicht vor die Frist passt, wird nicht gequetscht,
-sondern kommt als Konflikt zurück.
+wirksamen Frist (eigene Frist, sonst die früheste der abhängigen Posten, sonst Prüfungsbeginn des Moduls minus 1 Tag),
+ein ziel zieht vor. Eingangstests kommen vor allem anderen desselben Moduls und haben selbst nur ein Ziel: Auch ein
+später Test kommt noch in den Plan, sonst stünde das Modul still. Was nicht vor die Frist passt, wird nicht
+gequetscht, sondern kommt als Konflikt zurück.
 """
 
 import json
@@ -98,6 +107,15 @@ ABGEMELDET = "Abgemeldet"  # Antwort auf die Nachfrage, ob die Abmeldung in emma
 PRUEFUNGSARTEN = ("lernen", "muendlich", "vortrag", "probeklausur")  # hängen ohne Feld pruefung am Modul
 VORLEGEN_TAGE = 10       # Konflikt vor dem Eingangstest nur, wenn die Abmeldefrist näher ist
 AENDERUNG = 0.5          # „Antreten mit dem, was passt“ gilt, bis sich die Fehlstunden um mehr als 50 % ändern
+MIN_FEHLSTUNDEN = 4      # fehlt einem Modul weniger, ist das keine Entscheidung über die Prüfung wert
+# Ergebnis einer Probe: Frage und Knöpfe mit Wert (Anteil bzw. zu kurz, passt, zu lang)
+PROZENT = {"unter 50 %": 0.4, "50 bis 60 %": 0.55, "60 bis 70 %": 0.65, "70 bis 80 %": 0.75, "über 80 %": 0.9}
+ERGEBNISSE = {
+    "prozent": ("Wie viel Prozent der Punkte hattest du?", PROZENT),
+    "rubrik": ("Wie viel der Rubrik hast du erfüllt?", PROZENT),
+    "vortrag": ("Wie lang war dein Vortrag? Ziel sind 10 Minuten.",
+                {"unter 9:30": -1, "9:30 bis 10:30": 0, "über 10:30": 1}),
+}
 
 
 class PlanFehler(Exception):
@@ -321,6 +339,28 @@ def entscheidungen_ergaenzen(entscheidungen: list[dict], pruefungen: dict[str, l
     return neu
 
 
+def ergebnis_erfragen(entscheidungen: list[dict], block: "Block", art: str | None, heute: date) -> dict | None:
+    """Nach einer erledigten Probe nach dem Ergebnis fragen (einmal je Block). None: Posten ohne Feld ergebnis."""
+    eid = f"ergebnis-{block.id}"
+    if art not in ERGEBNISSE or any(e["id"] == eid for e in entscheidungen):
+        return None
+    frage, stufen = ERGEBNISSE[art]
+    e = {"id": eid, "art": "ergebnis", "modul": block.modul, "posten": block.posten, "titel": block.titel,
+         "ergebnis": art, "frage": f"{block.titel}: {frage}", "knoepfe": list(stufen), "frist": None,
+         "zeigen_ab": heute.isoformat(), "gezeigt": [heute.isoformat()], "zuletzt_gezeigt": heute.isoformat(),
+         "status": "offen", "antwort": None, "beantwortet_am": None, "quelle": "nach dem erledigten Block"}
+    entscheidungen.append(e)
+    return e
+
+
+def proben(entscheidungen: list[dict], modul: str) -> list[tuple[str, date, str, float | None]]:
+    """Ergebnisse der Proben eines Moduls, älteste zuerst: (Titel, Tag, Antwort, Anteil oder None beim Vortrag)."""
+    treffer = [e for e in entscheidungen if e.get("art") == "ergebnis" and e.get("modul") == modul
+               and e.get("status") == "beantwortet"]
+    treffer.sort(key=lambda e: (e["gezeigt"][0], entscheidungen.index(e)))
+    return [(e["titel"], datum(e["gezeigt"][0]), e["antwort"], PROZENT.get(e["antwort"])) for e in treffer]
+
+
 def abmeldung_nachfragen(entscheidungen: list[dict], modul: str, name: str, frist: date | None, heute: date,
                          zeigen_ab: date | None = None, quelle: str = "") -> dict | None:
     """Nachfrage anlegen, ob Jan sich in emma abgemeldet hat: ab morgen (oder zeigen_ab), am Tag der Frist noch einmal.
@@ -346,29 +386,40 @@ def konflikte_als_entscheidung(entscheidungen: list[dict], konflikte: list["Konf
     pruefung_von(k): Prüfung, an der der Posten hängt (None: keine). Dann heißen die Knöpfe „Ins Sommersemester“,
     „Antreten mit dem, was passt“, „Morgen nochmal“, sonst „Nach der Frist planen“, „Weglassen“.
     vorlegen(k, pruefung): False hält den Konflikt zurück (z. B. vor dem Eingangstest des Moduls).
-    Je Posten höchstens eine offene Entscheidung. Nach „Antreten mit dem, was passt“ erst wieder, wenn sich die
-    Fehlstunden um mehr als AENDERUNG geändert haben; nach anderen Antworten nie wieder."""
+    Je Posten höchstens eine offene Entscheidung, bei Konflikten mit Prüfung je Modul: Entschieden wird über die
+    Prüfung, nicht über einen Übungsblock. Gezeigt wird der größte Posten, fehlstunden ist die Summe des Moduls. Nach
+    „Antreten mit dem, was passt“ erst wieder, wenn sie sich um mehr als AENDERUNG geändert hat; nach anderen
+    Antworten nie wieder."""
     kurz = kurz or {}
     neu = []
-    for k in konflikte:
-        p = pruefung_von(k) if pruefung_von else None
+    mit_pruefung = {id(k): pruefung_von(k) if pruefung_von else None for k in konflikte}
+    summe: dict[str, float] = {}
+    for k in {k.posten: k for k in konflikte if mit_pruefung[id(k)]}.values():
+        summe[k.modul] = summe.get(k.modul, 0) + k.fehlstunden
+    for k in sorted(konflikte, key=lambda k: -k.fehlstunden):
+        p = mit_pruefung[id(k)]
         if vorlegen and not vorlegen(k, p):
             continue
-        frueher = [e for e in entscheidungen + neu if e.get("art") == "konflikt" and e.get("posten") == k.posten]
+        fehlstunden = summe[k.modul] if p else k.fehlstunden
+        if p and (fehlstunden < MIN_FEHLSTUNDEN or (p.abmeldefrist and p.abmeldefrist < heute)):
+            continue
+        frueher = [e for e in entscheidungen + neu if e.get("art") == "konflikt"
+                   and (e.get("posten") == k.posten or (p and e.get("pruefung") and e.get("modul") == k.modul))]
         if frueher:
             letzte = frueher[-1]
             if letzte.get("status") == "offen" or letzte.get("antwort") != ANTRETEN_PASST:
                 continue
             alt = float(letzte.get("fehlstunden") or 0)
-            if alt and abs(k.fehlstunden - alt) / alt <= AENDERUNG:
+            if alt and abs(fehlstunden - alt) / alt <= AENDERUNG:
                 continue
         eid = f"konflikt-{k.posten}" + (f"-{len(frueher) + 1}" if frueher else "")
         frage = (f"„{k.titel} {kurz.get(k.modul, k.modul)}“ passt nicht mehr vor den {k.frist:%d.%m.} "
                  + ("Er ist noch nicht erledigt." if k.anzahl == 1 else
-                    f"Es fehlen {k.offen} von {k.anzahl} Blöcken, etwa {stunden_text(k.fehlstunden)}."))
+                    f"Es {'fehlt' if k.offen == 1 else 'fehlen'} {k.offen} von {k.anzahl} Blöcken, "
+                    f"etwa {stunden_text(k.fehlstunden)}."))
         eintrag = {"id": eid, "art": "konflikt", "posten": k.posten, "modul": k.modul, "frage": frage,
                    "knoepfe": [NACH_FRIST, WEGLASSEN], "frist": k.frist.isoformat(), "posten_frist": k.frist.isoformat(),
-                   "fehlstunden": round(k.fehlstunden, 1), "zeigen_ab": heute.isoformat(), "status": "offen",
+                   "fehlstunden": round(fehlstunden, 1), "zeigen_ab": heute.isoformat(), "status": "offen",
                    "antwort": None, "beantwortet_am": None, "gezeigt": [], "quelle": "Planer"}
         if p is not None:
             eintrag.update(knoepfe=[SOMMER, ANTRETEN_PASST, MORGEN_NOCHMAL], pruefung=p.id,
@@ -393,15 +444,28 @@ def konflikt_knoepfe(e: dict, heute: date) -> list[str]:
     return knoepfe
 
 
-def dringendste(entscheidungen: list[dict], heute: date) -> dict | None:
-    """Die offene Entscheidung für die Morgenschleife: fällig ab heute, noch nicht gezeigt, früheste Frist zuerst."""
+def mit_abmeldefrist(e: dict) -> bool:
+    """Entscheidungstag oder Nachfrage „abgemeldet?“: Nach der Frist ist es zu spät, also kein Aufschub."""
+    return e.get("art") == "antreten" or bool(e.get("am_fristtag"))
+
+
+def abgelaufen(e: dict, heute: date) -> bool:
+    return mit_abmeldefrist(e) and bool(datum(e.get("frist"))) and datum(e["frist"]) < heute
+
+
+def entscheidungen_heute(entscheidungen: list[dict], heute: date, frei: bool = False) -> list[dict]:
+    """Was die Morgenschleife heute vorlegt: fällig, noch nicht gezeigt. Alle Fragen mit Abmeldefrist, sonst die eine
+    mit der frühesten Frist. An freien Tagen (Wochenende, Feiertag) nur die mit Abmeldefrist."""
     kandidaten = [e for e in entscheidungen if e.get("status") == "offen"
                   and datum(e.get("zeigen_ab") or heute.isoformat()) <= heute
-                  and (e.get("zeigen_ab") or "") not in e.get("gezeigt", [])
-                  and not (e.get("art") == "antreten" and datum(e.get("frist")) and datum(e["frist"]) < heute)]
-    if not kandidaten:
-        return None
-    return min(kandidaten, key=lambda e: (e.get("frist") or "9999", entscheidungen.index(e)))
+                  and (e.get("zeigen_ab") or "") not in e.get("gezeigt", []) and not abgelaufen(e, heute)]
+    kandidaten.sort(key=lambda e: (e.get("frist") or "9999", entscheidungen.index(e)))
+    return [e for e in kandidaten if mit_abmeldefrist(e)] or ([] if frei else kandidaten[:1])
+
+
+def dringendste(entscheidungen: list[dict], heute: date) -> dict | None:
+    """Die erste Entscheidung für heute (siehe entscheidungen_heute)."""
+    return next(iter(entscheidungen_heute(entscheidungen, heute)), None)
 
 
 def als_gezeigt(e: dict, heute: date) -> None:
@@ -445,6 +509,12 @@ class Einheit:
     ohne_frist: bool = False  # nach der Frist eingeplant (Jans Entscheidung): keine Frist mehr ableiten
     notiz: str | None = None
     am_tag: int = 1           # höchstens so viele Einheiten des Postens an einem Tag
+    ziel: date | None = None  # soll bis dahin fertig sein (nur Reihenfolge)
+
+    @property
+    def rang(self) -> date:
+        """Reihenfolge im Plan: das frühere von Ziel und Frist."""
+        return min(x for x in (self.ziel, self.frist, date.max) if x)
 
 
 @dataclass
@@ -520,7 +590,8 @@ def einheiten(posten: list[dict], stand: dict, aktiv, pruefungen: dict[str, list
             ergebnis.append(Einheit(p["id"], p["modul"], p["art"], p.get("titel", p["id"]), int(p["minuten"]), nr,
                                     anzahl, frist, datum(p.get("frueheste")), list(p.get("abhaengig_von", [])),
                                     link_fuer(p["modul"], p["art"], p.get("link")), p.get("blatt"),
-                                    p["id"] in nach_frist, p.get("notiz"), int(p.get("am_tag") or 1)))
+                                    p["id"] in nach_frist, p.get("notiz"), int(p.get("am_tag") or 1),
+                                    None if p["id"] in nach_frist else datum(p.get("ziel"))))
     _abhaengigkeiten_ergaenzen(ergebnis, posten, stand)
     _fristen_wirksam(ergebnis, pruefungen)
     return ergebnis
@@ -538,17 +609,23 @@ def _abhaengigkeiten_ergaenzen(einheiten_: list[Einheit], posten: list[dict], st
 
 
 def _fristen_wirksam(einheiten_: list[Einheit], pruefungen: dict[str, list[Pruefung]]) -> None:
-    """Ohne eigene Frist: früheste Frist der abhängigen Posten, sonst Tag vor der ersten Prüfung des Moduls."""
+    """Ohne eigene Frist: früheste Frist der abhängigen Posten, sonst Tag vor der ersten Prüfung des Moduls. Beim
+    Eingangstest ist das nur ein Ziel. Worauf andere warten, das rückt mit ihnen vor (Ziel)."""
     for _ in range(len(einheiten_)):  # Ketten auflösen
         geaendert = False
         for e in einheiten_:
-            if e.frist or e.ohne_frist:
+            if e.ohne_frist:
                 continue
-            abh = [x.frist for x in einheiten_ if e.posten in x.abhaengig_von and x.frist]
+            wartende = [x for x in einheiten_ if e.posten in x.abhaengig_von]
             erste = [p.beginn.date() - timedelta(days=1) for p in pruefungen.get(e.modul, []) if p.beginn]
-            kandidaten = abh + erste
-            if kandidaten:
-                e.frist = min(kandidaten)
+            if not e.frist and e.art != "eingangstest":
+                kandidaten = [x.frist for x in wartende if x.frist] + erste
+                if kandidaten:
+                    e.frist = min(kandidaten)
+                    geaendert = True
+            vor = min([x.rang for x in wartende] + (erste if e.art == "eingangstest" else []), default=date.max)
+            if vor < e.rang:
+                e.ziel = vor
                 geaendert = True
         if not geaendert:
             break
@@ -586,7 +663,7 @@ def planen(von: date, woche: Woche, offene: list[Einheit], belegt: list[tuple[da
            jetzt: datetime | None = None, bis: date | None = None) -> Plan:
     """Blöcke je Tag ab von (reine Funktion). jetzt: am ersten Tag erst danach planen."""
     plan = Plan()
-    rest = sorted(offene, key=lambda e: (e.frist or date.max, e.posten, e.nr))
+    rest = sorted(offene, key=lambda e: (e.rang, e.posten, e.nr))
     fertig_bis: dict[str, datetime] = {}       # Posten -> Ende der letzten geplanten Einheit
     offen_je_posten: dict[str, int] = {}
     for e in rest:
@@ -751,8 +828,8 @@ def link_fuer(modul: str, art: str, link: str | bool | None) -> str | None:
 
 
 def stunden_text(stunden: float) -> str:
-    """Dauer in Worten: unter anderthalb Stunden in Minuten, sonst gerundete Stunden."""
-    if stunden < 1.5:
+    """Dauer in Worten: bis anderthalb Stunden in Minuten, sonst gerundete Stunden."""
+    if stunden <= 1.5:
         return f"{round(stunden * 60)} Minuten"
     return f"{round(stunden)} Stunden"
 
