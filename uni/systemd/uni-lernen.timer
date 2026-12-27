@@ -1,6 +1,6 @@
 # Aktivieren: systemctl --user enable --now uni-lernen.timer
 [Unit]
-Description=Lernabfrage für Agent uni alle 15 Minuten
+Description=Lernschleifen für Agent uni alle 15 Minuten
 
 [Timer]
 OnCalendar=*:0/15

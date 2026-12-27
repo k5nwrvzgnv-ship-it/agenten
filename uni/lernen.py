@@ -1,111 +1,537 @@
-"""Dienst uni-lernen: tägliche Abfrage fälliger Karten über Telegram, ohne Claude.
+"""Dienst uni-lernen: tägliche Lernschleifen der Prüfungsphase über Telegram, ohne Claude.
 
-Läuft per Timer alle 15 Minuten und nach jedem Klick (die Zentrale startet uni-lernen.service).
-Ablauf einer Abfrage (Zustand in data/lernen/sitzung.json):
-1. Ab START_STUNDE, wenn gerade kein Termin im Kalender läuft: Auswahl aus dem Lernermodell
-   (höchstens ca. 10 Minuten, fällige vor neuen, über Themen gemischt), erste Frage mit
-   [Antwort zeigen] [Später]. Jan kann auch per Antwort auf die Nachricht selbst antworten.
-2. Antwort mit Quelle und [Nochmal] [Schwer] [Gut] [Leicht]; die Bewertung geht ins FSRS-Modell.
-   "Nochmal" stellt die Karte am Ende der Abfrage einmal neu.
-3. Nach der letzten Karte eine kurze Bilanz. "Später" fragt nach PAUSE erneut (bis ENDE_STUNDE).
-Nur Klicks und Antworten auf die zuletzt gesendete Meldung zählen, ältere werden ignoriert.
+Ein Dienst, ein Timer (alle 15 Minuten), ein Einstieg. Die Zentrale startet den Dienst auch nach jedem Klick.
+Jeder Lauf verarbeitet erst Jans Klicks und Antworten (Aufträge mit dienst "uni-lernen"), dann den Zeitschritt:
+1. Morgenschleife (woche.json "morgen", Vorgabe 7:30): Tagesplan mit höchstens drei Blöcken, Knopf je Block, die
+   Blöcke als eine Kalenderdatei, Blätter als Anhang; dazu genau eine Entscheidung des Tages als eigene Meldung.
+2. Kartenabfrage zu den Abfragezeiten (Vorgabe 12:30 und 18 Uhr, je höchstens 15 Minuten) über alle Module aus
+   woche.json, nur wenn kein Kalendertermin läuft (abfrage.py).
+3. Einladung zum Eingangstest, wenn ein geplanter Testblock beginnt (eingangstest.py). Start per Knopf.
+4. Abendschleife (Vorgabe 20:30): Rückblick aus den Daten, Plan für morgen, offene Entscheidungen und Entwürfe.
+Formate der Dateien: lernplan.py (woche, pruefungen, arbeit, entscheidungen), schleifen.py (Herzschlag, Zuordnung).
+
+Klick-Routing: data/lernen/meldungen.json ordnet jede Meldung mit Knöpfen ihrem Zweck zu (Plan, Entscheidung,
+Einladung, Abfrage, Test). Für Abfrage und Test zählt nur die zuletzt gesendete Meldung der laufenden Sitzung.
+Es läuft höchstens eine Sitzung (sitzung.json "aktiv"); ein Teststart während einer Abfrage parkt sie ("geparkt"),
+nach dem Test geht die Abfrage weiter.
+
+Probe für die Abnahme: lernen.py --probe morgen|abfrage|abend|test schickt die Nachricht sofort mit echten Daten.
+Proben zählen nicht als Herzschlag der Schleife und verbrauchen die Entscheidung des Tages nicht.
 """
 
+import argparse
 import fcntl
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from agentkit import auftraege, kalender, log, meldungen
+from agentkit import auftraege, freigabe, kalender, log, meldungen
 
+import abfrage
+import eingangstest
 import lernmodell
+import lernplan
+import schleifen
+from lerntexte import Nachricht
 
 AGENT = "uni"
 DIENST = "uni-lernen"
 HIER = Path(__file__).resolve().parent
 LERNEN = HIER / "data" / "lernen"
-SITZUNG = LERNEN / "sitzung.json"
-MODULE = ("holzschutz",)  # Pilot; weitere Module kommen hier dazu
+SCHICHTPLAN = HIER.parent / "Schichtplan Welle" / "data" / "schichtplan.db"
 ZONE = ZoneInfo("Europe/Berlin")
-START_STUNDE, ENDE_STUNDE = 18, 22
-PAUSE = timedelta(hours=1)
+TEST_LIEGT = timedelta(minutes=60)  # so lange nach Beginn wird ein liegen gebliebener Test beendet
+PROBEN = ("morgen", "abfrage", "abend", "test")
 logger = log.hole_logger(HIER, DIENST)
 
-ZEIGEN, SPAETER = "Antwort zeigen", "Später"
-FRAGE_KNOEPFE = [[ZEIGEN, SPAETER]]
-BEWERTEN_KNOEPFE = [list(lernmodell.BEWERTUNGEN)]
 
+class Lauf:
+    """Alles, was ein Lauf liest und schreibt. speichern() schreibt die geänderten Dateien zurück.
 
-@dataclass
-class Nachricht:
-    text: str
-    knoepfe: list[list[str]] = field(default_factory=list)
-    dateien: list[str] = field(default_factory=list)
+    belegt(jetzt) fragt, ob gerade ein Termin läuft; termine(von, bis) liefert Kalendertermine für den Planer;
+    melden ist meldungen.melden (Tests ersetzen alle drei, damit nichts nach außen geht)."""
 
+    def __init__(self, lernen: Path, jetzt: datetime, belegt=None, termine=None, melden=None, entwuerfe=None,
+                 schichtplan: Path | None = None):
+        self.lernen, self.jetzt = Path(lernen), jetzt
+        roh = lernplan.lies(self.lernen / "woche.json", None)
+        if roh is None:
+            raise lernplan.PlanFehler("woche.json fehlt")
+        self.woche = lernplan.woche_laden(roh)
+        self.pruefungen_roh = lernplan.lies(self.lernen / "pruefungen.json", {"module": {}})
+        self.pruefungen = lernplan.pruefungen_laden(self.pruefungen_roh)
+        self.e_datei = lernplan.lies(self.lernen / "entscheidungen.json", {"entscheidungen": []})
+        self.entscheidungen = self.e_datei.setdefault("entscheidungen", [])
+        self.arbeit = lernplan.lies(self.lernen / "arbeit.json", {"posten": []})
+        self.stand = lernplan.lies(self.lernen / "arbeit_stand.json", {})
+        for k, leer in (("erledigt", {}), ("weggelassen", []), ("nach_frist", [])):
+            self.stand.setdefault(k, leer)
+        self.sitzung = lernplan.lies(self.lernen / "sitzung.json", {})
+        if "aktiv" not in self.sitzung:  # leer oder altes Format (eine Abfrage ohne Hülle): neu beginnen
+            self.sitzung = {"aktiv": None, "geparkt": None}
+        self.zuordnung = lernplan.lies(self.lernen / "meldungen.json", {"meldungen": {}})
+        self.herz = lernplan.lies(self.lernen / "schleifen.json", {"tage": {}, "proben": []})
+        module = self.pruefungen_roh.get("module", {})
+        self.namen = {m: v.get("name", m) for m, v in module.items()}
+        self.kurz = {m: v.get("kurz", self.namen[m]) for m, v in module.items()}
+        self._belegt, self._termine = belegt or _belegt, termine or kalender.termine
+        self._melden = melden or meldungen.melden
+        self._entwuerfe = entwuerfe or _entwuerfe
+        self.schichtplan = schichtplan or SCHICHTPLAN
+        self._module: dict[str, lernmodell.Modul] = {}
+        self._belegt_wert: bool | None = None
 
-def _frage(s: dict, m: lernmodell.Modul) -> Nachricht:
-    k = m.karten[s["warteschlange"][0]]
-    gesamt = s["erledigt"] + len(s["warteschlange"])
-    titel = m.themen.get(k["thema"], {}).get("titel", k["thema"])
-    kopf = ""
-    if s["erledigt"] == 0 and s["phase"] != "pause":
-        minuten = max(1, round(gesamt * lernmodell.SEKUNDEN_PRO_KARTE / 60))
-        kopf = f"Wiederholung heute: {gesamt} Karten, ca. {minuten} Minuten.\n\n"
-    s["phase"] = "frage"
-    text = (f"{kopf}Karte {s['erledigt'] + 1}/{gesamt} · {titel} (Wichtigkeit {m.score(k['thema'])}/5)\n\n"
-            f"{k['frage']}\n\nErst selbst antworten (im Kopf oder als Antwort auf diese Nachricht), dann aufdecken.")
-    return Nachricht(text, FRAGE_KNOEPFE, [k["bild"]] if k.get("bild") else [])
+    # ---------- Hilfen ----------
 
+    @property
+    def heute(self) -> date:
+        return self.jetzt.date()
 
-def _bilanz(s: dict) -> Nachricht:
-    s["phase"] = "fertig"
-    return Nachricht(f"Fertig für heute: {s['erledigt']} Karten, {s['richtig']} davon gewusst (Gut oder Leicht).")
+    def speichern(self) -> None:
+        for name, daten in (("entscheidungen.json", self.e_datei), ("arbeit_stand.json", self.stand),
+                            ("sitzung.json", self.sitzung), ("meldungen.json", self.zuordnung),
+                            ("schleifen.json", self.herz)):
+            lernplan.schreibe(self.lernen / name, daten)
+
+    def modul(self, name: str) -> lernmodell.Modul:
+        if name not in self._module:
+            self._module[name] = lernmodell.Modul(self.lernen / name)
+        return self._module[name]
+
+    def name(self, modul: str) -> str:
+        return self.namen.get(modul, modul)
+
+    def dabei(self, modul: str) -> bool:
+        return lernplan.dabei(self.pruefungen_roh, self.entscheidungen, modul)
+
+    def kartenmodule(self) -> list[str]:
+        """Module mit Karten (für Rückblick und Messung), auch die, die gerade nicht abgefragt werden."""
+        return [p.name for p in sorted(self.lernen.iterdir()) if (p / "karten.json").exists()] \
+            if self.lernen.is_dir() else []
+
+    def abfragemodule(self) -> list[str]:
+        return [m for m in self.woche.abfrage_module if self.dabei(m) and (self.lernen / m / "karten.json").exists()]
+
+    def belegt(self) -> bool:
+        if self._belegt_wert is None:
+            self._belegt_wert = self._belegt(self.jetzt)
+        return self._belegt_wert
+
+    def senden(self, n: Nachricht | None, art: str | None = None, daten: dict | None = None) -> str | None:
+        """Meldung ablegen (die Zentrale schickt sie). Mit Knöpfen wird sie für das Klick-Routing gemerkt."""
+        if n is None:
+            return None
+        dateien = [HIER / d for d in n.dateien] or None
+        mid = self._melden(AGENT, n.text, dateien=dateien, knoepfe=n.knoepfe or None,
+                           dienst=DIENST if n.knoepfe else None)
+        if n.knoepfe and art:
+            schleifen.merken(self.zuordnung, mid, art, daten or {}, self.jetzt)
+        return mid
+
+    def relativ(self, pfad: Path) -> str:
+        try:
+            return str(pfad.resolve().relative_to(HIER))
+        except ValueError:
+            return str(pfad)
+
+    # ---------- Plan ----------
+
+    def plan_pfad(self, tag: date) -> Path:
+        return self.lernen / "plaene" / f"{tag.isoformat()}.json"
+
+    def plan_laden(self, tag: date) -> list[lernplan.Block]:
+        daten = lernplan.lies(self.plan_pfad(tag), {"bloecke": []})
+        return [lernplan.Block.aus_dict(b) for b in daten.get("bloecke", [])]
+
+    def plan_schreiben(self, tag: date, bloecke: list[lernplan.Block], konflikte=(), eingeladen=None) -> None:
+        alt = lernplan.lies(self.plan_pfad(tag), {})
+        lernplan.schreibe(self.plan_pfad(tag), {
+            "datum": tag.isoformat(), "erstellt": alt.get("erstellt") or self.jetzt.isoformat(timespec="seconds"),
+            "geaendert": self.jetzt.isoformat(timespec="seconds"),
+            "bloecke": [b.als_dict() for b in sorted(bloecke, key=lambda b: b.beginn)],
+            "konflikte": [k.__dict__ | {"frist": k.frist.isoformat()} for k in konflikte] or alt.get("konflikte", []),
+            "eingeladen": eingeladen if eingeladen is not None else alt.get("eingeladen", [])})
+
+    def posten_aktiv(self, p: dict) -> bool:
+        return self.dabei(p["modul"]) and not (p.get("pruefung") and
+                                               lernplan.abgemeldet(self.entscheidungen, p["pruefung"]))
+
+    def belegte_zeiten(self, von: date, hinweise: list[str]) -> list[tuple[datetime, datetime]]:
+        beginn = datetime.combine(von, datetime.min.time(), ZONE)
+        belegt = lernplan.pruefungszeiten(self.pruefungen)
+        try:
+            belegt += [(t.beginn, t.ende) for t in self._termine(beginn, beginn + timedelta(days=lernplan.HORIZONT_TAGE))
+                       if not t.ganztags]
+        except kalender.KalenderFehler as f:
+            logger.warning("Kalender für den Plan nicht lesbar: %s", f)
+            hinweise.append("Den Kalender konnte ich nicht lesen. Der Plan beachtet deine Termine diesmal nicht.")
+        sp = self.woche.schichtplan
+        if sp:
+            try:
+                belegt += lernplan.schichten(self.schichtplan, sp.get("person", "Jan"), von,
+                                             int(sp.get("weg_minuten", 30)))
+            except lernplan.PlanFehler as f:
+                logger.warning("Schichtplan nicht berücksichtigt: %s", f)
+                hinweise.append("Deine Schichten konnte ich nicht lesen. Der Plan beachtet sie diesmal nicht.")
+        return belegt
+
+    def plan_bauen(self, tag: date, ab: datetime | None) -> tuple[list[lernplan.Block], list, list[str]]:
+        """Plan ab tag neu rechnen; schon erledigte Blöcke des Tages bleiben stehen. Gibt (Blöcke des Tages,
+        Konflikte, Hinweise) zurück und schreibt den Tag nach data/lernen/plaene/."""
+        hinweise: list[str] = []
+        offene = lernplan.einheiten(self.arbeit.get("posten", []), self.stand, self.posten_aktiv, self.pruefungen)
+        plan = lernplan.planen(tag, self.woche, offene, self.belegte_zeiten(tag, hinweise), jetzt=ab)
+        erledigt = [b for b in self.plan_laden(tag) if b.status == "erledigt"]
+        neu = plan.tage.get(tag, [])[: max(0, self.woche.max_bloecke - len(erledigt))]
+        bloecke = sorted(erledigt + neu, key=lambda b: b.beginn)
+        self.plan_schreiben(tag, bloecke, plan.konflikte)
+        return bloecke, plan.konflikte, hinweise
+
+    def ics_schreiben(self, tag: date, bloecke: list[lernplan.Block]) -> Path:
+        pfad = self.lernen / "plaene" / f"Lernplan-{tag.isoformat()}.ics"
+        pfad.parent.mkdir(parents=True, exist_ok=True)
+        pfad.write_text(lernplan.ics_tag(bloecke, self.namen, self.jetzt), encoding="utf-8")
+        return pfad
+
+    def block_erledigen(self, tag: date, block_id: str) -> lernplan.Block | None:
+        bloecke = self.plan_laden(tag)
+        treffer = next((b for b in bloecke if b.id == block_id), None)
+        if treffer is None or treffer.status == "erledigt":
+            return treffer
+        treffer.status = "erledigt"
+        self.stand["erledigt"][treffer.posten] = self.stand["erledigt"].get(treffer.posten, 0) + 1
+        self.plan_schreiben(tag, bloecke)
+        return treffer
+
+    # ---------- Textteile ----------
+
+    def offene_entscheidungen(self) -> list[dict]:
+        """Offene, die Jan schon gesehen hat (die Knöpfe ihrer Meldung gelten noch)."""
+        return [e for e in self.entscheidungen if e.get("status") == "offen" and e.get("zuletzt_gezeigt")]
+
+    def wartet(self) -> str:
+        offen = [b for b in self.plan_laden(self.heute) if b.status == "offen" and b.beginn <= self.jetzt]
+        return schleifen.wartet_text(len(self.offene_entscheidungen()), len(offen), len(self._entwuerfe()))
+
+    def naechstes(self) -> str:
+        offen = [z for z in self.woche.abfrage_zeiten
+                 if not schleifen.abfrage_gelaufen(self.herz, self.heute, z.strftime("%H:%M"))]
+        return schleifen.naechstes_text(self.jetzt, self.woche, self.plan_laden(self.heute), self.kurz, offen)
+
+    def messung(self, modul: str) -> tuple[int, int] | None:
+        if not (self.lernen / modul / "karten.json").exists():
+            return None
+        return self.modul(modul).trefferquote(seit=self.jetzt - timedelta(days=schleifen.MESSZEIT_TAGE))
+
+    def pruefung(self, pruefung_id: str | None) -> lernplan.Pruefung | None:
+        return next((p for liste in self.pruefungen.values() for p in liste if p.id == pruefung_id), None)
+
+    # ---------- Schleifen ----------
+
+    def morgen(self, probe: bool = False) -> None:
+        tag = self.heute
+        if probe and not lernplan.freie_zeiten(tag, self.woche.lernfenster.get(tag.weekday(), []), [], ab=self.jetzt):
+            tag += timedelta(days=1)  # Probe am Abend: Plan für morgen zeigen
+        lernplan.entscheidungen_ergaenzen(self.entscheidungen, self.pruefungen, self.namen, self.heute)
+        bloecke, konflikte, hinweise = self.plan_bauen(tag, self.jetzt if tag == self.heute else None)
+        lernplan.konflikte_als_entscheidung(self.entscheidungen, konflikte, self.heute)
+        dateien = [b.blatt for b in bloecke if b.blatt and (HIER / b.blatt).is_file() and b.status == "offen"]
+        for b in bloecke:
+            if b.blatt and b.blatt not in dateien and b.status == "offen":
+                logger.warning("Blatt für Block %s fehlt", b.id)
+        if bloecke:
+            dateien.append(self.relativ(self.ics_schreiben(tag, bloecke)))
+        gestern = schleifen.karten_heute({m: self.modul(m) for m in self.kartenmodule()}, tag - timedelta(days=1))
+        e = lernplan.dringendste(self.entscheidungen, self.heute)
+        n, zuordnung = schleifen.morgen_nachricht(tag, self.heute, bloecke, self.namen, self.kurz, gestern,
+                                                  e is not None, self.woche, hinweise, dateien)
+        self.senden(n, "plan", {"datum": tag.isoformat(), "knoepfe": zuordnung})
+        if e is not None:
+            self.entscheidung_senden(e)
+            if not probe:
+                lernplan.als_gezeigt(e, self.heute)
+        schleifen.herzschlag(self.herz, "morgen", self.jetzt, probe=probe)
+        logger.info("Morgen%s: %d Blöcke, Entscheidung %s", " (Probe)" if probe else "", len(bloecke),
+                    e["id"] if e else "-")
+
+    def entscheidung_senden(self, e: dict) -> None:
+        p = self.pruefung(e.get("pruefung"))
+        messung = self.messung(p.modul) if p else None
+        ziel = lernplan.schwelle(p, self.entscheidungen) if p else None
+        n = schleifen.entscheidung_nachricht(e, self.heute, p, messung, ziel, self.namen)
+        self.senden(n, "entscheidung", {"id": e["id"]})
+        e["zuletzt_gezeigt"] = self.heute.isoformat()
+
+    def abend(self, probe: bool = False) -> None:
+        if not probe:
+            schleifen.herzschlag(self.herz, "abend", self.jetzt)
+        bloecke = self.plan_laden(self.heute)
+        module = {m: self.modul(m) for m in self.kartenmodule()}
+        karten = schleifen.karten_heute(module, self.heute)
+        tests = [(m, e) for m in module for e in eingangstest.ergebnisse(self.lernen / m, self.heute.isoformat())]
+        morgen, konflikte, hinweise = self.plan_bauen(self.heute + timedelta(days=1), None)
+        lernplan.konflikte_als_entscheidung(self.entscheidungen, konflikte, self.heute + timedelta(days=1))
+        n, zuordnung = schleifen.abend_nachricht(
+            self.heute, bloecke, karten, tests, morgen, konflikte, self.offene_entscheidungen(), self._entwuerfe(),
+            self.namen, self.kurz, schleifen.schleifen_text(self.herz, self.heute), hinweise)
+        self.senden(n, "plan", {"datum": self.heute.isoformat(), "knoepfe": zuordnung})
+        if probe:
+            schleifen.herzschlag(self.herz, "abend", self.jetzt, probe=True)
+        logger.info("Abend%s: %d Karten, %d Blöcke morgen", " (Probe)" if probe else "",
+                    sum(x[1] for x in karten.values()), len(morgen))
+
+    def abfrage_starten(self, slot: str, probe: bool = False) -> None:
+        module = {m: self.modul(m) for m in self.abfragemodule()}
+        tage = {}
+        for m in module:
+            p = lernplan.naechste_pruefung(self.pruefungen.get(m, []), self.jetzt)
+            tage[m] = (p.beginn.date() - self.heute).days if p else None
+        max_karten = self.woche.abfrage_minuten * 60 // lernmodell.SEKUNDEN_PRO_KARTE
+        s, n = abfrage.starten(module, tage, self.jetzt, slot, max_karten, self.namen)
+        schleifen.herzschlag(self.herz, "abfrage", self.jetzt, slot, probe=probe)
+        self.sitzung["aktiv"] = s
+        if n is None:
+            logger.info("Abfrage %s: nichts fällig", slot)
+            if probe:
+                self.senden(Nachricht("Gerade ist keine Karte fällig. Die nächste Abfrage kommt zur gewohnten Zeit."))
+            return
+        s["meldung"] = self.senden(n, "abfrage", {"slot": slot})
+        logger.info("Abfrage %s: %d Karten", slot, len(s["warteschlange"]))
+
+    def aktueller_slot(self) -> str | None:
+        zeiten = self.woche.abfrage_zeiten
+        for i, z in enumerate(zeiten):
+            beginn = datetime.combine(self.heute, z, ZONE)
+            ende = datetime.combine(self.heute, zeiten[i + 1] if i + 1 < len(zeiten) else self.woche.abfrage_bis, ZONE)
+            if beginn <= self.jetzt < ende:
+                return z.strftime("%H:%M")
+        return None
+
+    def zeitschritt(self) -> None:
+        a = self.sitzung.get("aktiv")
+        if a and a["art"] == "eingangstest" and self.jetzt > datetime.fromisoformat(a["beginn"]) + TEST_LIEGT:
+            self.test_beenden("zeit_um")
+        morgen = datetime.combine(self.heute, self.woche.morgen, ZONE)
+        abend = datetime.combine(self.heute, self.woche.abend, ZONE)
+        if morgen <= self.jetzt < abend and not schleifen.gelaufen(self.herz, self.heute, "morgen"):
+            self.morgen()
+        if self.jetzt >= abend and not schleifen.gelaufen(self.herz, self.heute, "abend"):
+            self.abend()
+        a = self.sitzung.get("aktiv")
+        if a and a["art"] == "abfrage" and a["phase"] == "pause" \
+                and self.jetzt >= datetime.fromisoformat(a["pause_bis"]) \
+                and self.jetzt.time() < self.woche.abfrage_bis and a["datum"] == self.heute.isoformat():
+            n = abfrage.frage(a, self._abfrage_module(a), self.namen)
+            a["meldung"] = self.senden(n, "abfrage", {"slot": a["slot"]})
+        test_laeuft = bool(a) and a["art"] == "eingangstest"
+        if not test_laeuft:
+            self.einladen()
+        slot = self.aktueller_slot()
+        test_laeuft = bool(self.sitzung.get("aktiv")) and self.sitzung["aktiv"]["art"] == "eingangstest"
+        if slot and not test_laeuft and not schleifen.abfrage_gelaufen(self.herz, self.heute, slot) \
+                and not self.belegt():
+            self.abfrage_starten(slot)
+
+    def einladen(self) -> None:
+        """Beginnt ein geplanter Eingangstest-Block, kommt die Einladung mit [Test starten] [Heute nicht]."""
+        daten = lernplan.lies(self.plan_pfad(self.heute), {})
+        eingeladen = daten.get("eingeladen", [])
+        for b in self.plan_laden(self.heute):
+            if b.art != "eingangstest" or b.status != "offen" or b.id in eingeladen:
+                continue
+            if not b.beginn <= self.jetzt < b.ende or self.belegt():
+                continue
+            if self.einladung_senden(b.modul, b.id):
+                self.plan_schreiben(self.heute, self.plan_laden(self.heute), eingeladen=eingeladen + [b.id])
+            return
+
+    def einladung_senden(self, modul: str, block_id: str | None) -> bool:
+        fragen = eingangstest.auswahl(self.modul(modul), self._muendlich(modul))
+        if not fragen:
+            logger.warning("Eingangstest %s: keine Karten", modul)
+            return False
+        self.senden(eingangstest.einladung(self.name(modul), fragen), "einladung",
+                    {"modul": modul, "block": block_id})
+        return True
+
+    # ---------- Sitzungen ----------
+
+    def _abfrage_module(self, s: dict) -> dict[str, lernmodell.Modul]:
+        return {m: self.modul(m) for m in {x[0] for x in s["warteschlange"] + s["wiederholt"]} | set(s["je_modul"])}
+
+    def _muendlich(self, modul: str) -> list[dict]:
+        return lernplan.lies(self.lernen / modul / "muendlich.json", {"fragen": []}).get("fragen", [])
+
+    def _rubrik(self, modul: str) -> dict:
+        return lernplan.lies(self.lernen / modul / "rubrik.json", {})
+
+    def test_starten(self, modul: str, block_id: str | None) -> None:
+        a = self.sitzung.get("aktiv")
+        if a and a["art"] == "eingangstest":  # läuft schon: dort weitermachen
+            a["meldung"] = self.senden(eingangstest.frage(a, self.modul(a["modul"]), self._muendlich(a["modul"]),
+                                                          self.name(a["modul"])), "test", {"modul": a["modul"]})
+            return
+        fragen = eingangstest.auswahl(self.modul(modul), self._muendlich(modul))
+        if not fragen:
+            self.senden(Nachricht(f"Für {self.name(modul)} habe ich keine Karten für einen Eingangstest."))
+            return
+        if a and a["art"] == "abfrage" and a["phase"] in ("frage", "antwort", "pause"):
+            self.sitzung["geparkt"] = a
+        s = eingangstest.starten(modul, fragen, self.jetzt, block_id)
+        self.sitzung["aktiv"] = s
+        s["meldung"] = self.senden(eingangstest.frage(s, self.modul(modul), self._muendlich(modul), self.name(modul)),
+                                   "test", {"modul": modul})
+        logger.info("Eingangstest %s gestartet: %d Fragen", modul, len(fragen))
+
+    def test_beenden(self, grund: str) -> None:
+        s = self.sitzung["aktiv"]
+        modul = s["modul"]
+        m = self.modul(modul)
+        e = eingangstest.auswerten(s, m, grund, self.jetzt)
+        if e["beantwortet"]:  # Teilergebnis zählt: der Eingangstest des Moduls ist erledigt
+            eingangstest.ablegen(m.ordner, e)
+            tests = {p["id"]: int(p.get("anzahl", 1)) for p in self.arbeit.get("posten", [])
+                     if p["modul"] == modul and p.get("art") == "eingangstest"}
+            self.stand["erledigt"].update(tests)
+            bloecke = self.plan_laden(self.heute)
+            for b in bloecke:
+                if b.posten in tests and b.status == "offen":
+                    b.status = "erledigt"
+            self.plan_schreiben(self.heute, bloecke)
+        schleifen.herzschlag(self.herz, "test", self.jetzt, modul)
+        geparkt = self.sitzung.get("geparkt")
+        self.sitzung["aktiv"], self.sitzung["geparkt"] = None, None
+        bloecke = self.plan_laden(self.heute)
+        knoepfe, zuordnung = schleifen.plan_knoepfe(bloecke, self.kurz)
+        n = eingangstest.ergebnis_nachricht(e, self.kurz.get(modul, self.name(modul)), self.wartet(), self.naechstes())
+        n.knoepfe = knoepfe
+        self.senden(n, "plan", {"datum": self.heute.isoformat(), "knoepfe": zuordnung})
+        logger.info("Eingangstest %s beendet (%s): %d von %d", modul, grund, e["treffer"], e["beantwortet"])
+        if geparkt and geparkt["datum"] == self.heute.isoformat() and geparkt["warteschlange"]:
+            self.sitzung["aktiv"] = geparkt
+            geparkt["phase"] = "frage"
+            n = abfrage.frage(geparkt, self._abfrage_module(geparkt), self.namen)
+            n.text = "Weiter mit der Abfrage von vorhin.\n" + n.text
+            geparkt["meldung"] = self.senden(n, "abfrage", {"slot": geparkt["slot"]})
+
+    # ---------- Klicks ----------
+
+    def klick(self, a: dict) -> str:
+        """Einen Klick oder eine Antwort verarbeiten. Gibt eine Zeile fürs Log zurück."""
+        z = schleifen.zweck(self.zuordnung, a.get("meldung"))
+        text = (a.get("text") or "").strip()
+        if z is None:
+            return "ignoriert: Meldung unbekannt"
+        art, daten = z["art"], z["daten"]
+        aktiv = self.sitzung.get("aktiv")
+        if art in ("abfrage", "test"):
+            if not aktiv or aktiv["art"] != ("abfrage" if art == "abfrage" else "eingangstest") \
+                    or aktiv.get("meldung") != a["meldung"]:
+                return "ignoriert: nicht die zuletzt gesendete Meldung der Sitzung"
+            return self._abfrage_klick(aktiv, text) if art == "abfrage" else self._test_klick(aktiv, text)
+        if art == "einladung":
+            if text.lower() == eingangstest.STARTEN.lower():
+                self.test_starten(daten["modul"], daten.get("block"))
+                return "Test gestartet"
+            return "Test nicht gestartet"
+        if art == "plan":
+            return self._plan_klick(daten, text)
+        if art == "entscheidung":
+            return self._entscheidung_klick(daten["id"], text)
+        return f"ignoriert: unbekannte Art {art}"
+
+    def _abfrage_klick(self, s: dict, text: str) -> str:
+        module = self._abfrage_module(s)
+        s, n = abfrage.weiter(s, module, text, self.jetzt, self.namen)
+        if s["phase"] == "fertig" and n is None:
+            self.sitzung["aktiv"] = None
+            self.senden(abfrage.bilanz(s, self.namen, self.wartet(), self.naechstes()))
+            return "Abfrage fertig"
+        mid = self.senden(n, "abfrage", {"slot": s["slot"]})
+        if n is not None and n.knoepfe:
+            s["meldung"] = mid
+        return "Abfrage weiter"
+
+    def _test_klick(self, s: dict, text: str) -> str:
+        modul = s["modul"]
+        s, n, ende = eingangstest.weiter(s, self.modul(modul), self._muendlich(modul), self._rubrik(modul), text,
+                                         self.jetzt, self.name(modul))
+        if ende:
+            self.test_beenden(ende)
+            return f"Test beendet: {ende}"
+        s["meldung"] = self.senden(n, "test", {"modul": modul})
+        return "Test weiter"
+
+    def _plan_klick(self, daten: dict, text: str) -> str:
+        block_id = next((i for k, i in daten.get("knoepfe", {}).items() if k.lower() == text.lower()), None)
+        if block_id is None:
+            return "ignoriert: kein Knopf des Plans"
+        tag = date.fromisoformat(daten["datum"])
+        block = next((b for b in self.plan_laden(tag) if b.id == block_id), None)
+        if block is None:
+            return "ignoriert: Block nicht mehr im Plan"
+        if text.startswith(schleifen.STARTEN_VOR):
+            self.test_starten(block.modul, block.id)
+            return "Test gestartet"
+        self.block_erledigen(tag, block_id)
+        bloecke = self.plan_laden(tag)
+        n, zuordnung = schleifen.block_nachricht(block, bloecke, self.kurz, self.wartet(), self.naechstes())
+        self.senden(n, "plan", {"datum": tag.isoformat(), "knoepfe": zuordnung})
+        return "Block erledigt"
+
+    def _entscheidung_klick(self, eid: str, text: str) -> str:
+        e = next((x for x in self.entscheidungen if x["id"] == eid), None)
+        if e is None or e.get("status") != "offen":
+            return "ignoriert: Entscheidung nicht offen"
+        if not lernplan.beantworten(e, text, self.jetzt):
+            self.senden(Nachricht("Deine Antwort konnte ich keinem Knopf zuordnen. Hier die Frage noch einmal."))
+            self.entscheidung_senden(e)
+            return "Antwort ohne Knopf"
+        if e.get("art") == "konflikt" and e.get("status") == "beantwortet":
+            liste = "nach_frist" if e["antwort"] == lernplan.NACH_FRIST else "weggelassen"
+            if e["posten"] not in self.stand[liste]:
+                self.stand[liste].append(e["posten"])
+        n = schleifen.antwort_nachricht(e, e.get("antwort") or lernplan.MORGEN_NOCHMAL, self.heute,
+                                        self.pruefung(e.get("pruefung")), self.wartet(), self.naechstes())
+        self.senden(n)
+        return f"Entscheidung {eid}: {e.get('antwort') or 'morgen nochmal'}"
+
+    def probe(self, art: str) -> None:
+        if art == "morgen":
+            self.morgen(probe=True)
+        elif art == "abend":
+            self.abend(probe=True)
+        elif art == "abfrage":
+            a = self.sitzung.get("aktiv")
+            if a and a["art"] == "eingangstest":
+                raise lernplan.PlanFehler("Gerade läuft ein Eingangstest, keine Probe-Abfrage")
+            self.abfrage_starten("probe", probe=True)
+        elif art == "test":
+            modul = self.naechster_test()
+            if modul is None or not self.einladung_senden(modul, None):
+                raise lernplan.PlanFehler("Kein Modul mit Karten für einen Eingangstest")
+            schleifen.herzschlag(self.herz, "test", self.jetzt, probe=True)
+
+    def naechster_test(self) -> str | None:
+        """Modul des ersten offenen Eingangstests aus der Arbeitsliste, sonst das erste Abfragemodul."""
+        for p in self.arbeit.get("posten", []):
+            if p.get("art") == "eingangstest" and self.posten_aktiv(p) \
+                    and int(self.stand["erledigt"].get(p["id"], 0)) < int(p.get("anzahl", 1)) \
+                    and (self.lernen / p["modul"] / "karten.json").exists():
+                return p["modul"]
+        module = self.abfragemodule()
+        return module[0] if module else None
 
 
 def zeitschritt(s: dict | None, m: lernmodell.Modul, jetzt: datetime, belegt) -> tuple[dict | None, Nachricht | None]:
-    """Vom Timer: Abfrage beginnen oder nach einer Pause fortsetzen. belegt() fragt den Kalender."""
-    heute = jetzt.date().isoformat()
-    if s and s["datum"] == heute:
-        if s["phase"] == "pause" and jetzt >= datetime.fromisoformat(s["pause_bis"]) and jetzt.hour < ENDE_STUNDE:
-            return s, _frage(s, m)
+    """Alte Schnittstelle (ein Modul, ab 18 Uhr, Warteschlange als Karten-IDs). Nur noch für den Verträglichkeitstest
+    des Portals (portal/tests/test_app.py); der Dienst selbst nutzt Lauf.zeitschritt."""
+    if s and s.get("datum") == jetzt.date().isoformat():
         return s, None
-    if not START_STUNDE <= jetzt.hour < ENDE_STUNDE or belegt():
+    if not 18 <= jetzt.hour < 22 or belegt():
         return s, None
-    neu = {"datum": heute, "modul": m.ordner.name, "warteschlange": m.auswahl(jetzt), "wiederholt": [],
-           "phase": "fertig", "meldung": None, "erledigt": 0, "richtig": 0, "pause_bis": None}
-    if not neu["warteschlange"]:
-        return neu, None  # heute nichts fällig; nicht alle 15 Minuten neu rechnen
-    return neu, _frage(neu, m)
-
-
-def weiter(s: dict, m: lernmodell.Modul, text: str, jetzt: datetime) -> tuple[dict, Nachricht | None]:
-    """Jans Klick oder Antwort auf die zuletzt gesendete Meldung verarbeiten."""
-    text = text.strip()
-    if s["phase"] == "pause":  # Jan meldet sich vor Ablauf der Pause
-        return s, _frage(s, m)
-    if s["phase"] == "frage":
-        if text == SPAETER:
-            s["phase"], s["pause_bis"] = "pause", (jetzt + PAUSE).isoformat()
-            return s, Nachricht(f"Okay, ich frage um {(jetzt + PAUSE):%H:%M} Uhr wieder.")
-        k = m.karten[s["warteschlange"][0]]
-        eigene = f"\n\nDeine Antwort: {text}" if text != ZEIGEN else ""
-        s["phase"] = "antwort"
-        return s, Nachricht(f"{k['antwort']}\n\nQuelle: {k['quelle']}{eigene}\n\nWie gut wusstest du es?",
-                            BEWERTEN_KNOEPFE)
-    if s["phase"] == "antwort":
-        bewertung = next((w for b, w in lernmodell.BEWERTUNGEN.items() if b.lower() == text.lower()), None)
-        if bewertung is None:
-            return s, Nachricht("Bitte mit einem Knopf bewerten.", BEWERTEN_KNOEPFE)
-        karte_id = s["warteschlange"].pop(0)
-        m.bewerten(karte_id, bewertung, jetzt)
-        s["erledigt"] += 1
-        s["richtig"] += bewertung >= lernmodell.RICHTIG_AB
-        if bewertung == 1 and karte_id not in s["wiederholt"]:
-            s["warteschlange"].append(karte_id)
-            s["wiederholt"].append(karte_id)
-        return s, _frage(s, m) if s["warteschlange"] else _bilanz(s)
-    return s, None
+    neu, n = abfrage.starten({m.ordner.name: m}, {}, jetzt, "18:00", lernmodell.MAX_KARTEN, {})
+    return neu | {"warteschlange": [i for _, i in neu["warteschlange"]]}, n
 
 
 def _belegt(jetzt: datetime) -> bool:
@@ -117,37 +543,44 @@ def _belegt(jetzt: datetime) -> bool:
         return False
 
 
-def _senden(s: dict, n: Nachricht | None) -> None:
-    if n is None:
-        return
-    mid = meldungen.melden(AGENT, n.text, dateien=[HIER / d for d in n.dateien] or None,
-                           knoepfe=n.knoepfe or None, dienst=DIENST if n.knoepfe else None)
-    if n.knoepfe:
-        s["meldung"] = mid
+def _entwuerfe() -> list[str]:
+    """Titel offener Uni-Entwürfe, die Jan in der Zentrale sieht (nur lesen, nie entscheiden)."""
+    return [e.get("titel", "") for e in freigabe.offene(AGENT) if freigabe.in_der_zentrale(e)]
 
 
-def main() -> None:
+def auftraege_verarbeiten(lauf: Lauf) -> None:
+    for a in auftraege.neue(AGENT, dienst=DIENST):
+        try:
+            zeile = lauf.klick(a)
+        except Exception:  # noqa: BLE001 – ein kaputter Klick soll die anderen nicht aufhalten
+            logger.exception("Klick %s nicht verarbeitet", a["id"])
+            # Nicht still: die Zentrale meldet fehlgeschlagene Aufträge mit diesem Text
+            auftraege.abschliessen(a["id"], "Deinen Klick konnte ich nicht verarbeiten. Einzelheiten am PC.",
+                                   status="fehlgeschlagen")
+            continue
+        # Still abschließen: Die Zentrale schickt Ergebnisse mit daten.nur_freigabe (status erledigt, ohne Dateien)
+        # nicht (shared/telegram/logik.py, nur_freigabe_verweis). Die Antwort auf den Klick ist unsere eigene
+        # Meldung; sonst käme nach jedem Knopfdruck eine zusätzliche Nachricht (../STATUS.md, Punkt 6).
+        auftraege.abschliessen(a["id"], zeile, daten={"nur_freigabe": True})
+        logger.info("Klick %s (%s): %s", a["id"], (a.get("text") or "")[:30], zeile)
+        lauf.speichern()
+
+
+def main(argv: list[str] | None = None) -> None:
+    teile = argparse.ArgumentParser(description="uni-lernen: Lernschleifen der Prüfungsphase")
+    teile.add_argument("--probe", choices=PROBEN, help="Nachricht sofort schicken (Abnahme am Handy)")
+    args = teile.parse_args(argv)
     LERNEN.mkdir(parents=True, exist_ok=True)
     with open(LERNEN / ".lock", "w") as sperre:
-        fcntl.flock(sperre, fcntl.LOCK_EX)  # Timer und Klick können gleichzeitig starten
-        jetzt = datetime.now(ZONE)
-        s = lernmodell.lies_json(SITZUNG, None)
-        m = lernmodell.Modul(LERNEN / (s["modul"] if s else MODULE[0]))
-        for a in auftraege.neue(AGENT, dienst=DIENST):
-            if s and a.get("meldung") and a["meldung"] == s["meldung"]:
-                s, n = weiter(s, m, a["text"], jetzt)
-                _senden(s, n)
-                ergebnis = "verarbeitet"
-            else:
-                ergebnis = "ignoriert: gehört nicht zur aktuellen Abfrage"
-            if s:
-                lernmodell.schreibe_json(SITZUNG, s)
-            auftraege.abschliessen(a["id"], ergebnis)
-            logger.info("Auftrag %s (%s): %s", a["id"], a["text"][:30], ergebnis)
-        s, n = zeitschritt(s, m, jetzt, lambda: _belegt(jetzt))
-        if s:
-            _senden(s, n)
-            lernmodell.schreibe_json(SITZUNG, s)
+        fcntl.flock(sperre, fcntl.LOCK_EX)  # Timer, Klick und Probe können gleichzeitig starten
+        lauf = Lauf(LERNEN, datetime.now(ZONE))
+        auftraege_verarbeiten(lauf)
+        if args.probe:
+            lauf.probe(args.probe)
+            print(f"Probe {args.probe}: Meldung abgelegt, die Zentrale schickt sie gleich.")
+        else:
+            lauf.zeitschritt()
+        lauf.speichern()
 
 
 if __name__ == "__main__":

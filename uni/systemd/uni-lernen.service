@@ -1,8 +1,9 @@
-# Agent uni: tägliche Abfrage fälliger Karten über Telegram (lernen.py), ohne Claude.
+# Agent uni: Lernschleifen der Prüfungsphase über Telegram (lernen.py), ohne Claude:
+# Plan am Morgen, Kartenabfragen, Eingangstests, Rückblick am Abend (Zeiten aus data/lernen/woche.json).
 # Startet per Timer alle 15 Minuten und nach jedem Klick (die Zentrale startet den Dienst).
 # Einrichten: nach ~/.config/systemd/user/ kopieren (siehe STATUS.md).
 [Unit]
-Description=Agent uni: Lernabfrage
+Description=Agent uni: Lernschleifen
 # Bei Ausfall Meldung an Jan (shared/agentkit/ausfall.py)
 OnFailure=ausfall@%n.service
 

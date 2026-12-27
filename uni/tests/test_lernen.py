@@ -1,111 +1,354 @@
+"""Ablauf von uni-lernen über mehrere Läufe: Schleifen, Klick-Routing, Sitzungen, stilles Abschließen, Probe.
+
+Nichts geht nach außen: Meldungen landen in self.gemeldet (meldungen.melden ist zusätzlich gesperrt), Kalender und
+Entwürfe sind Attrappen, Aufträge werden nicht in shared/auftraege/ angelegt."""
+
 import json
 import tempfile
 import unittest
-from datetime import timedelta
+from datetime import date, datetime
 from pathlib import Path
+from unittest import mock
+from zoneinfo import ZoneInfo
 
 import lernen
-import lernmodell
-from tests.test_lernmodell import JETZT, anlegen  # JETZT: 20.10.2026 18:00
+import lernplan
+import schleifen
+from tests.test_lernmodell import anlegen
 
-FREI = lambda: False  # noqa: E731
-BELEGT = lambda: True  # noqa: E731
+Z = ZoneInfo("Europe/Berlin")
+
+WOCHE = {"quelle": "Vorgabe", "morgen": "07:30", "abend": "20:30",
+         "abfrage": {"zeiten": ["12:30", "18:00"], "minuten": 15, "bis": "22:00", "module": ["hs", "cp"]},
+         "lernfenster": {k: [["09:00", "11:30"], ["14:00", "16:30"]] for k in ("mo", "di", "mi", "do", "fr")}
+         | {"sa": [["10:00", "12:00"]], "so": []},
+         "puffer": 0.2, "max_bloecke": 3, "pause_minuten": 10}
+PRUEFUNGEN = {"module": {
+    "hs": {"name": "Holzschutz", "kurz": "Holzschutz", "dabei": True, "pruefungen": [
+        {"id": "hs-m", "art": "mündliche Prüfung", "beginn": "2027-01-28T11:00"}]},
+    "cp": {"name": "Computerbasierte Planung", "kurz": "CP", "dabei": True, "pruefungen": [
+        {"id": "cp-v", "art": "Vortrag", "beginn": "2027-01-27T08:00"}]}}}
+ARBEIT = {"posten": [
+    {"id": "et-hs", "modul": "hs", "art": "eingangstest", "titel": "Eingangstest", "minuten": 30,
+     "frueheste": "2026-12-28"},
+    {"id": "et-cp", "modul": "cp", "art": "eingangstest", "titel": "Eingangstest", "minuten": 30,
+     "frueheste": "2026-12-28"},
+    {"id": "vortrag", "modul": "cp", "art": "vortrag", "titel": "Vortrag üben", "minuten": 20, "anzahl": 3,
+     "frist": "2027-01-25", "pruefung": "cp-v"}]}
+ENTSCHEIDUNGEN = {"entscheidungen": [
+    {"id": "ziel", "art": "frage", "frage": "Ab welcher Trefferquote trittst du an? Vorschlag: 70 %.",
+     "knoepfe": ["70 % passt", "60 %"], "frist": "2027-01-18", "zeigen_ab": "2026-12-28", "status": "offen",
+     "gezeigt": [], "wirkung": {"modul": None, "feld": "schwelle", "werte": {"70 % passt": 0.7, "60 %": 0.6}}}]}
+MUENDLICH = {"fragen": [{"id": "pilze-m1", "thema": "pilze", "frage": "Wie erkennst du Hausschwamm?",
+                         "musterantwort": "An Strängen und Geruch.", "quellen": ["Folie 2"],
+                         "bewertung": {"rubrik": ["r1"], "erfuellt": "Stränge, Geruch"}}]}
 
 
-class TestAbfrage(unittest.TestCase):
+def zeit(text: str) -> datetime:
+    return datetime.fromisoformat(text).replace(tzinfo=Z)
+
+
+class Ablage(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.ordner = Path(self.tmp.name) / "holzschutz"
-        self.ordner.mkdir()
-        anlegen(self.ordner, [("p1", "pilze"), ("g1", "gk")], {"pilze": 5, "gk": 4})
-        self.m = lernmodell.Modul(self.ordner)
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.lernen = Path(self._tmp.name) / "lernen"
+        for name, karten, themen in (("hs", [("p1", "pilze"), ("p2", "pilze"), ("g1", "gk")], {"pilze": 5, "gk": 4}),
+                                     ("cp", [("s1", "stueck"), ("s2", "stueck")], {"stueck": 5})):
+            (self.lernen / name).mkdir(parents=True)
+            anlegen(self.lernen / name, karten, themen)
+        (self.lernen / "hs" / "muendlich.json").write_text(json.dumps(MUENDLICH))
+        (self.lernen / "hs" / "rubrik.json").write_text(json.dumps({"punkte": [{"id": "r1", "titel": "Erkennen"}]}))
+        for name, daten in (("woche", WOCHE), ("pruefungen", PRUEFUNGEN), ("arbeit", ARBEIT),
+                            ("entscheidungen", ENTSCHEIDUNGEN)):
+            (self.lernen / f"{name}.json").write_text(json.dumps(daten, ensure_ascii=False))
+        self.gemeldet, self.belegt_wert, self.entwuerfe = [], False, []
+        sperre = mock.patch.object(lernen.meldungen, "melden", side_effect=AssertionError("echte Meldung"))
+        sperre.start()
+        self.addCleanup(sperre.stop)
 
-    def tearDown(self):
-        self.tmp.cleanup()
+    def melden(self, agent, text, dateien=None, knoepfe=None, dienst=None):
+        self.assertEqual(agent, "uni")
+        self.assertEqual(dienst, "uni-lernen" if knoepfe else None)
+        self.gemeldet.append({"id": f"m{len(self.gemeldet) + 1}", "text": text, "dateien": dateien or [],
+                              "knoepfe": knoepfe or []})
+        return self.gemeldet[-1]["id"]
 
-    def starten(self):
-        s, n = lernen.zeitschritt(None, self.m, JETZT, FREI)
-        return s, n
+    def lauf(self, jetzt: str) -> lernen.Lauf:
+        return lernen.Lauf(self.lernen, zeit(jetzt), belegt=lambda j: self.belegt_wert, termine=lambda a, b: [],
+                           melden=self.melden, entwuerfe=lambda: self.entwuerfe)
 
-    def test_start_erst_ab_18_uhr_und_ohne_termin(self):
-        self.assertEqual(lernen.zeitschritt(None, self.m, JETZT - timedelta(hours=1), FREI), (None, None))
-        self.assertEqual(lernen.zeitschritt(None, self.m, JETZT, BELEGT), (None, None))
-        self.assertEqual(lernen.zeitschritt(None, self.m, JETZT.replace(hour=22), FREI), (None, None))
-        s, n = self.starten()
-        self.assertEqual(s["warteschlange"], ["p1", "g1"])
-        self.assertIn("Wiederholung heute: 2 Karten", n.text)
-        self.assertIn("Karte 1/2", n.text)
-        self.assertIn("F p1", n.text)
-        self.assertEqual(n.knoepfe, lernen.FRAGE_KNOEPFE)
+    def schritt(self, jetzt: str) -> list[dict]:
+        vorher = len(self.gemeldet)
+        lauf = self.lauf(jetzt)
+        lauf.zeitschritt()
+        lauf.speichern()
+        return self.gemeldet[vorher:]
 
-    def test_nur_einmal_am_tag(self):
-        s, _ = self.starten()
-        self.assertEqual(lernen.zeitschritt(s, self.m, JETZT + timedelta(minutes=15), FREI), (s, None))
-        s2, n = lernen.zeitschritt(s, self.m, JETZT + timedelta(days=1), FREI)
-        self.assertEqual(s2["datum"], "2026-10-21")
+    def klick(self, jetzt: str, text: str, meldung: str | None = None) -> tuple[str, list[dict]]:
+        vorher = len(self.gemeldet)
+        lauf = self.lauf(jetzt)
+        zeile = lauf.klick({"id": "a1", "meldung": meldung or self.gemeldet[-1]["id"], "text": text})
+        lauf.speichern()
+        return zeile, self.gemeldet[vorher:]
 
-    def test_nichts_faellig(self):
-        for i in ("p1", "g1"):
-            self.m.bewerten(i, 4, JETZT - timedelta(hours=1))
-        s, n = self.starten()
-        self.assertIsNone(n)
-        self.assertEqual(s["phase"], "fertig")
+    def json(self, name: str):
+        return json.loads((self.lernen / name).read_text())
 
-    def test_durchlauf_mit_nochmal(self):
-        s, _ = self.starten()
-        s, n = lernen.weiter(s, self.m, lernen.ZEIGEN, JETZT)
-        self.assertIn("A p1", n.text)
-        self.assertNotIn("Deine Antwort", n.text)
-        self.assertEqual(n.knoepfe, lernen.BEWERTEN_KNOEPFE)
-        s, n = lernen.weiter(s, self.m, "Nochmal", JETZT)
-        self.assertEqual(s["warteschlange"], ["g1", "p1"])
-        self.assertIn("Karte 2/3", n.text)
-        s, n = lernen.weiter(s, self.m, "Braunfäule, weil ...", JETZT)  # eigene Antwort
-        self.assertIn("Deine Antwort: Braunfäule, weil ...", n.text)
-        s, n = lernen.weiter(s, self.m, "gut", JETZT)  # Groß-/Kleinschreibung egal
-        s, n = lernen.weiter(s, self.m, lernen.ZEIGEN, JETZT)
-        s, n = lernen.weiter(s, self.m, "Nochmal", JETZT)  # zweites Nochmal: nicht noch einmal anhängen
-        self.assertEqual(s["warteschlange"], [])
-        self.assertEqual(s["phase"], "fertig")
-        self.assertIn("3 Karten, 1 davon gewusst", n.text)
-        verlauf = (self.ordner / "verlauf.jsonl").read_text().splitlines()
-        self.assertEqual([json.loads(z)["bewertung"] for z in verlauf], [1, 3, 1])
 
-    def test_ungueltige_bewertung(self):
-        s, _ = self.starten()
-        s, _ = lernen.weiter(s, self.m, lernen.ZEIGEN, JETZT)
-        s, n = lernen.weiter(s, self.m, "keine Ahnung", JETZT)
-        self.assertEqual(s["phase"], "antwort")
-        self.assertEqual(n.knoepfe, lernen.BEWERTEN_KNOEPFE)
+class TestMorgen(Ablage):
+    def test_einmal_mit_plan_kalenderdatei_und_entscheidung(self):
+        neu = self.schritt("2026-12-28T07:30")
+        self.assertEqual(len(neu), 2)
+        plan, entscheidung = neu
+        self.assertIn("Dein Plan für heute: 3 Blöcke, 80 Minuten.", plan["text"])
+        self.assertIn("Erledigt: gestern keine Karte bewertet.", plan["text"])
+        self.assertIn("Wartet auf dich: 1 Entscheidung", plan["text"])
+        self.assertIn("Als Nächstes: um 9 Uhr Eingangstest CP.", plan["text"])
+        # Vortrag hat die frühere Frist, kommt aber erst nach dem Eingangstest seines Moduls
+        self.assertEqual(plan["knoepfe"], [["Starten: Eingangstest CP"], ["Erledigt: Vortrag üben CP"],
+                                           ["Starten: Eingangstest Holzschutz"]])
+        ics = [Path(d) for d in plan["dateien"] if str(d).endswith(".ics")]
+        self.assertEqual(len(ics), 1)
+        self.assertEqual(ics[0].read_text().count("BEGIN:VEVENT"), 3)
+        self.assertIn("Trefferquote", entscheidung["text"])
+        self.assertEqual(entscheidung["knoepfe"], [["70 % passt", "60 %"]])
+        zuordnung = self.json("meldungen.json")["meldungen"]
+        self.assertEqual(zuordnung[plan["id"]]["art"], "plan")
+        self.assertEqual(zuordnung[entscheidung["id"]]["daten"], {"id": "ziel"})
+        self.assertEqual(self.json("entscheidungen.json")["entscheidungen"][0]["gezeigt"], ["2026-12-28"])
+        self.assertTrue(schleifen.gelaufen(self.json("schleifen.json"), date(2026, 12, 28), "morgen"))
+        self.assertEqual(self.schritt("2026-12-28T07:45"), [])  # nur einmal am Tag
+        self.assertEqual(self.schritt("2026-12-29T07:30")[1:], [])  # Entscheidung kommt nicht noch einmal
 
-    def test_spaeter(self):
-        s, _ = self.starten()
-        s, n = lernen.weiter(s, self.m, lernen.SPAETER, JETZT)
-        self.assertEqual(s["phase"], "pause")
-        self.assertIn("19:00", n.text)
-        self.assertIsNone(lernen.zeitschritt(s, self.m, JETZT + timedelta(minutes=30), FREI)[1])
-        s, n = lernen.zeitschritt(s, self.m, JETZT + timedelta(hours=1), FREI)
-        self.assertEqual(s["phase"], "frage")
-        self.assertIn("F p1", n.text)
-        self.assertNotIn("Wiederholung heute", n.text)
+    def test_vor_der_uhrzeit_nichts(self):
+        self.assertEqual(self.schritt("2026-12-28T07:00"), [])
 
-    def test_spaeter_nicht_nach_22_uhr(self):
-        s, _ = lernen.zeitschritt(None, self.m, JETZT.replace(hour=21, minute=30), FREI)
-        s, _ = lernen.weiter(s, self.m, lernen.SPAETER, JETZT.replace(hour=21, minute=30))
-        self.assertIsNone(lernen.zeitschritt(s, self.m, JETZT.replace(hour=22, minute=30), FREI)[1])
 
-    def test_antwort_waehrend_pause(self):
-        s, _ = self.starten()
-        s, _ = lernen.weiter(s, self.m, lernen.SPAETER, JETZT)
-        s, n = lernen.weiter(s, self.m, "doch jetzt", JETZT)
-        self.assertEqual(s["phase"], "frage")
+class TestAbfrageUndRouting(Ablage):
+    def test_slot_nur_ohne_termin_und_einmal(self):
+        self.schritt("2026-12-28T07:30")
+        self.belegt_wert = True
+        self.assertEqual(self.schritt("2026-12-28T12:30"), [])
+        self.belegt_wert = False
+        neu = self.schritt("2026-12-28T12:45")
+        self.assertEqual(len(neu), 1)
+        self.assertIn("Abfrage: 5 Karten aus 2 Modulen", neu[0]["text"])
+        self.assertIn("Computerbasierte Planung", neu[0]["text"])  # Kartenkopf nennt das Modul
+        self.assertEqual(self.schritt("2026-12-28T13:00"), [])
+        self.assertEqual(self.json("schleifen.json")["tage"]["2026-12-28"]["abfrage"], ["12:30"])
 
-    def test_bildkarte_schickt_bild(self):
-        karten = json.loads((self.ordner / "karten.json").read_text())
-        karten[0] |= {"typ": "bild", "bild": "data/lernen/holzschutz/bilder/pilz-1-frage.jpg"}
-        (self.ordner / "karten.json").write_text(json.dumps(karten))
-        _, n = lernen.zeitschritt(None, lernmodell.Modul(self.ordner), JETZT, FREI)
-        self.assertEqual(n.dateien, ["data/lernen/holzschutz/bilder/pilz-1-frage.jpg"])
+    def test_nur_die_letzte_abfrage_meldung_zaehlt(self):
+        self.schritt("2026-12-28T07:30")
+        plan = self.gemeldet[0]["id"]
+        erste = self.schritt("2026-12-28T12:30")[0]["id"]
+        zeile, neu = self.klick("2026-12-28T12:31", "Antwort zeigen")
+        self.assertEqual(zeile, "Abfrage weiter")
+        zeile, neu = self.klick("2026-12-28T12:31", "Gut", meldung=erste)
+        self.assertTrue(zeile.startswith("ignoriert"))
+        self.assertEqual(neu, [])
+        zeile, _ = self.klick("2026-12-28T12:31", "Gut")
+        self.assertEqual(zeile, "Abfrage weiter")
+        zeile, _ = self.klick("2026-12-28T12:32", "Erledigt: Vortrag üben CP", meldung=plan)  # Plan parallel
+        self.assertEqual(zeile, "Block erledigt")
+        self.assertEqual(self.json("arbeit_stand.json")["erledigt"], {"vortrag": 1})
+        self.assertTrue(self.klick("2026-12-28T12:32", "Gut", meldung="unbekannt")[0].startswith("ignoriert"))
+
+    def test_abfrage_bis_zum_ende_mit_bilanz(self):
+        self.schritt("2026-12-28T07:30")
+        self.schritt("2026-12-28T12:30")
+        for _ in range(5):
+            self.klick("2026-12-28T12:31", "Antwort zeigen")
+            zeile, neu = self.klick("2026-12-28T12:31", "Leicht")
+        self.assertEqual(zeile, "Abfrage fertig")
+        self.assertIn("Abfrage fertig: 5 von 5 gewusst.", neu[0]["text"])
+        self.assertIn("Als Nächstes: Karten um 18 Uhr.", neu[0]["text"])
+        self.assertIn("Wartet auf dich: 3 Blöcke von heute und 1 Entscheidung.", neu[0]["text"])
+        self.assertIsNone(self.json("sitzung.json")["aktiv"])
+        verlauf = (self.lernen / "cp" / "verlauf.jsonl").read_text().splitlines()
+        self.assertEqual(len(verlauf), 2)
+
+
+class TestEingangstest(Ablage):
+    def test_teststart_parkt_abfrage_und_danach_weiter(self):
+        self.schritt("2026-12-28T07:30")
+        plan = self.gemeldet[0]["id"]
+        self.schritt("2026-12-28T12:30")
+        self.klick("2026-12-28T12:31", "Antwort zeigen")
+        zeile, neu = self.klick("2026-12-28T12:32", "Starten: Eingangstest Holzschutz", meldung=plan)
+        self.assertEqual(zeile, "Test gestartet")
+        self.assertIn("Eingangstest Holzschutz · Frage 1/4", neu[0]["text"])
+        sitzung = self.json("sitzung.json")
+        self.assertEqual((sitzung["aktiv"]["art"], sitzung["geparkt"]["art"]), ("eingangstest", "abfrage"))
+        self.assertEqual(self.schritt("2026-12-28T12:40"), [])  # während des Tests keine Abfrage, keine Einladung
+        self.klick("2026-12-28T12:41", "Antwort zeigen")
+        self.klick("2026-12-28T12:41", "Gut")
+        self.klick("2026-12-28T12:42", "Antwort zeigen")
+        self.klick("2026-12-28T12:42", "Nochmal")
+        zeile, neu = self.klick("2026-12-28T12:43", "Test abbrechen")
+        self.assertEqual(zeile, "Test beendet: abgebrochen")
+        self.assertEqual(len(neu), 2)
+        self.assertIn("Eingangstest Holzschutz: 1 von 2 gewusst, also 50 %.", neu[0]["text"])
+        self.assertEqual(neu[0]["knoepfe"], [["Starten: Eingangstest CP"], ["Erledigt: Vortrag üben CP"]])
+        self.assertIn("Weiter mit der Abfrage von vorhin.", neu[1]["text"])
+        self.assertEqual(neu[1]["knoepfe"], [["Antwort zeigen", "Später"]])
+        ergebnis = json.loads(next((self.lernen / "hs" / "eingangstest").glob("*.json")).read_text())
+        self.assertEqual((ergebnis["beantwortet"], ergebnis["grund"]), (2, "abgebrochen"))
+        self.assertEqual(self.json("arbeit_stand.json")["erledigt"]["et-hs"], 1)
+        bloecke = self.json("plaene/2026-12-28.json")["bloecke"]
+        self.assertEqual({b["posten"]: b["status"] for b in bloecke}["et-hs"], "erledigt")
+        verlauf = [json.loads(z) for z in (self.lernen / "hs" / "verlauf.jsonl").read_text().splitlines()]
+        self.assertEqual([v.get("art") for v in verlauf], ["eingangstest", "eingangstest"])
+        sitzung = self.json("sitzung.json")
+        self.assertEqual((sitzung["aktiv"]["art"], sitzung["geparkt"]), ("abfrage", None))
+
+    def test_einladung_zum_geplanten_block(self):
+        self.schritt("2026-12-28T07:30")
+        neu = self.schritt("2026-12-28T09:00")
+        self.assertEqual(len(neu), 1)
+        self.assertIn("Eingangstest Computerbasierte Planung: ca. 2 Minuten, ohne Vorbereitung.", neu[0]["text"])
+        self.assertEqual(self.schritt("2026-12-28T09:15"), [])  # nur einmal
+        zeile, neu = self.klick("2026-12-28T09:16", "Heute nicht")
+        self.assertEqual((zeile, neu), ("Test nicht gestartet", []))
+
+    def test_liegen_gebliebener_test_wird_beendet(self):
+        self.schritt("2026-12-28T07:30")
+        self.klick("2026-12-28T10:00", "Starten: Eingangstest Holzschutz", meldung=self.gemeldet[0]["id"])
+        self.klick("2026-12-28T10:01", "Antwort zeigen")
+        self.klick("2026-12-28T10:01", "Leicht")
+        neu = self.schritt("2026-12-28T11:15")
+        self.assertIn("Eingangstest Holzschutz: 1 von 1 gewusst", neu[0]["text"])
+        self.assertIsNone(self.json("sitzung.json")["aktiv"])
+
+
+class TestEntscheidungen(Ablage):
+    def test_entscheidungstag_mit_messung_und_abmelden(self):
+        stand = self.json("entscheidungen.json")
+        stand["entscheidungen"][0]["status"] = "beantwortet"
+        (self.lernen / "entscheidungen.json").write_text(json.dumps(stand))
+        neu = self.schritt("2027-01-18T07:30")  # Vortrag CP: Frist 20.01., Entscheidungstag 18.01.
+        e = neu[1]
+        self.assertIn("Entscheidung heute: Trittst du in Computerbasierte Planung an?", e["text"])
+        self.assertIn("erst 0 Bewertungen", e["text"])
+        self.assertIn("spätestens bis Mittwoch, 20.01.", e["text"])
+        self.assertIn("Freiversuch verloren (RSPO § 16 Abs. 8)", e["text"])
+        self.assertEqual(e["knoepfe"], [[lernplan.ANTRETEN, lernplan.ABMELDEN, lernplan.MORGEN_NOCHMAL]])
+        zeile, antwort = self.klick("2027-01-18T07:40", "Abmelden")
+        self.assertEqual(zeile, "Entscheidung antreten-cp-v: Abmelden")
+        self.assertIn("Melde dich selbst in emma ab, spätestens bis Mittwoch, 20.01.", antwort[0]["text"])
+        self.assertIn("Freiversuch", antwort[0]["text"])
+        gespeichert = {x["id"]: x for x in self.json("entscheidungen.json")["entscheidungen"]}
+        self.assertEqual(gespeichert["antreten-cp-v"]["antwort"], "Abmelden")
+        lauf = self.lauf("2027-01-18T08:00")
+        offene = lernplan.einheiten(lauf.arbeit["posten"], lauf.stand, lauf.posten_aktiv, lauf.pruefungen)
+        self.assertNotIn("vortrag", {x.posten for x in offene})  # abgemeldet: wird nicht mehr geplant
+
+    def test_antwort_ohne_knopf_zeigt_frage_neu(self):
+        self.schritt("2026-12-28T07:30")
+        zeile, neu = self.klick("2026-12-28T08:00", "weiß nicht")
+        self.assertEqual(zeile, "Antwort ohne Knopf")
+        self.assertEqual(len(neu), 2)
+        self.assertEqual(neu[1]["knoepfe"], [["70 % passt", "60 %"]])
+        zeile, neu = self.klick("2026-12-28T08:01", "60 %")
+        self.assertIn("Eingetragen: „60 %“.", neu[0]["text"])
+        lauf = self.lauf("2026-12-28T08:02")
+        self.assertEqual(lernplan.schwelle(lauf.pruefung("hs-m"), lauf.entscheidungen), 0.6)
+
+
+class TestAbend(Ablage):
+    def test_rueckblick_herzschlag_und_entwuerfe(self):
+        self.entwuerfe = ["Mail an Herrn Baier"]
+        self.schritt("2026-12-28T07:30")
+        self.schritt("2026-12-28T12:30")
+        self.klick("2026-12-28T12:31", "Antwort zeigen")
+        self.klick("2026-12-28T12:31", "Gut")
+        neu = self.schritt("2026-12-28T20:30")
+        text = neu[0]["text"]
+        self.assertIn("Rückblick auf heute: 0 von 3 Blöcken sind fertig, 1 Karte hast du bewertet.", text)
+        self.assertIn("Erledigt: 1 Karte, 1 davon gewusst.", text)
+        self.assertIn("3 Blöcke rücken nach.", text)
+        self.assertIn("Heute gelaufen: Plan am Morgen, 1 Abfrage und Rückblick.", text)
+        self.assertIn("Alle drei liefen 1 Tag am Stück.", text)
+        self.assertIn("„Mail an Herrn Baier“", text)
+        self.assertIn("im Menü unter „Entwürfe“", text)
+        self.assertIn("Plan für morgen:", text)
+        self.assertEqual(neu[0]["knoepfe"][0], ["Starten: Eingangstest CP"])  # heute Offenes noch abhaken
+
+    def test_tage_am_stueck(self):
+        herz = {"tage": {}}
+        for tag in ("2026-12-26", "2026-12-27", "2026-12-28"):
+            for s in ("morgen", "abend"):
+                schleifen.herzschlag(herz, s, zeit(f"{tag}T08:00"))
+            schleifen.herzschlag(herz, "abfrage", zeit(f"{tag}T12:30"), "12:30")
+        del herz["tage"]["2026-12-26"]["abend"]
+        self.assertEqual(schleifen.am_stueck(herz, date(2026, 12, 28)), 2)
+        schleifen.herzschlag(herz, "morgen", zeit("2026-12-29T07:30"), probe=True)
+        self.assertNotIn("2026-12-29", herz["tage"])
+        self.assertIn("Nicht gelaufen: Abfrage und Rückblick.", schleifen.schleifen_text(
+            {"tage": {"2026-12-29": {"morgen": "07:30"}}}, date(2026, 12, 29)))
+
+
+class TestProbe(Ablage):
+    def test_proben_schicken_sofort_und_zaehlen_nicht(self):
+        lauf = self.lauf("2026-12-28T21:00")
+        lauf.probe("morgen")
+        lauf.speichern()
+        self.assertIn("Dein Plan für morgen", self.gemeldet[0]["text"])  # abends: Plan für morgen
+        self.assertEqual(self.json("entscheidungen.json")["entscheidungen"][0]["gezeigt"], [])
+        for art in ("abfrage", "abend", "test"):
+            lauf = self.lauf("2026-12-28T21:05")
+            lauf.probe(art)
+            lauf.speichern()
+        texte = [m["text"] for m in self.gemeldet]
+        self.assertTrue(any(t.startswith("Abfrage:") for t in texte))
+        self.assertTrue(any(t.startswith("Rückblick auf heute") for t in texte))
+        self.assertTrue(any(t.startswith("Eingangstest Holzschutz") for t in texte))
+        herz = self.json("schleifen.json")
+        self.assertEqual(herz["tage"], {})
+        self.assertEqual([p["art"] for p in herz["proben"]], ["morgen", "abfrage", "abend", "test"])
+
+    def test_main_mit_probe(self):
+        lauf = self.lauf("2026-12-28T10:00")
+        with mock.patch.object(lernen, "LERNEN", self.lernen), \
+                mock.patch.object(lernen, "Lauf", lambda lernen_, jetzt: lauf), \
+                mock.patch.object(lernen.auftraege, "neue", return_value=[]), mock.patch("builtins.print") as ausgabe:
+            lernen.main(["--probe", "test"])
+        ausgabe.assert_called_once()
+        self.assertIn("Eingangstest Holzschutz", self.gemeldet[0]["text"])
+
+
+class TestAlteSchnittstelle(Ablage):
+    def test_zeitschritt_fuer_das_portal(self):
+        m = lernen.lernmodell.Modul(self.lernen / "hs")
+        self.assertEqual(lernen.zeitschritt(None, m, zeit("2026-12-28T17:00"), lambda: False), (None, None))
+        self.assertEqual(lernen.zeitschritt(None, m, zeit("2026-12-28T18:00"), lambda: True), (None, None))
+        s, n = lernen.zeitschritt(None, m, zeit("2026-12-28T18:00"), lambda: False)
+        self.assertEqual(sorted(s["warteschlange"]), ["g1", "p1", "p2"])
+        self.assertIsNotNone(n)
+        self.assertEqual(lernen.zeitschritt(s, m, zeit("2026-12-28T18:15"), lambda: False), (s, None))
+
+
+class TestAuftraegeAbschliessen(Ablage):
+    def test_klicks_still_fehler_nicht_still(self):
+        lauf = self.lauf("2026-12-28T08:00")
+        abgeschlossen = []
+        auftraege = [{"id": "20261228-080000-uni-aaaaaa", "meldung": "x", "text": "Gut"},
+                     {"id": "20261228-080000-uni-bbbbbb", "meldung": "y", "text": "kaputt"}]
+
+        def klick(a):
+            if a["text"] == "kaputt":
+                raise RuntimeError("kaputt")
+            return "ignoriert: Meldung unbekannt"
+
+        with mock.patch.object(lernen.auftraege, "neue", return_value=auftraege) as neue, \
+                mock.patch.object(lernen.auftraege, "abschliessen",
+                                  side_effect=lambda i, e="", **kw: abgeschlossen.append((i, e, kw))), \
+                mock.patch.object(lauf, "klick", side_effect=klick), self.assertLogs(lernen.logger, "ERROR"):
+            lernen.auftraege_verarbeiten(lauf)
+        neue.assert_called_once_with("uni", dienst="uni-lernen")
+        self.assertEqual(abgeschlossen[0][2], {"daten": {"nur_freigabe": True}})
+        self.assertEqual(abgeschlossen[1][2], {"status": "fehlgeschlagen"})
+        self.assertIn("nicht verarbeiten", abgeschlossen[1][1])
 
 
 if __name__ == "__main__":
