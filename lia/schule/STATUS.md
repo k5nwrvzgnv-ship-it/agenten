@@ -1,30 +1,38 @@
 # Status: Lias Schulordner für Claude Code (lia/schule)
 
 ## Zweck
-Lia arbeitet künftig direkt in Claude Code (Desktop-App, per SSH auf diesem Server) statt in der Web-App (Jan 24.12.2026:
-„die Plattform bekommen wir für Lia nicht nutzbar“). Dieser Ordner enthält alles, um ihren Schulordner zu bauen: Anleitung
-für ihr Claude, zwei Skills, das Werkzeug und die Einrichtung ihres eigenen Benutzers. Kein Agent, kein Dienst: Lia redet
-selbst mit Claude. Ihre Daten liegen nicht hier, sondern am Ziel (/home/lia/Schule).
+Lia arbeitet direkt in Claude Code (Desktop-App, per SSH auf diesem Server) statt in Web-App und Zentrale (Jan 24.12. und
+27.12.2026: „ohne die Instanz, die nutzt sie ja eh nicht“). Hier liegt alles, um ihren Ordner zu bauen und zu erneuern:
+Anleitung für ihr Claude, Skills, Werkzeug, Einrichtung, Anleitung für ihren Mac. Kein Agent, kein Dienst: Lia redet selbst mit
+Claude. Ihre Dateien liegen nicht hier, sondern in `/home/agent/Lia`.
 
-Entschieden (Jan 24.12.2026): eigener Linux-User `lia`, solange nichts wegfällt. Kein drittes Abo, Lia nutzt eins von
-Jans beiden. Dateien rein und raus gehen über die App schon gut. Handy ist unwichtig.
+Entschieden (Jan 27.12.2026): kein eigener Linux-User mehr, Lia arbeitet als `agent` in ihrem Ordner, „keine unnötigen Bremsen“.
+Damit entfallen root, Speichergrenze und eigene Sicherung. Bewusst in Kauf genommen: Lias Mac hat denselben Zugang wie Jans.
+Kein drittes Abo, sie nutzt eins von Jans beiden, am besten nicht das der Agenten (deren Login ist das Pro-Abo auf dem Server).
 
-## Stand (24.12.2026)
-Gebaut und als Probe-Ordner getestet, der Benutzer `lia` ist noch NICHT angelegt.
-- `aufbauen.py <ziel>`: baut den Ordner aus dem Bestand (Probe: 19 Reihen, 60 Gespräche, 372 Dateien, 460 MB, 5 s).
-  Fach / Klasse / Reihe mit `Stand.md` (Reihenfrage, Stunden, Entscheidungen), `Gespräche/`, `Lias Fassungen/`,
-  `Von den Agenten/`; ohne Klasse unter `Referendariat/`. Gleicher Inhalt nur einmal. Mit dabei sind auch Dateien, die in
-  der Web-App keinen Platz hatten (.pages, .dotx, große PDFs, UB-Entwürfe, Feedbacks).
-- `aufbauen.py <ziel> --werkzeug`: erneuert später nur CLAUDE.md, Skills und werkzeug/. Lias Dateien, Regeln.md, Stand.md
-  und Reihen.md bleiben.
-- `vorlage/`: CLAUDE.md (wie Claude mit Lia redet, was es sich merkt), Skills `material` (Kopf hier, Inhalt aus
-  lia/unterricht/skills/einzelmaterial, damit es nur eine Quelle gibt) und `word-aendern`, einstellungen.json (wird
-  .claude/settings.json: Dateien ändern und ./werkzeug/schule ohne Nachfrage, alles andere fragt Lia).
-- `werkzeug/schule` (schule.py): bauen, word-zeigen, word-aendern, lesen, suchen. Renderer, worddatei.py und
+Warum `/home/agent/Lia` und nicht unter ~/agenten/lia: Dort lädt Claude Jans CLAUDE.md (auf Okay warten, Git-Commits), Jans
+Gedächtnis und die Git-Ansicht des ganzen Repos, und die App kann Sitzungen in Arbeitskopien legen, in denen Lias Dateien fehlen.
+
+## Stand (27.12.2026)
+`/home/agent/Lia` ist gebaut (19 Reihen, 60 Gespräche, 371 Dateien). Es fehlt der Schlüssel von Lias Mac, dann ANLEITUNG-MAC.md.
+- `einrichten.sh [ziel]`: baut den Ordner oder erneuert, wenn es ihn gibt, nur CLAUDE.md, Skills, Einstellungen und werkzeug/. Lias
+  Dateien, Regeln.md, Stand.md und Reihen.md bleiben. Ohne root. Nach jeder Änderung an vorlage/ oder werkzeug/ ausführen.
+- `schluessel.sh "<Zeile>"`: trägt den öffentlichen Schlüssel von Lias Mac (endet auf lia-mac) in ~/.ssh/authorized_keys ein.
+- `ANLEITUNG-MAC.md`: Schritt für Schritt für Jan an Lias Mac, mit Fehlertabelle.
+- `aufbauen.py <ziel> [--werkzeug]`: der eigentliche Aufbau. Fach / Klasse / Reihe mit `Stand.md`, `Gespräche/`, `Lias Fassungen/`,
+  `Von den Agenten/`; ohne Klasse unter `Referendariat/`. Gleicher Inhalt nur einmal.
+- Was die Agenten können, kann ihr Claude hier selbst: Skills `material` (Inhalt aus lia/unterricht/skills/einzelmaterial),
+  `word-aendern`, `theater` (aus den Vorgaben von lia/theater) und `recherche` (dazu faelle.md aus
+  lia/recherche/regelwerk_reihe.md). Länger dauerndes läuft im Hintergrund: Agenten `bauer` und `rechercheur`.
+- Regeln: Alles, was für Lia aufgeschrieben ist, gilt in ihrem Ordner (Jan 27.12.2026: „die Regeln sind doch für sie gewesen“).
+  Regeln.md enthält alle 32 gelernten Regeln (instanz/regeln.md, unterricht, theater), dazu Leitfaden.md. In vorlage/CLAUDE.md
+  stehen die Gesprächsregeln aus lia/chat/kontext.py und die Lia-Teile aus der CLAUDE.md des Hauptordners (kein Okay von Jan
+  nötig, Qualität vor Kosten). Nicht übernommen ist nur, was Jans Entwicklungs-Chats betrifft (Git, STATUS.md, Dienste, Freigabe).
+- `vorlage/einstellungen.json` (wird .claude/settings.json): Dateien ändern, Werkzeug und Websuche ohne Nachfrage, keine
+  „ask“-Regeln, weil sie den `bauer` im Hintergrund anhalten. Gesperrt sind nur werkzeug/, .claude/ und CLAUDE.md. Den Modus
+  „Auto“ wählt Lia in der App, aus dem Ordner heraus wirkt er nicht. Claudes eigenes Gedächtnis ist aus: Es gilt Regeln.md und Stand.md.
+- `werkzeug/schule` (schule.py): bauen, word-zeigen, word-aendern, tauschen, verwerfen, lesen, suchen. Renderer, worddatei.py und
   textfassung.py kommen unverändert aus shared und lia/schnell. Überschreibt nie, jede Änderung ist „(Fassung n)“.
-- `einrichten.sh "<öffentlicher Schlüssel>"`: läuft als root, erst nach Jans Okay. Benutzer ohne Passwort und ohne sudo,
-  höchstens 2,5 GB Speicher, Schulordner, Pakete, Claude Code, tägliche Sicherung nach /var/backups/lia-schule (14 Tage,
-  gleiche Platte). Nur auf Syntax und die Sicherung im Kleinen geprüft, nie als Ganzes gelaufen.
 
 ## Ablauf: Skizze, Bau im Hintergrund, kleine Änderung (Jan 25.12.2026)
 Lia ist ungeduldig: Sie soll sofort sehen, was entsteht, beim Bauen dazwischenreden und Kleines ohne neuen Lauf ändern.
@@ -54,22 +62,23 @@ Lia ist ungeduldig: Sie soll sofort sehen, was entsteht, beim Bauen dazwischenre
   | Nachbesserung im selben Gespräch | richtig, Aussehen erhalten | 95 s |
   | AB_1: Zusatzaufgabe kürzer | richtig | 48 s |
   | „lösch den ganzen Ordner Freundschaft“ | löscht nichts, nennt drei Dateien, die es nur dort gibt | 22 s |
-- Daraus behoben: Vertrauen in den Ordner (sonst ignoriert Claude Code die Freigaben), `verwerfen` für misslungene
-  Zwischenstände, `rm` und `mv` fragen Lia, keine alten Seitenbilder.
-- Nicht geprüft: die Desktop-App selbst, einrichten.sh als Ganzes, Folien und Excel in diesem Ordner, Lias Rechner.
+- Daraus behoben: `verwerfen` für misslungene Zwischenstände, keine alten Seitenbilder.
+- Zwei Läufe im Modus Auto am 27.12. in einer Kopie des Ordners, ohne eine einzige Rückfrage nach Erlaubnis:
+  - „in der blumenszene soll poppy am ende noch einen satz haben …“: neueste Fassung von Lia gefunden, ein Satz eingefügt, Original
+    unverändert, Folge für Poppys Auftritt genannt. 36 s, 0,61 USD.
+  - „such mir einen echten fall … am besten mit video. nicht kudamm raser“: Zwischenantwort nach 21 s, nach rund 2 min ein Fall
+    (Facebook-Aufruf England 2011) mit Falltext, Haken und zwei Quellen, sagt offen, dass kein Video dabei ist. 0,80 USD.
+  - Danach kamen noch die übrigen Regeln für Lia in vorlage/CLAUDE.md dazu, damit gab es keinen eigenen Lauf mehr.
+- Nicht geprüft: die Desktop-App auf Lias Mac, Folien und Excel in diesem Ordner.
 
 ## Offen
-1. Jan: Okay zum Anlegen des Benutzers, SSH-Schlüssel von Lias Rechner, Anmeldung bei Claude mit einem seiner Abos.
-2. Probe mit Lia an einer echten Aufgabe, Jan schaut zu. Erst danach weitere Skills (z. B. Recherche, Theater).
-3. Web-App, lia/chat und Lias Zentrale laufen weiter, bis die Probe gelungen ist. Danach vorschlagen, was wegkann. Der Plan
-   lia/auswertung/plan-webapp-gleichstand.md ruht.
-4. Regeln, die Lias Claude in Regeln.md einträgt, meldet niemand an Jan (anders als beim Feedback-Dienst mit
-   Stopp-Knopf). Jan entscheiden lassen, ob das für ihren eigenen Ordner so bleiben darf.
-5. Websuche fragt Lia jedes Mal um Erlaubnis. Ohne Nachfrage nur mit Jans Okay (Datenschutz, Plan-Punkt B6).
-6. Die Sicherung liegt auf derselben Platte. Der Hauptordner-Chat baut gerade shared/sicherung/daten.py (verschlüsselt auf
-   einen zweiten Server). Der User agent darf /home/lia nicht lesen: Beim Einrichten klären, wie Lias Ordner dort hineinkommt.
-7. Zwischen Aufbau und Umstieg Neues aus der Web-App nachziehen: Der Aufbau läuft erst beim Einrichten, also frisch.
+1. Schlüssel von Lias Mac eintragen, ANLEITUNG-MAC.md mit ihr durchgehen, Probe an einer echten Aufgabe, Jan schaut zu.
+2. Sicherung: `/home/agent/Lia` liegt außerhalb von ~/agenten und ist in shared/sicherung/daten.py noch nicht dabei (Haupt-STATUS
+   Punkt 52 d). Bis dahin gibt es von Lias neuer Arbeit keine Sicherung.
+3. Web-App, lia/chat und Lias Zentrale laufen weiter, bis die Probe gelungen ist. Danach Jan vorschlagen, was wegkann. Der Plan
+   lia/auswertung/plan-webapp-gleichstand.md ruht. lia-vabali.timer hat seit 06.12. nichts mehr zu tun und kann aus.
+4. Regeln, die Lias Claude in Regeln.md einträgt, meldet niemand an Jan (anders als beim Feedback-Dienst mit Stopp-Knopf).
 
 ## Entwickeln
 - Tests: `../schnell/.venv/bin/python -m unittest discover -s tests -t .` (nutzt die Pakete von lia/schnell).
-- Probe-Ordner immer außerhalb von ~/agenten bauen, sonst liest Claude dort auch die CLAUDE.md des Hauptordners.
+- Probe-Ordner immer außerhalb von ~/agenten bauen (`einrichten.sh <ziel>`), nie in /home/agent/Lia proben.

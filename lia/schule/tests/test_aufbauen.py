@@ -84,6 +84,14 @@ class TestRegeln(unittest.TestCase):
                              datei)
 
 
+    def test_jede_regel_fuer_lia_kommt_an(self):
+        """Bekommt ein weiterer Agent von Lia gelernte Regeln, muss er in REGEL_QUELLEN (Jan 27.12.2026: alle gelten für sie)."""
+        for datei in sorted(aufbauen.LIA.glob("*/STATUS.md")):
+            text = datei.read_text(encoding="utf-8")
+            if "\n## Gelernte Regeln" in text and aufbauen.regel_zeilen(text):
+                self.assertIn(datei.parent.name, aufbauen.REGEL_QUELLEN)
+
+
 class TestKopierer(unittest.TestCase):
     def test_gleicher_inhalt_einmal_gleicher_name_beide(self):
         with tempfile.TemporaryDirectory() as t:
@@ -106,11 +114,17 @@ class TestWerkzeug(unittest.TestCase):
             aufbauen.werkzeug_kopieren(z)
             self.assertEqual((z / "Regeln.md").read_text(), "von Lia ergänzt")
             for p in ("CLAUDE.md", ".claude/settings.json", ".claude/skills/word-aendern/SKILL.md",
-                      ".claude/skills/material/format.md", ".claude/agents/bauer.md", "werkzeug/schule", "werkzeug/worddatei.py",
+                      ".claude/skills/material/format.md", ".claude/agents/bauer.md",
+                      ".claude/agents/rechercheur.md", ".claude/skills/theater/SKILL.md",
+                      ".claude/skills/recherche/SKILL.md", ".claude/skills/recherche/faelle.md", ".claude/skills/material/seminar.md",
+                      "werkzeug/schule", "werkzeug/worddatei.py",
                       "werkzeug/renderer/__init__.py", "werkzeug/renderer/icons", "werkzeug/profil.toml"):
                 self.assertTrue((z / p).exists(), p)
             self.assertFalse(list((z / "werkzeug").rglob(".env")))
-            json.loads((z / ".claude" / "settings.json").read_text())
+            rechte = json.loads((z / ".claude" / "settings.json").read_text())["permissions"]
+            self.assertNotIn("ask", rechte)  # Nachfragen halten den bauer im Hintergrund an (Jan 27.12.2026: keine Bremsen)
+            for ordner in (z / ".claude/skills").iterdir():  # Name im Kopf = Ordner, sonst findet Claude den Skill nicht
+                self.assertTrue((ordner / "SKILL.md").read_text().startswith(f"---\nname: {ordner.name}\n"), ordner)
             skill = (z / ".claude/skills/material/SKILL.md").read_text()
             self.assertTrue(skill.startswith("---\nname: material\n"))
             self.assertIn("## Lernerfolgskontrolle", skill)

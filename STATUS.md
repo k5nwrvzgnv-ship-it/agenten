@@ -1395,14 +1395,15 @@ Offen, wartet auf Jan:
     gemacht, aber nicht committet: Jeder Commit von pruefen.sh prüft alles, und shared ist weiter rot durch den
     Schreibschutz-Test (Dateien aus fehlstellenscan/, nicht vom Schichtplan). Sobald shared grün ist:
     `~/agenten/commit.sh "pruefen.sh: Tests von Schichtplan Welle" pruefen.sh`.
-52. Lia arbeitet künftig in Claude Code statt in der Web-App (Jan 24.12.2026), Ordner lia/schule/ (Stand dort). Bedarf an den
-    Hauptordner-Chat:
-    a) pruefen.sh hat eine neue Zeile für lia/schule, nicht committet, weil in der Datei gerade andere Änderungen liegen.
-       Bitte mit committen.
+52. Lia arbeitet in Claude Code statt in Web-App und Zentrale (Jan 24.12. und 27.12.2026), Ordner `/home/agent/Lia`, Bau und
+    Stand in lia/schule/. Kein eigener Linux-User (Jan 27.12.). Bedarf an den Hauptordner-Chat:
+    a) erledigt (Zeile in pruefen.sh ist committet).
     b) shared/feedback: Beim Eintragen einer Regel landet die neue Zeile nach der ersten Zeile der letzten Regel, auch wenn
        diese über zwei Zeilen geht. So wurde am 08.11. eine Regel in lia/theater/STATUS.md zerteilt (24.12. im alten
        Wortlaut wiederhergestellt). Regeln anderer Agenten auf dasselbe prüfen.
-    c) CLAUDE.md, Abschnitt Architektur: lia/schule nachtragen, sobald der Benutzer `lia` angelegt ist (Jans Okay fehlt).
+    c) CLAUDE.md, Abschnitt Architektur: `lia/schule/` nachtragen (baut Lias Ordner /home/agent/Lia für Claude Code, kein Agent).
+    d) shared/sicherung/daten.py: `HEIM / "Lia"` in QUELLEN aufnehmen (rund 0,5 GB, .venv ist schon ausgeschlossen). Der Ordner liegt
+       außerhalb von ~/agenten und wird bisher nicht gesichert.
     Punkt 47, 49 und 50 (Ausbau der Web-App) ruhen bis nach der Probe mit Lia.
 
 ## Gelernte Regeln

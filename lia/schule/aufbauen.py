@@ -206,9 +206,16 @@ def werkzeug_kopieren(ziel: Path) -> None:
                                        + skill.split("\n", 1)[1].lstrip(), encoding="utf-8")
     (material / "format.md").write_text(
         format_teile((SHARED / "renderer" / "FORMAT.md").read_text(encoding="utf-8")), encoding="utf-8")
+    shutil.copyfile(LIA / "examen" / "seminar_vorbild.md", material / "seminar.md")
     shutil.copyfile(vorlage / "word-aendern.md", word / "SKILL.md")
+    for name in ("theater", "recherche"):
+        (ziel / ".claude" / "skills" / name).mkdir(exist_ok=True)
+        shutil.copyfile(vorlage / f"{name}.md", ziel / ".claude" / "skills" / name / "SKILL.md")
+    # Regeln für Fälle und Reihenfragen aus Lias Seminar, gepflegt beim Agenten recherche
+    shutil.copyfile(LIA / "recherche" / "regelwerk_reihe.md", ziel / ".claude" / "skills" / "recherche" / "faelle.md")
     (ziel / ".claude" / "agents").mkdir(exist_ok=True)
-    shutil.copyfile(vorlage / "bauer.md", ziel / ".claude" / "agents" / "bauer.md")
+    for name in ("bauer.md", "rechercheur.md"):
+        shutil.copyfile(vorlage / name, ziel / ".claude" / "agents" / name)
     shutil.copyfile(vorlage / "einstellungen.json", ziel / ".claude" / "settings.json")
 
 

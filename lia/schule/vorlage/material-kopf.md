@@ -9,7 +9,8 @@ Du schreibst den Inhalt als Beschreibung (JSON), das Werkzeug baut daraus die Da
 
 ## Ablauf
 1. Bau genau das, was in der Skizze steht. Was Lia festgelegt oder formuliert hat, übernimmst du wörtlich.
-2. Lies [format.md](format.md): So sieht die Beschreibung je Art aus.
+2. Lies [format.md](format.md): So sieht die Beschreibung je Art aus. Bei einer Reihe oder dem Schuljahr dazu [seminar.md](seminar.md)
+   (wie Lias Fachseminar Reihen plant, Beobachtungen, keine Regeln) und [faelle.md](../recherche/faelle.md) (Problemfrage, Fall).
 3. Schreib die Beschreibung nach `.werkstatt/<kurzer-name>/beschreibung.json`, weitere Dateien desselben Auftrags daneben
    (`beschreibung-einfach.json`, `beschreibung-erwartungshorizont.json` usw.).
 4. Bau jede Datei:

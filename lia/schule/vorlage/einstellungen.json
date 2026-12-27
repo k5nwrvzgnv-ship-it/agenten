@@ -1,13 +1,12 @@
 {
+  "autoMemoryEnabled": false,
   "permissions": {
     "defaultMode": "acceptEdits",
     "allow": [
       "Bash(./werkzeug/schule *)",
-      "Read(./**)"
-    ],
-    "ask": [
-      "Bash(rm *)",
-      "Bash(mv *)"
+      "Read(./**)",
+      "WebSearch",
+      "WebFetch"
     ],
     "deny": [
       "Edit(./werkzeug/**)",
