@@ -2,6 +2,15 @@
 
 Aktueller Stand, kein Verlauf. Wie es dazu kam: `git log`. Architektur und Konventionen: CLAUDE.md.
 
+## Bedarf aus uni (27.12.2026, Board-Auftrag Prüfungsphase, uni/STATUS.md oben)
+- Zentrale: Ein Agent soll einen offenen Entwurf erneut mit seinen Freigabe-Knöpfen zeigen lassen können (z. B.
+  Meldungsfeld entwurf=<id>, das entwurf_zeigen auslöst). Der Abend-Rückblick von uni nennt offene Entwürfe bis dahin
+  nur mit Titel und Hinweis aufs Menü. uni gibt nie selbst frei.
+- Zentrale: Klick-Aufträge still abschließen (Punkt 6) gibt es weiter nicht als eigenes Feld; uni-lernen nutzt dafür
+  daten.nur_freigabe (logik.nur_freigabe_verweis). Ein Feld "still" wäre sauberer.
+- Zentrale: Sprachnachrichten nimmt sie nicht an (kein Handler). Spracheingang für uni (faster-whisper liegt in uni,
+  Bestätigung des erkannten Texts) nur nach Jans Okay; Vorschlag im Board-Plan 1, noch nicht entschieden.
+
 ## familie (Stand 25.12.2026)
 Neuer Agent familie/ (Auftrag Jan 25.12.2026), Stufe 1 gebaut und getestet, noch ohne .env und Dienste. Jans Okay
 für Dienste und Ausnahme in CLAUDE.md liegt vor, es fehlen nur die Zugänge (Jan startet familie/einrichten.py). Läuft über

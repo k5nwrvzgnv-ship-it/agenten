@@ -3,6 +3,35 @@
 ## Zweck
 Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
 
+## Prüfungsphase WS 26/27 (Board-Auftrag 27.12.2026, Stand 27.12. abends)
+- Entscheidungsgrundlage mit Wortlaut und Fundstellen: data/lernen/pruefungsphase/ (faktenblatt.md, szenarien.md,
+  briefe/ mit zwei Entwürfen, noch NICHT in der Freigabe). Board-Plan 1 mit Auswahlfeldern und Rechner:
+  https://jan.meldro.de/plan1 (Quelle im Board-Repo uni, docs/pruefungsphase-plan.html).
+- Kern: SPO 2024 § 8 Abs. 3 (54 ECTS, davon 18 Wahlpflicht der Vertiefung) heißt, höchstens eines der zehn Module aus
+  FS 1 und 2 darf vor der Masterarbeit fehlen; Biobasierte Werkstoffe fehlt (12.11. nicht angemeldet, kein Versuch).
+  RSPO § 12 Abs. 3 Abmeldung bis 7 Kalendertage vorher, § 16 Abs. 8 ein Freiversuch für FS 1-2, Abmeldung verliert ihn.
+- Jan 27.12.: Woche Mo Büro, Lernzeit Di-Fr 10-15; Tochter geb. 11.10.2021; kein Flexibilitätssemester genutzt;
+  Weiterförderungsantrag ab 03/2027 gestellt; Ergebnisse FS 1 aus emma ab 03.01. (bis 02.01. nur VPN).
+  Empfehlung im Plan: Szenario B (Nachhaltigkeit, Praxis-Modul, FO1 ins SoSe 2027) plus Brief wegen Sonderstudienplan;
+  Jan hat auf der Seite noch nichts gewählt.
+- Offen bis 03.01.: emma abgleichen (Fachsemester, Ergebnisse, Versuche, Termine BIM/CAM und FO1), Briefe fertigstellen
+  und in die Freigabe (Prüfungsamt studieren@hnee.de, BAföG-Amt aus dem Bescheid), Bescheid (Ende FHD) fehlt noch.
+- Tägliche Schleifen über den Dienst uni-lernen (ohne Claude, Timer alle 15 min, Einstieg lernen.py):
+  lernplan.py (Formate, Fristen, Entscheidungen, Planer, Schichtplan nur lesend, Kalenderdatei), abfrage.py (Karten aller
+  Module), eingangstest.py (20 Karten + 4 mündliche Fragen, höchstens 30 min, Score 5 zuerst), schleifen.py (Morgen 8 Uhr,
+  Abend 20:30, Entscheidungen, Herzschlag), lerntexte.py (Aufbau Erledigt / Wartet auf dich / Als Nächstes).
+  Abfrage Di-Fr 10:00 und 14:30, Lernblöcke nur Di-Fr 10-15, Feiertage aus agentkit.termine.
+  Daten in data/lernen/: woche.json, pruefungen.json, arbeit.json (Schätzungen 27.12., nach Eingangstest anpassen),
+  entscheidungen.json, meldungen.json (Knopf-Zuordnung 120 Tage), schleifen.json (Herzschlag 30 Tage),
+  <modul>/eingangstest/<datum>.json; jede Bewertung in <modul>/verlauf.jsonl (Eingangstest mit "art").
+  Klick-Aufträge schließt uni-lernen still ab (daten nur_freigabe, Zentrale sendet dann kein Ergebnis).
+  Probe am Handy: `.venv/bin/python lernen.py --probe morgen|abfrage|abend|test` (echte Nachricht, kein Herzschlag).
+  Planer-Probelauf 27.12. auf echten Daten: 192,5 h offen, 78,5 h planbar bis 25.02.; Konflikte werden als Entscheidung
+  [Ins Sommersemester] [Antreten mit dem, was passt] vorgelegt, nie enger gepackt, vor dem Eingangstest nur im Abend.
+  Einrichtung: wartet auf Jans Okay im Board (fl permit deploy). Rückweg: systemctl --user disable --now uni-lernen.timer.
+- Fehlt der Zentrale (Bedarf in ../STATUS.md): Entwurf auf Wunsch erneut mit Freigabe-Knöpfen zeigen, Sprachnachrichten,
+  eigenes Feld "still" statt nur_freigabe.
+
 ## Aus der Untersuchung 11/2026 (16.11.2026, Hauptordner-Chat mit Jans Okay)
 - Der Lauf, der neue Mails liest (post_pruefen), bekommt kein WebSearch und kein WebFetch mehr
   (claude_lauf.werkzeuge_ohne_netz).
@@ -405,7 +434,7 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   - lernen.py (Dienst uni-lernen, Vorlage systemd/uni-lernen.*, Timer alle 15 min): ab 18 Uhr, wenn kein
     Kalendertermin läuft, Frage mit [Antwort zeigen] [Später], dann Antwort + Quelle mit
     [Nochmal] [Schwer] [Gut] [Leicht]; Nochmal kommt am Ende einmal neu; Später = 1 h, bis 22 Uhr.
-    Zustand data/lernen/sitzung.json. Noch NICHT eingerichtet: wartet auf Punkt 6 in ../STATUS.md
+    Zustand data/lernen/sitzung.json. Seit 27.12.2026 ersetzt durch die Schleifen der Prüfungsphase (oben); Punkt 6 umgangen
     (Zentrale soll Klick-Aufträge still abschließen), dann richtet Jan den Dienst ein.
   - Nächste Schritte: Dienst einrichten und über Telegram testen, Nachholwege für verpasste Termine,
     Sonntagsbericht, Simulation alle 4 Wochen, zuletzt Trigger vor der Vorlesung.
@@ -689,7 +718,7 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   20261123-cp-transkripte/blatt_1-4).
 - Portal: portal/ablage.py MODULE um computerbasierte-planung und nachhaltigkeit ergänzt (der Arbeitsplatz liest die Liste
   per ast); Modul ohne Ordner gibt 404 statt 500 (vorher Absturz im Template). Tests in portal/tests/test_app.py (WeitereModule).
-  Telegram-Abfrage (lernen.py) fragt weiter nur Holzschutz ab (MODULE[0]); Karten der neuen Module laufen über das Portal.
+  Telegram-Abfrage (lernen.py) fragt seit 27.12.2026 alle drei Kartenmodule ab (siehe Prüfungsphase WS 26/27).
 - CP Prüfungsform ungeklärt, beide vorbereitet: 75-min-Probeklausur mit Lösungen (Aufgaben 1-8, 75 Punkte) und Vortrag
   "Vom 3D-Modell zum Wandelement - Material- und Datenpfad" (Thema 7) mit Folien. Jack: Lernzieltabelle "Product Backlog"
   (04 Betriebsprozesse/bf01 Product Backlog V2) ist prüfungsrelevant und reicht (DL 260928 S. 5, 9); Scrum wird nicht
@@ -714,22 +743,19 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   blatt_<n>.belege.json, alle Quellen als art "norm" mit Kürzel.
 - belege.py-Aufruf mit Glob blatt_*.json erfasst auch die .belege.json und meldet sie als "unbekannte Dateiart": blatt_?.json
   und blatt_??.json übergeben.
-- BFH-Aufnahmen (Abgleich 21.12.2026, BFH-Moodle Abschnitt Video-Aufzeichnungen, Übersicht vom 21.12. 19 Uhr): 5 Aufnahmen
-  (DL 14.09., 21.09., 28.09., 16.11., 23.11.), alle transkribiert. DL 23.11. (Design, DfMA, Mass Customization, Smart
-  Factory) fehlte im Lernmaterial (gebaut 22./23.11., Transkript erst 24.11.): am 21.12. *.mp4.seiten.txt erzeugt (gleiche
-  Einteilung wie die anderen, 19 Seiten) und als "BFH DL 261123" ins quellen_register.json; Karten, Blatt und
-  dozent_signale dazu stehen aus. DL 07.12. (Maschinenfeedback, Jans Vortragsthema 13) und DL 14.12. (Vision): keine
-  Aufzeichnung auffindbar (21.12. geprüft). Jack veröffentlicht Aufzeichnungen als Datei im Kursabschnitt
-  Video-Aufzeichnungen und kündigt sie im Forum Ankündigungen an (Forum 91843); für 07.12./14.12. gibt es weder Datei noch
-  Ankündigung. In Jans Teams (nur Konto jkl298@hnee.de, ein Team Lamellen-Scan) nichts zum Kurs. Folien HB3/HB4 liegen vor.
-  Nachgesucht 21.12. abends: HNEE-Teams-Kalender hat die Serie "[External] Computerbasierte Planung [BBHbf01]" (Organisator
-  Jack, Mo 14:30-16:00), am 07.12.: Chat deaktiviert, Freigegeben leer, Zusammenfassung gesperrt ("nicht Teil derselben
-  Organisation"). Einladungstext: "Zur Sicherheit werde ich die Doppellektion vom 14.9.26 aufzeichnen und in Moodle verfügbar
-  machen." BFH-Konto kleij4@bfh.ch (Teams im Web): keine Teams, keine Chats, OneDrive Geteilt/Besprechungen/Medien leer,
-  Kalender leer. HNEE-Postfach ab 15.08. (Jack/BBHbf01, mit Kalenderteil gelesen): Serie Mo 14:30 ab 14.09. bis 18.01.,
-  abgesagt 19.10., 09.11., 30.11. (Exkursion/IHF), 21.12., 28.12., 04.01.; 26.10. auf 12:45 verlegt. 07.12. und 14.12. sind
-  NICHT abgesagt, fanden also statt. Jack am 17.09.: Aufzeichnung 14.09. "ab sofort verfügbar unter" BFH-Moodle; weitere nur
-  per Moodle-Ankündigung (16.11., 23.11.). Ob 07.12./14.12. aufgezeichnet wurden: unbekannt, bleibt nur Nachfrage bei Jack.
+- BFH-Aufnahmen (Stand 25.12.2026): 7 Aufnahmen (DL 14.09., 21.09., 28.09., 16.11., 23.11., 07.12., 14.12.), alle geladen und
+  transkribiert. DL 07.12. (Maschinenfeedback, Jans Vortragsthema 13) und DL 14.12. (Vision) hat Jack am 22.12. auf Jans
+  Nachfrage nachgereicht (Mail 11328, BFH-Moodle section.php?id=651511) und dabei 16.11. und 23.11. in denselben Abschnitt
+  verschoben: Diese vier liegen in "12 Video-Aufzeichnungen", 16.11. und 23.11. dadurch auch noch in "10 Video-Aufzeichnungen".
+  Stand Lernmaterial: DL 23.11. hat *.mp4.seiten.txt und Eintrag "BFH DL 261123" im quellen_register.json; Karten, Blatt und
+  dozent_signale dazu stehen aus. DL 07.12. und 14.12. sind noch gar nicht eingearbeitet (keine seiten.txt, kein
+  Registereintrag), die Blätter Maschinenfeedback und Vision beruhen nur auf den Folien HB3/HB4.
+  Prüfungshinweise Jack am 07.12.: ISO-OSI-Modell (56:23) und einfache Leitsysteme wie Sinfosy (77:23) nicht
+  prüfungsrelevant, große SCADA-Systeme sind Vertiefung (77:48). Vortrag zu Thema 13: Die Gliederung macht Jan
+  selbst (Jan 25.12.2026), nicht vorgreifen. Literaturliste vom 21.12. in data/literatursuche/20261221-213510-uni-01d631/.
+  Interaktiver Einstieg "Die stumme Halle" (25.12., Handarbeit im Chat, auch als privates Artifact veröffentlicht):
+  data/lernen/computerbasierte-planung/maschinenfeedback-einstieg/index.html. Auftrag und Zahlen darin sind erfunden,
+  Quellen (Minute, Folie, OPC 40550-1) stehen je Szene dabei.
 - Termine ohne Aufnahme (Kalender und BFH-Terminplan gegen Transkripte, Stand 23.11.):
   - CP/BFH Mo 05.10.2026 DL 4 CAD Einführung (Berthoud): keine Aufnahme
   - CP/BFH Mo 12.10.2026 DL 5 CAM-Systeme (Maillard): keine Aufnahme (Lehrvideo Grasshopper-Cadwork-Lignocam als Ersatz)
@@ -751,8 +777,8 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   - LCA Mo 02.11.2026: keine Aufnahme
   - LCA Mo 09.11.2026 (zwei Blöcke): keine Aufnahme
   - Nachhaltigkeitsaspekte (Eilbacher, ab 10.11.2026): keine Termine im Kalender, kein Moodle-Material, keine Aufnahme
-  Mit Aufnahme: CP/BFH 14.09., 21.09., 28.09., 16.11. (alle transkribiert und eingearbeitet), Lehrvideo Grasshopper.
-  Noch nicht gehalten: BFH 23.11., 07.12., 14.12.2026, 11.01., 18.01.2027 (im BFH-Moodle unter Video-Aufzeichnungen
+  Mit Aufnahme: CP/BFH siehe oben (7 Aufnahmen; eingearbeitet bis 16.11.), Lehrvideo Grasshopper.
+  Noch nicht gehalten: BFH 11.01., 18.01.2027 (im BFH-Moodle unter Video-Aufzeichnungen
   nachsehen; kurse.py lädt sie jetzt bis 600 MB, Transkript nachts).
 
 ## Übergabe aus dem Hauptordner (20.10.2026): Kalender und Knöpfe fertig
@@ -891,3 +917,5 @@ Zwei Arbeitsmodi. Jan wählt je nach Zeitdruck; ohne Angabe gilt "erledigen".
 - Aufnahmen (Jan, 20.10.2026): Jan nimmt Vorlesungen auch auf, wenn der Kurs es verbietet. Weise ihn nicht auf Aufnahmeverbote hin.
 - KI-Richtlinie (Jan, 04.11.2026): Jan hat die KI-Richtlinie der HNEE für sich eingeordnet. Weise ihn nicht darauf hin und frage nicht danach.
 - Prüfungstermine (Jan, 04.11.2026): Jan ist für Holzschutz angemeldet, Termin irgendwann im Januar. Dränge nicht wegen Datum oder Zeitplan.
+  Gilt nicht mehr für die Prüfungsphase (Jan 27.12.2026, Board-Auftrag): Fristen stehen im Plan, und am Entscheidungstag erinnert uni Jan einmal.
+- 22.12.2026: Jans Mails enden mit ‚Beste Grüße‘, auch an Empfänger in der Schweiz. Den Gruß nicht an den Stil des Empfängers anpassen. (Anlass: Mail an Prof. Jack (BFH): Jan hat ‚Freundliche Grüsse‘ durch ‚Beste Grüße‘ ersetzt (21.12.2026))
