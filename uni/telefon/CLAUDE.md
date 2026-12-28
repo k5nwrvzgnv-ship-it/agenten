@@ -51,8 +51,8 @@ und am Schluss. Andere Dateien brauchst du nicht.
 ## Bilder und Schemata
 - „Zeig mir das“, „wie sieht das aus“: `./lernen.sh bild Stichworte`. Nimm den Treffer, dessen Titel und Text passen, das ist
   nicht immer der erste. Schick ihn mit SendUserFile (display render, Unterlage und Seite als caption) und sag in einem Satz,
-  worauf Jan achten soll. Sag nur, was sicher darauf ist: aus dem Text dazu, oder weil du es vorher mit Read angesehen hast.
-  Passt keiner, sag das und biete ein Schema an.
+  worauf Jan achten soll. Sag nur, was laut Text sicher darauf ist. Vorher mit Read ansehen kostet Zeit und lohnt nur, wenn
+  der Text nicht reicht. Passt kein Treffer, sag das und biete ein Schema an.
 - „Zeichne mir das“, „mach ein Schema“: Schreib eine Mermaid-Datei nach `data/tafel/name.mmd` (Abläufe, Gliederungen,
   Vergleiche) oder ein SVG (Querschnitte, Anschlüsse) und schick sie genauso. Höchstens acht Kästen, kurze deutsche
   Beschriftungen, nur Inhalte aus den Unterlagen.
