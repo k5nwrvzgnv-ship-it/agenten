@@ -44,7 +44,7 @@ def themen_reihenfolge(m: lernmodell.Modul) -> list[str]:
     return sorted([t for t in reihe if m.score(t) >= MIN_SCORE], key=lambda t: (-m.score(t), reihe.index(t)))
 
 
-def _reihum(gruppen: dict[str, list], themen: list[str], anzahl: int) -> list:
+def reihum(gruppen: dict[str, list], themen: list[str], anzahl: int) -> list:
     """Erst je Thema eins (in Themenreihenfolge), dann die zweite Runde, bis anzahl erreicht ist."""
     ergebnis_, runde = [], 0
     while len(ergebnis_) < anzahl and any(len(gruppen.get(t, [])) > runde for t in themen):
@@ -67,9 +67,9 @@ def auswahl(m: lernmodell.Modul, muendlich: list[dict], n_karten: int = KARTEN,
     fragen_m = {}
     for f in muendlich:
         fragen_m.setdefault(f.get("thema"), []).append(f["id"])
-    k_liste = [{"typ": "karte", "id": i, "thema": m.karten[i]["thema"]} for i in _reihum(karten, themen, n_karten)]
+    k_liste = [{"typ": "karte", "id": i, "thema": m.karten[i]["thema"]} for i in reihum(karten, themen, n_karten)]
     thema_m = {f["id"]: f.get("thema") for f in muendlich}
-    m_liste = [{"typ": "muendlich", "id": i, "thema": thema_m[i]} for i in _reihum(fragen_m, themen, n_muendlich)]
+    m_liste = [{"typ": "muendlich", "id": i, "thema": thema_m[i]} for i in reihum(fragen_m, themen, n_muendlich)]
     if not m_liste:
         return k_liste
     abstand = max(1, -(-len(k_liste) // (len(m_liste) + 1))) if k_liste else 1
@@ -141,6 +141,18 @@ def _aufdecken(s: dict, m: lernmodell.Modul, muendlich: list[dict], rubrik: dict
                      [list(SELBST), [ABBRECHEN]])
 
 
+def werten(s: dict, m: lernmodell.Modul, bewertung: int, jetzt: datetime) -> None:
+    """Die offene Frage bewerten und eine weitergehen (Knöpfe in weiter, Gespräch in unterricht.py)."""
+    f = s["fragen"][s["pos"]]
+    zusatz = {"art": "eingangstest"}
+    if f["typ"] == "karte":
+        m.bewerten(f["id"], bewertung, jetzt, zusatz)
+    else:
+        m.vermerken(f["id"], f["thema"], bewertung, jetzt, zusatz)
+    s["antworten"].append({**f, "bewertung": bewertung})
+    s["pos"], s["phase"] = s["pos"] + 1, "frage"
+
+
 def weiter(s: dict, m: lernmodell.Modul, muendlich: list[dict], rubrik: dict, text: str, jetzt: datetime,
            name: str) -> tuple[dict, Nachricht | None, str | None]:
     """Klick oder Antwort. Gibt (Sitzung, nächste Nachricht, Ende) zurück; Ende ist None, solange der Test läuft,
@@ -155,13 +167,7 @@ def weiter(s: dict, m: lernmodell.Modul, muendlich: list[dict], rubrik: dict, te
     bewertung = next((w for b, w in knoepfe.items() if b.lower() == text.lower()), None)
     if bewertung is None:
         return s, Nachricht("Bitte bewerte mit einem der Knöpfe.", [list(knoepfe), [ABBRECHEN]]), None
-    zusatz = {"art": "eingangstest"}
-    if f["typ"] == "karte":
-        m.bewerten(f["id"], bewertung, jetzt, zusatz)
-    else:
-        m.vermerken(f["id"], f["thema"], bewertung, jetzt, zusatz)
-    s["antworten"].append({**f, "bewertung": bewertung})
-    s["pos"] += 1
+    werten(s, m, bewertung, jetzt)
     if s["pos"] >= len(s["fragen"]):
         return s, None, "fertig"
     if jetzt >= datetime.fromisoformat(s["beginn"]) + timedelta(minutes=MAX_MINUTEN):

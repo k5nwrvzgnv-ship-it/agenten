@@ -93,7 +93,7 @@ def schleifen_text(daten: dict, heute: date, woche: lernplan.Woche | None = None
     satz = f"Heute gelaufen: {aufzaehlen(teile) or 'nichts'}."
     if fehlt:
         satz += f" Nicht gelaufen: {aufzaehlen(fehlt)}."
-    if "abfrage" not in dran:
+    if "abfrage" not in dran and (woche is None or woche.telegram_lernen != "nie"):
         satz += " Karten gab es heute nicht."
     return satz + f" Ohne Ausfall: {mehrzahl(n, 'Tag', 'Tage')} am Stück."
 
@@ -237,6 +237,7 @@ def morgen_nachricht(tag: date, heute: date, bloecke: list[lernplan.Block], name
         int(entscheidungen), f"{int(entscheidungen)} Entscheidungen, sie kommen gleich.")
     zeilen = [block_zeile(b, namen) for b in bloecke]
     karten = (f"Karten kommen um {zeiten}, je höchstens {woche.abfrage_minuten} Minuten." if zeiten_tag
+              else "Karten machst du im Gespräch." if woche.telegram_lernen == "nie"
               else "An diesem Tag kommen keine Karten.")
     einzelheiten = "\n".join(
         list(anstehend[1:] if not bloecke and not woche.lerntag(tag) else anstehend)

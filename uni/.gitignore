@@ -1,2 +1,7 @@
 # Protokolle und Lernstände enthalten persönliche Inhalte
 protokolle/
+
+# Einstellungen des Lernchats (telefon/) gehören zum Code, sonst ist .claude/ ausgenommen
+!telefon/.claude/
+telefon/.claude/*
+!telefon/.claude/settings.json

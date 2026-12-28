@@ -188,6 +188,9 @@ def prozent(anteil: float) -> str:
 
 # ---------- woche.json ----------
 
+TELEGRAM_LERNEN = ("ohne_anruf", "immer", "nie")
+
+
 @dataclass
 class Woche:
     morgen: time
@@ -209,6 +212,7 @@ class Woche:
     frei_bis: time = time(20, 15)
     frei_aktiv: bool = False                        # … nur, wenn Jan sie will (setzt Lauf aus den Entscheidungen)
     freie_antworten: bool = False                   # was Jan frei schreibt, beantwortet tutor.py (kostet Rechenzeit)
+    telegram_lernen: str = "ohne_anruf"             # wann Telegram Lerntexte, Tests und Karten schickt (anruf.py)
 
     def lerntag(self, tag: date) -> bool:
         return tag not in self.frei and bool(self.lernfenster.get(tag.weekday()))
@@ -217,7 +221,9 @@ class Woche:
         return tag not in self.frei and tag.weekday() in self.abfrage_tage
 
     def zeiten_am(self, tag: date) -> list[time]:
-        """Abfragezeiten dieses Tages."""
+        """Abfragezeiten dieses Tages (keine, wenn Jan nur im Gespräch lernt)."""
+        if self.telegram_lernen == "nie":
+            return []
         if self._ueblich(tag):
             return self.abfrage_zeiten
         return self.frei_zeiten if self.frei_aktiv else []
@@ -255,11 +261,14 @@ def woche_laden(roh: dict) -> Woche:
                   frei=frozenset(datum(d) for d in roh.get("frei", [])), feiertage=roh.get("feiertage"),
                   frei_zeiten=sorted(uhrzeit(z) for z in freie_tage.get("zeiten", [])),
                   frei_bis=uhrzeit(freie_tage.get("bis", "20:15")),
-                  freie_antworten=roh.get("freie_antworten") is True)
+                  freie_antworten=roh.get("freie_antworten") is True,
+                  telegram_lernen=roh.get("telegram_lernen", "ohne_anruf"))
     except (KeyError, TypeError, ValueError) as f:
         raise PlanFehler(f"woche.json unvollständig: {f!r}") from None
     if not 0 <= w.puffer < 1 or w.max_bloecke < 1:
         raise PlanFehler("woche.json: puffer muss zwischen 0 und 1 liegen, max_bloecke mindestens 1")
+    if w.telegram_lernen not in TELEGRAM_LERNEN:
+        raise PlanFehler(f"woche.json: telegram_lernen ist {w.telegram_lernen!r}, möglich: {', '.join(TELEGRAM_LERNEN)}")
     return w
 
 

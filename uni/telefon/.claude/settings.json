@@ -1,0 +1,14 @@
+{
+  "language": "german",
+  "claudeMdExcludes": ["/home/agent/agenten/CLAUDE.md"],
+  "disableAllHooks": true,
+  "permissions": {
+    "allow": [
+      "Bash(./lernen.sh)",
+      "Bash(./lernen.sh *)",
+      "Edit(./data/tafel/**)",
+      "Read(../data/lernen/**)",
+      "SendUserFile"
+    ]
+  }
+}

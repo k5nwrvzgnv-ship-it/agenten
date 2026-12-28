@@ -81,7 +81,7 @@ def kuerzel(blatt: dict, daneben: dict) -> dict[str, str]:
     return {**aus_titel, **daneben}
 
 
-def _blatt_zeilen(blatt: dict) -> list[str]:
+def blatt_zeilen(blatt: dict) -> list[str]:
     """Lernblatt (Renderer-Format) als Zeilen mit Fundstellen, geschrieben wie im Quellenregister."""
     namen = kuerzel(blatt, blatt.get("kuerzel") or {})
 
@@ -108,7 +108,7 @@ def material(g: dict, thema: dict, karten: list[dict], blatt: dict | None) -> st
     if ziele:
         teile.append("## Lernziele\n" + "\n".join(f"- {z}" for z in ziele))
     if blatt:
-        teile.append("## Blatt zum Thema\n" + "\n".join(_blatt_zeilen(blatt)))
+        teile.append("## Blatt zum Thema\n" + "\n".join(blatt_zeilen(blatt)))
     if karten:
         teile.append("## Karten\n" + "\n".join(f"- {k['frage']} -> {' '.join(k['antwort'].split())} [{k['quelle']}]"
                                                  for k in karten))

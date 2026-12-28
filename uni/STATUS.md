@@ -3,7 +3,7 @@
 ## Zweck
 Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
 
-## Prüfungsphase WS 26/27 (Board-Auftrag 27.12.2026, Stand 27.12., 23:45 Uhr)
+## Prüfungsphase WS 26/27 (Board-Auftrag 27.12.2026, Stand 28.12., 11 Uhr)
 - Grundlage mit Wortlaut und Fundstellen: data/lernen/pruefungsphase/ (faktenblatt.md, szenarien.md, briefe/, quellen/ mit VwV). Board-Plan 1
   mit Rechner: https://jan.meldro.de/plan1 (Quelle im Board-Repo uni, docs/pruefungsphase-plan.html).
 - **Entschieden (Jan 27.12., 22:31):** Praxis-Modul, Holzschutz, Computerbasierte Planung (CP), FP1 und FP2 dieses Semester;
@@ -14,10 +14,11 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   frühestens etwa April 2028. Nur ein Sonderstudienplan (RSPO § 7 Abs. 2, § 13 Abs. 1) könnte das vorziehen.
 - **Briefe:** drei Entwürfe seit 27.12., 23:15 Uhr in der Freigabe (Prüfungsamt, Prüfungsausschuss, BAföG-Amt), laufen am 03.01.
   abends ab. Prüfungsausschuss tagt am 20.01. Antworten kommen ins HNEE-Postfach.
-- **Offen bei Jan:** Formblatt 3 der Mutter in BAföG-digital nachgereicht (Frist 31.12.)? Knopf „Allow live deploy“ im Board.
+- **Offen bei Jan:** Formblatt 3 der Mutter in BAföG-digital nachgereicht (Frist 31.12.)? Token (private Karte im Board).
 - **Offen ab 03.01.:** emma abgleichen (12 ECTS, Fachsemester, Versuche, Termine BIM/CAM und FP1) und mit
   pruefungen.json vergleichen; nach dem Eingangstest die Stunden in arbeit.json anpassen (sind Schätzungen).
-- **Tägliche Schleifen, Dienst uni-lernen** (ohne Claude, Timer alle 15 min, Einstieg lernen.py, noch NICHT eingerichtet):
+- **Tägliche Schleifen, Dienst uni-lernen** (ohne Claude, Timer alle 15 min, Einstieg lernen.py, **läuft seit 28.12., 08:08 Uhr**,
+  vier Proben am 28.12. um 8:12 Uhr zugestellt; am 28.12. auch lia-zentrale, leitstand, arbeitsplatz, webapp neu gestartet):
   lernplan.py (Formate, Fristen, Entscheidungen, Planer, Schichtplan nur lesend, Kalenderdatei), abfrage.py (Karten aller
   Module), eingangstest.py (20 Karten + 4 mündliche Fragen, höchstens 30 min), schleifen.py (Morgen 8 Uhr, Abend 20:30,
   Herzschlag), lerntexte.py (Aufbau Erledigt / Wartet auf dich / Als Nächstes). Regeln, die leicht übersehen werden:
@@ -35,14 +36,43 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   120 Tage), schleifen.json (Herzschlag 30 Tage), <modul>/eingangstest/<datum>.json, <modul>/verlauf.jsonl.
   Probelauf 27.12. über alle Tage bis 28.02. an einer Kopie, dreimal (alles, nichts, die Hälfte erledigt): Entscheidungstage
   kamen jedes Mal am richtigen Tag, höchstens 5 Nachrichten am Tag. Plan: 117 h Bedarf, 79,5 h passen.
-  Probe am Handy: `.venv/bin/python lernen.py --probe morgen|abfrage|abend|test` (echte Nachricht, kein Herzschlag).
-  Einrichtung wartet auf Jans Okay im Board („Allow live deploy“). Reihenfolge danach, als agent mit XDG_RUNTIME_DIR=/run/user/<uid>:
-  1. systemd/uni-lernen.{service,timer} nach ~/.config/systemd/user/, daemon-reload, enable --now uni-lernen.timer.
-  2. Erst ein echter Lauf (start uni-lernen.service, zwischen 8 und 20:30 Uhr kommt die erste Frage), dann --probe morgen,
-     abfrage, abend, test. So kommt die Frage nicht doppelt.
-  3. restart lia-zentrale, leitstand, arbeitsplatz, webapp (laufen mit Code von vor dem 24.12.), danach is-active prüfen.
-  4. Token über die private Karte (fl secret ask), nach shared/.env (CLAUDE_CODE_OAUTH_TOKEN, CLAUDE_TOKEN_BIS), ein
-     Probelauf, dann [konto] quelle = "token". Der Login endet am 12.01.2027, 10:51 Uhr.
+  Probe am Handy: `.venv/bin/python lernen.py --probe morgen|abfrage|abend|test|grundlage` (echte Nachricht, kein Herzschlag, beginnt
+  mit „Probe ·“, die Abfrage hat nur 3 Karten).
+- **Erst verstehen, dann Karten** (Jan 28.12.: „bevor ich mit lernkarten lerne, muss das wissen erstmal in seinen grundlagen gelegt
+  werden“, „neugierde wecken“, „nicht auf cringe“, „bitte kein ki slop“): grundlagen.py. Je Thema ein Text in Schritten (echter Fall
+  mit Schätzfrage, Auflösung und wofür, Prinzip, Begriffe, selbst erklären), Karten zu einem Thema erst nach „Ja, sitzt“. Ablauf:
+  Eingangstest, dann je Lernblock die Grundlage zum schwächsten Thema, zur Abfragezeit ohne freie Karten die nächste Grundlage.
+  Texte: data/lernen/{holzschutz,computerbasierte-planung}/grundlagen.json (14 und 15, alle Themen ab Score 3, Handarbeit 28.12.),
+  Stand daneben in grundlagen_stand.json. belege.py prüft Fundstellen, Länge und Floskeln. Neue Texte im selben Ton schreiben.
+  Holzschutz-Blätter liegen seit 28.12. auch in data/lernen/holzschutz/blaetter/ (vorher hing an keinem Lernblock ein Blatt).
+- **Lernen im Gespräch** (Jan 28.12., 9:36: „mir gefällt meine instanz übehaupt nicht. ich glaube ich würde lieber mit Claude code
+  telefonieren und auf anfrage dann auch schemas oder bilder bekommen.“): Das ist ab jetzt der erste Weg zum Lernen.
+  - Claude Code kann seit 15.12.2026 Sprachanrufe (Knopf „Talk to Claude“, fünf Balken im Eingabefeld, Beta, auch Pro; Quelle:
+    code.claude.com/docs/en/desktop, Abschnitt „Talk to Claude in a voice call“). Belegt für Chats am eigenen Rechner und in der
+    Cloud, am Handy nur in der Cloud. Zu SSH-Chats und zu Deutsch steht dort nichts, das zeigt Jans erster Anruf.
+  - Ordner telefon/ (eigener Chat, Modell Sonnet): CLAUDE.md = Gesprächsregeln, ./lernen.sh = Befehle (unterricht.py),
+    .claude/settings.json lässt agenten/CLAUDE.md und Hooks weg, damit der Chat klein und schnell bleibt.
+  - unterricht.py: gleicher Lernstand wie Telegram (lernen.Lauf ohne Versand, gleiche Sperre). start, thema, sitzt, test, karten,
+    pruefung, bewerten, bild, suche, merken, abhaken, ende. Ein Befehl braucht etwa 0,5 s.
+  - anruf.py: Gesprächsbuch data/lernen/telefon.json. Telegram ist während eines Anrufs still und schickt nach dem Lernen im
+    Gespräch an dem Tag keine Texte, Tests und Karten mehr. Schalter woche.json "telegram_lernen": ohne_anruf (Vorgabe) | immer | nie.
+  - seiten.py: Folien und Fotos als Bilder mit Textsuche, data/lernen/<modul>/seiten/ (index.json). Neue Unterlagen aufnehmen:
+    ../dokumente/.venv/bin/python seiten.py bauen <modul> (nur dort gibt es pypdfium2).
+  - Fehlt der Knopf im SSH-Chat: Chat auf Jans Mac, Befehle über ssh agent@uni.meldro.de (letzter Abschnitt der CLAUDE.md dort).
+  - Probe 28.12. mit einem Unterauftrag als Chat, an einer Kopie: Test abgelehnt, Grundlage Fäuletypen im Gespräch, Foto, Schema, Schluss.
+  - Handy unterwegs: bräuchte ein privates GitHub-Repo mit Lerntexten und Folien (Cloud-Sitzung). Nicht gebaut, Jan entscheidet.
+  - ElevenLabs (sprachpruefung.py) wird dafür nicht mehr gebraucht: `./lernen.sh pruefung holzschutz` nimmt dieselben Fragen.
+- **Gebaut, aber nicht eingeschaltet** (Jan hat sich dagegen entschieden, siehe oben; nicht noch einmal anbieten) (Jan 28.12.: „möglichst flexibel und interaktiv … schnell auf mein feedback reagieren“):
+  - Knopf „Plan ändern“ (nur ein Block, nur Karten, ganz frei, Modul zuerst; data/lernen/tageswunsch.json) und „Anderes Thema“.
+  - Lernhilfe tutor.py + gespraeche.py, Dienst uni-tutor (Pfad-Unit, Vorlagen in systemd/): beantwortet frei Geschriebenes in etwa
+    5 bis 10 s, bewertet eigene Erklärungen, schreibt einen Schritt auf Wunsch um (alte Fassung unter „geaendert“) und merkt sich
+    Vorlieben (data/lernen/vorlieben.json). Claude routine ohne Werkzeuge, höchstens 0,5 % des 5-h-Fensters je Antwort.
+    Schalter: woche.json "freie_antworten", aus. Nie mit echtem Claude gelaufen.
+  - Browser: https://uni.meldro.de/lernen (portal/lernraum.py), gleicher Stand wie Telegram, Fotos groß, Fragefeld. Wirkt nach dem nächsten Neustart von uni-portal.
+  - Zentrale verschickt Meldungen in etwa 1 s statt im Mittel 18 s, getippter Text geht ohne „Antworten“ an die letzte Lernfrage
+    (../shared, Commit acb995f). Wirkt nach dem nächsten Neustart von agentenzentrale.
+- **Token-Umstellung (offen):** private Karte (fl secret ask), nach shared/.env (CLAUDE_CODE_OAUTH_TOKEN, CLAUDE_TOKEN_BIS), ein
+  Probelauf, dann [konto] quelle = "token". Der Login endet am 12.01.2027, 10:51 Uhr.
   Rückweg: systemctl --user disable --now uni-lernen.timer, quelle zurück auf "login".
 - Fehlt der Zentrale (Bedarf in ../STATUS.md): Entwurf auf Wunsch erneut mit Freigabe-Knöpfen zeigen, Sprachnachrichten,
   eigenes Feld "still" statt nur_freigabe.
@@ -768,7 +798,7 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   Prüfungshinweise Jack am 07.12.: ISO-OSI-Modell (56:23) und einfache Leitsysteme wie Sinfosy (77:23) nicht
   prüfungsrelevant, große SCADA-Systeme sind Vertiefung (77:48). Vortrag zu Thema 13: Die Gliederung macht Jan
   selbst (Jan 25.12.2026), nicht vorgreifen. Literaturliste vom 21.12. in data/literatursuche/20261221-213510-uni-01d631/.
-  Interaktiver Einstieg "Die stumme Halle" (25.12., Handarbeit im Chat, auch als privates Artifact veröffentlicht):
+  Interaktiver Einstieg "Maschinenfeedback" (25.12., Handarbeit im Chat; hieß „Die stumme Halle“, Jan 28.12.: „mega cringe“; die Kopie als privates Artifact hat noch den alten Namen):
   data/lernen/computerbasierte-planung/maschinenfeedback-einstieg/index.html. Auftrag und Zahlen darin sind erfunden,
   Quellen (Minute, Folie, OPC 40550-1) stehen je Szene dabei.
 - Termine ohne Aufnahme (Kalender und BFH-Terminplan gegen Transkripte, Stand 23.11.):
@@ -933,4 +963,6 @@ Zwei Arbeitsmodi. Jan wählt je nach Zeitdruck; ohne Angabe gilt "erledigen".
 - KI-Richtlinie (Jan, 04.11.2026): Jan hat die KI-Richtlinie der HNEE für sich eingeordnet. Weise ihn nicht darauf hin und frage nicht danach.
 - Prüfungstermine (Jan, 04.11.2026): Jan ist für Holzschutz angemeldet, Termin irgendwann im Januar. Dränge nicht wegen Datum oder Zeitplan.
   Gilt nicht mehr für die Prüfungsphase (Jan 27.12.2026, Board-Auftrag): Fristen stehen im Plan, und am Entscheidungstag erinnert uni Jan einmal.
+- Lerntexte (Jan, 28.12.2026): Erst die Grundlage eines Themas verständlich machen und zeigen, wofür es zählt, dann Karten. Es heißt, was es ist: keine
+  Magazin-Titel (Anlass „Die stumme Halle“: „mega cringe“), keine Floskeln, kein Lob, keine Ausrufe, keine Vermenschlichung. Echte Fälle und Zahlen mit Quelle.
 - 22.12.2026: Jans Mails enden mit ‚Beste Grüße‘, auch an Empfänger in der Schweiz. Den Gruß nicht an den Stil des Empfängers anpassen. (Anlass: Mail an Prof. Jack (BFH): Jan hat ‚Freundliche Grüsse‘ durch ‚Beste Grüße‘ ersetzt (21.12.2026))

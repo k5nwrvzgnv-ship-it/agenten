@@ -16,6 +16,9 @@ Formate der Dateien: lernplan.py (woche, pruefungen, arbeit, entscheidungen), sc
 Schreibt Jan zu einer Grundlage frei etwas, geht es an die Lernhilfe (gespraeche.py, tutor.py), wenn woche.json
 "freie_antworten": true hat. Der Dienst uni-tutor antwortet über tutor_antwort_senden mit den Knöpfen des Schritts.
 
+Jan lernt auch im Gespräch mit Claude Code (Ordner telefon/, unterricht.py, gleicher Lernstand). Solange das Gespräch läuft,
+kommen hier keine Texte, Tests und Karten, an dem Tag danach auch nicht mehr (anruf.still, woche.json "telegram_lernen").
+
 Klick-Routing: data/lernen/meldungen.json ordnet jede Meldung mit Knöpfen ihrem Zweck zu (Plan, Entscheidung,
 Einladung, Grundlage, Abfrage, Test). Für Abfrage und Test zählt nur die zuletzt gesendete Meldung der laufenden Sitzung.
 Es läuft höchstens eine Sitzung (sitzung.json "aktiv"); ein Teststart während einer Abfrage parkt sie ("geparkt"),
@@ -37,13 +40,14 @@ from agentkit import auftraege, freigabe, kalender, log, meldungen
 from agentkit import termine as schultermine
 
 import abfrage
+import anruf
 import eingangstest
 import gespraeche
 import grundlagen
 import lernmodell
 import lernplan
 import schleifen
-from lerntexte import Nachricht, kuerzen
+from lerntexte import Nachricht, kuerzen, mehrzahl
 
 AGENT = "uni"
 DIENST = "uni-lernen"
@@ -54,6 +58,7 @@ ZONE = ZoneInfo("Europe/Berlin")
 TEST_LIEGT = timedelta(minutes=60)  # so lange nach Beginn wird ein liegen gebliebener Test beendet
 PROBEN = ("morgen", "abfrage", "abend", "test", "grundlage")
 PROBE_KARTEN = 3
+ANRUFEN = "Zum Lernen kannst du auch anrufen: Claude-App am Rechner, Chat im Ordner telefon, Knopf mit den fünf Balken."
 # Zwecke, bei denen getippter Text ohne „Antworten“ zur letzten Meldung gehört (agentkit.meldungen, gespraech)
 GESPRAECH = ("grundlage", "abfrage", "test", "einladung", "wunsch", grundlagen.THEMENWAHL)
 logger = log.hole_logger(HIER, DIENST)
@@ -391,6 +396,8 @@ class Lauf:
             hinweise = [*hinweise, "Zu einem Modul kommen die Karten erst nach seinem Eingangstest."]
         if self.abfragezeiten(tag) and any(self.modul(m).gesperrt for m in self.abfragemodule(auch_wartende=True)):
             hinweise = [*hinweise, "Karten zu einem Thema kommen erst, wenn seine Grundlage sitzt."]
+        if bloecke:
+            hinweise = [*hinweise, ANRUFEN]
         gestern = schleifen.karten_heute({m: self.modul(m) for m in self.kartenmodule()}, tag - timedelta(days=1))
         frei = self.heute.weekday() >= 5 or self.heute in self.woche.frei
         vorlegen = lernplan.entscheidungen_heute(self.entscheidungen, self.heute, frei and not probe)
@@ -464,6 +471,9 @@ class Lauf:
         morgen, konflikte, hinweise = self.plan_bauen(self.heute + timedelta(days=1), None)
         lernplan.konflikte_als_entscheidung(self.entscheidungen, konflikte, self.heute + timedelta(days=1),
                                             self.kurz, self.konflikt_pruefung, self.konflikt_vorlegen)
+        geredet = anruf.des_tages(anruf.lesen(self.lernen), self.heute)["minuten"]
+        if geredet:
+            hinweise = [f"Im Gespräch gelernt: {mehrzahl(geredet, 'Minute', 'Minuten')}.", *hinweise]
         n, zuordnung = schleifen.abend_nachricht(
             self.heute, bloecke, karten, tests, morgen, konflikte, self.offene_entscheidungen(), self._entwuerfe(),
             self.namen, self.kurz, "" if probe else schleifen.schleifen_text(self.herz, self.heute, self.woche), hinweise,
@@ -630,19 +640,24 @@ class Lauf:
         if self.jetzt >= abend and not schleifen.gelaufen(self.herz, self.heute, "abend"):
             self.abend()
         a = self.sitzung.get("aktiv")
-        if a and a["art"] == "abfrage" and a["phase"] == "pause" \
+        buch = anruf.lesen(self.lernen)
+        still = anruf.still(buch, self.jetzt, self.woche.telegram_lernen)
+        if a and a["art"] == "abfrage" and a["phase"] == "pause" and not still \
                 and self.jetzt >= datetime.fromisoformat(a["pause_bis"]) \
                 and self.jetzt.time() < self.woche.abfrage_ende(self.heute) and a["datum"] == self.heute.isoformat():
             n = abfrage.frage(a, self._abfrage_module(a), self.namen)
             a["meldung"] = self.senden(n, "abfrage", {"slot": a["slot"]})
         test_laeuft = bool(a) and a["art"] == "eingangstest"
-        if not test_laeuft:
+        if not test_laeuft and not still:
             self.einladen()
         slot = self.aktueller_slot()
         test_laeuft = bool(self.sitzung.get("aktiv")) and self.sitzung["aktiv"]["art"] == "eingangstest"
-        if slot and not test_laeuft and not schleifen.abfrage_gelaufen(self.herz, self.heute, slot) \
-                and not self.belegt():
-            self.abfrage_starten(slot)
+        if slot and not test_laeuft and not schleifen.abfrage_gelaufen(self.herz, self.heute, slot):
+            if still:
+                if self.woche.telegram_lernen != anruf.IMMER and anruf.gelernt(buch, self.heute):
+                    schleifen.herzschlag(self.herz, "abfrage", self.jetzt, slot)  # kein Ausfall: gelernt wird im Gespräch
+            elif not self.belegt():
+                self.abfrage_starten(slot)
 
     def einladen(self) -> None:
         """Beginnt ein geplanter Eingangstest-Block, kommt die Einladung mit [Test starten] [Heute nicht]. Beginnt ein
