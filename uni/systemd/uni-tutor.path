@@ -1,0 +1,14 @@
+# Vorlage: nach ~/.config/systemd/user/uni-tutor.path kopieren, daemon-reload, dann
+# systemctl --user enable --now uni-tutor.path
+# Startet uni-tutor.service, sobald eine Frage in der Warteschlange liegt (gespraeche.anlegen). tutor.py nimmt jeden Auftrag
+# heraus, bevor es ihn bearbeitet, deshalb gibt es keine Startschleife.
+[Unit]
+Description=Fragen an die Lernhilfe
+
+[Path]
+DirectoryNotEmpty=/home/agent/agenten/uni/data/lernen/tutor/warteschlange
+MakeDirectory=yes
+Unit=uni-tutor.service
+
+[Install]
+WantedBy=default.target

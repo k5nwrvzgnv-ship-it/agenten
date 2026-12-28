@@ -1,0 +1,16 @@
+# Vorlage: nach ~/.config/systemd/user/uni-tutor.service kopieren, dann systemctl --user daemon-reload.
+# Lernhilfe (tutor.py): beantwortet, was Jan beim Lernen frei schreibt, aus Telegram und aus dem Portal. Gestartet von
+# uni-tutor.path. Claude ohne Werkzeuge, eigene Sperre data/tutor/data/lauf.lock, läuft also auch neben uni.service.
+[Unit]
+Description=Lernhilfe für Agent uni (freie Antworten)
+# Bei Ausfall Meldung an Jan (shared/agentkit/ausfall.py)
+OnFailure=ausfall@%n.service
+StartLimitIntervalSec=10min
+StartLimitBurst=60
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/agent/agenten/uni
+ExecStart=/home/agent/agenten/uni/.venv/bin/python tutor.py
+TimeoutStartSec=15min
+MemoryMax=600M

@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest import mock
 from zoneinfo import ZoneInfo
 
+import gespraeche
 import lernen
 import lernplan
 import schleifen
@@ -504,6 +505,55 @@ class TestGrundlagen(Ablage):
         self.assertEqual(self.klick("2026-12-29T11:01", "Ja, sitzt")[0], "Grundlage gk: sitzt")
         morgen = self.lauf("2026-12-29T20:00").plan_bauen(date(2026, 12, 30), None)[0]
         self.assertEqual({b.modul: b.thema_id for b in morgen}["hs"], "pilze")
+
+    def test_anderes_thema(self):
+        plan = self.schritt("2026-12-29T07:30")[0]
+        self.klick("2026-12-29T08:00", "Starten: Grundlage Gk", meldung=plan["id"])
+        self.klick("2026-12-29T08:01", "Anderes Thema")
+        self.assertEqual(self.gemeldet[-1]["knoepfe"], [["Pilze"], ["Stueck"]])  # ohne das gerade gezeigte
+        zeile, neu = self.klick("2026-12-29T08:02", "Stueck")
+        self.assertEqual((zeile, neu[0]["text"].splitlines()[0]), ("Thema gewählt", "Grundlage Stueck, etwa 5 Minuten"))
+
+    def lernhilfe_an(self) -> str:
+        (self.lernen / "woche.json").write_text(json.dumps({**WOCHE, "freie_antworten": True}))
+        plan = self.schritt("2026-12-29T07:30")[0]
+        self.klick("2026-12-29T08:00", "Starten: Grundlage Gk", meldung=plan["id"])
+        self.klick("2026-12-29T08:01", "rund 4 %")
+        self.klick("2026-12-29T08:01", "Weiter")  # jetzt beim Prinzip
+        return self.gemeldet[-1]["id"]
+
+    def test_frei_geschrieben_geht_an_die_lernhilfe(self):
+        self.lernhilfe_an()
+        zeile, neu = self.klick("2026-12-29T08:02", "Was heißt aussteifen?")
+        self.assertEqual((neu, "Lernhilfe" in zeile), ([], True))
+        e = gespraeche.lesen(self.lernen, "hs", "gk")[0]
+        self.assertEqual((e["text"], e["schritt"], e["weg"]), ("Was heißt aussteifen?", "prinzip", "telegram"))
+        self.assertEqual(len(gespraeche.wartende(self.lernen)), 1)
+        self.assertEqual(self.klick("2026-12-29T08:03", "weiter", meldung=self.gemeldet[-1]["id"])[0],
+                         "Grundlage gk: begriffe-0")  # Knöpfe laufen ohne Lernhilfe
+
+    def test_antwort_der_lernhilfe(self):
+        self.lernhilfe_an()
+        basis = {"id": "x", "text": "Was heißt aussteifen?", "schritt": "prinzip", "stand": "fertig",
+                 "antwort": "Es knickt nicht aus.", "quellen": ["Skript S. 1"], "aktion": "keine"}
+
+        def antwort(**mehr) -> list[dict]:
+            vorher, lauf = len(self.gemeldet), self.lauf("2026-12-29T08:03")
+            lauf.tutor_antwort("hs", "gk", {**basis, **mehr})
+            lauf.speichern()
+            return self.gemeldet[vorher:]
+
+        neu = antwort()
+        self.assertEqual(neu[0]["text"], "Zu „Was heißt aussteifen?“\nEs knickt nicht aus.\n\nQuelle: Skript S. 1")
+        self.assertEqual(neu[0]["knoepfe"], [["Weiter"]])  # weiter, wo er war
+        self.assertEqual(self.klick("2026-12-29T08:04", "Weiter")[0], "Grundlage gk: begriffe-0")
+        self.assertEqual(antwort(aktion="weiter")[1]["text"].splitlines()[0], "Die Begriffe dazu (1 von 2)")
+        self.assertEqual(antwort(aktion="anderes_thema")[1]["text"].splitlines()[0], "Womit fängst du an?")
+        geaendert = antwort(geaendert=True, gemerkt="kürzer")
+        self.assertIn("Gemerkt für alle Themen: kürzer", geaendert[0]["text"])
+        self.assertEqual(geaendert[1]["text"].splitlines()[0], "Das Prinzip")
+        self.assertEqual(antwort(stand="fehler", aktion=None, quellen=[])[0]["knoepfe"], [["Weiter"]])
+        self.assertIn("Grundlage Gk ist fertig.", antwort(aktion="sitzt")[1]["text"])
 
     def test_start_aus_dem_plan_und_probe(self):
         plan = self.schritt("2026-12-29T07:30")[0]

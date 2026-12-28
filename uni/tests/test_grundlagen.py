@@ -17,7 +17,8 @@ THEMEN = ["pilze", "faeule", "gk", "dach"]
 def text(thema: str, vorher=(), begriffe: int = 4, fragen: int = 2, **mehr) -> dict:
     """Ein gültiger Text in der Länge der echten."""
     return {
-        "thema": thema, "kurz": thema.capitalize(), "minuten": 5, "vorher": list(vorher), "blatt": None,
+        "thema": thema, "kurz": thema.capitalize(), "teaser": "4 % Masse weg. Was trägt das Holz noch?", "minuten": 5,
+        "vorher": list(vorher), "blatt": None,
         "fall": {"text": "Holz mit Hausschwamm hat in einem Versuch 4 % seiner Masse verloren.",
                  "frage": "Wie viel Bruchlast fehlt?", "antworten": ["rund 4 %", "rund 10 %", "15 bis 28 %"],
                  "richtig": 2, "quellen": ["Skript S. 1"]},
@@ -102,6 +103,18 @@ class TestSchritte(unittest.TestCase):
         self.assertTrue(frei.endswith("Quelle: Skript S. 1; Skript S. 2"))
         self.assertEqual(grundlagen.weiter(t, "fall", "keine Ahnung"), ("aufloesung", None))
 
+    def test_themenwahl(self):
+        n, zuordnung = grundlagen.themenwahl([("hs", text(t)) for t in ("pilze", "gk")] + [("cp", text("stueck"))] * 3)
+        self.assertEqual(zuordnung, {"Pilze": "hs:pilze", "Gk": "hs:gk", "Stueck": "cp:stueck"})
+        self.assertIn("Pilze: 4 % Masse weg.", n.text)
+        self.assertEqual(grundlagen.weiter(text("pilze"), "fall", "Anderes Thema"), ("themenwahl", None))
+
+    def test_knopf_oder_frei_geschrieben(self):
+        t = text("pilze")
+        self.assertTrue(grundlagen.ist_knopf(t, "fall", "rund 4 %"))
+        self.assertTrue(grundlagen.ist_knopf(t, "nachfrage", "ja, sitzt"))
+        self.assertFalse(grundlagen.ist_knopf(t, "prinzip", "Was ist Lignin?"))
+
     def test_ende(self):
         t = text("pilze", fragen=1)
         self.assertEqual(grundlagen.weiter(t, "fall", "Kenne ich schon"), (None, "bekannt"))
@@ -165,6 +178,7 @@ class TestSprache(unittest.TestCase):
         """Nur unsere festen Sätze; Fachtexte aus den Skripten liegen über der Lesbarkeitsgrenze."""
         t = text("pilze")
         self.pruefen(grundlagen.nachfrage(t))
+        self.pruefen(grundlagen.themenwahl([("hs", t)])[0])
         ab = "die nächste Abfrage ist heute um 14:30 Uhr"
         for status in ("sitzt", "bekannt", "offen"):
             for blatt in (None, "data/lernen/holzschutz/blaetter/x.pdf"):

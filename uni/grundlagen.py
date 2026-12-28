@@ -5,12 +5,14 @@ dem Grund und wofür man es braucht, das Prinzip, die Begriffe, dann erklärt Ja
 tippt, kommen Karten zu diesem Thema. Themen, die er schon kennt, überspringt er per Knopf.
 
 data/lernen/<modul>/grundlagen.json (Inhalt, nicht im Repo):
-  {"modul", "stand", "grundlagen": [{"thema", "kurz", "minuten", "vorher": [thema, ...], "blatt": Pfad oder null,
+  {"modul", "stand", "grundlagen": [{"thema", "kurz", "teaser", "minuten", "vorher": [thema, ...], "blatt": PDF oder null,
+    "blatt_quelle": JSON des Blatts (für tutor.py) oder null,
     "fall": {"text", "frage", "antworten": [drei], "richtig": Index, "quellen": [...], "bild"},
     "aufloesung": {"text", "quellen", "bild"}, "wozu": {"text", "quellen"}, "prinzip": {"text", "quellen", "bild"},
     "begriffe": [{"begriff", "text", "quellen"}], "fragen": [{"frage", "antwort", "quellen"}]}]}
-  text darf bis zu drei Absätze haben (Zeilenumbruch). quellen sind Fundstellen wie bei den Karten (belege.py).
-  vorher: Themen, die zuerst sitzen sollen.
+  bild_text ist die Bildunterschrift. text darf bis zu drei Absätze haben (Zeilenumbruch). quellen sind Fundstellen wie bei den Karten (belege.py).
+  teaser: eine Zeile für die Themenwahl. vorher: Themen, die zuerst sitzen sollen.
+  geaendert: frühere Fassungen, wenn Jan einen Text anders haben wollte (tutor.py).
 data/lernen/<modul>/grundlagen_stand.json (Jans Stand):
   {"themen": {thema: {"status": "sitzt|bekannt|offen", "zeit", "gezeigt": [Tage], "versuche", "tipp", "tipp_richtig"}}}
 
@@ -30,12 +32,16 @@ import re
 from datetime import date, datetime
 from pathlib import Path
 
+import gespraeche
 import lernmodell
 from lerntexte import Nachricht, ergebnis
 
 DATEI, STAND = "grundlagen.json", "grundlagen_stand.json"
 FERTIG = ("sitzt", "bekannt")
 KENNE_ICH, WEITER, MUSTER, JA, NEIN = "Kenne ich schon", "Weiter", "Musterantwort zeigen", "Ja, sitzt", "Noch nicht"
+ANDERES = "Anderes Thema"
+THEMENWAHL = "themenwahl"
+MAX_WAHL = 4
 JE_NACHRICHT = 3          # so viele Absätze zeigt die Zentrale ungekürzt (shared/telegram/logik.py, PUNKTE_MAX)
 SICHTBAR = 560            # Zeichen je Nachricht ohne Kopfzeile, damit nichts zugeklappt wird
 MIN_TESTFRAGEN = 2        # so viele Fragen muss der Test zu einem Thema haben, damit „alles gewusst“ zählt
@@ -82,10 +88,12 @@ class Grundlagen:
         return reihe
 
     def vermerken(self, thema: str, jetzt: datetime, **felder) -> None:
-        eintrag = self.stand.setdefault(thema, {"status": "offen", "gezeigt": [], "versuche": 0})
-        eintrag.update(felder)
-        eintrag["zeit"] = jetzt.isoformat(timespec="seconds")
-        lernmodell.schreibe_json(self.ordner / STAND, {"themen": self.stand})
+        with gespraeche.sperre(self.ordner):  # Portal, Lernhilfe und uni-lernen schreiben denselben Stand
+            self.stand = lernmodell.lies_json(self.ordner / STAND, {"themen": {}}).get("themen", {})
+            eintrag = self.stand.setdefault(thema, {"status": "offen", "gezeigt": [], "versuche": 0})
+            eintrag.update(felder)
+            eintrag["zeit"] = jetzt.isoformat(timespec="seconds")
+            lernmodell.schreibe_json(self.ordner / STAND, {"themen": self.stand})
 
     def gezeigt(self, thema: str, jetzt: datetime) -> None:
         tage = self.stand.get(thema, {}).get("gezeigt", [])
@@ -97,6 +105,19 @@ class Grundlagen:
 
     def abschliessen(self, thema: str, status: str, jetzt: datetime) -> None:
         self.vermerken(thema, jetzt, status=status, versuche=self.stand.get(thema, {}).get("versuche", 0) + 1)
+
+    def text_schreiben(self, thema: str, neu: dict, schritt: str, anlass: str, jetzt: datetime) -> None:
+        """Geänderten Text übernehmen. Die alte Fassung bleibt unter „geaendert“ stehen."""
+        with gespraeche.sperre(self.ordner):
+            roh = lernmodell.lies_json(self.ordner / DATEI, {"grundlagen": []})
+            for i, g in enumerate(roh["grundlagen"]):
+                if g["thema"] == thema:
+                    alt = {k: v for k, v in g.items() if k != "geaendert"}
+                    fassung = {"zeit": jetzt.isoformat(timespec="seconds"), "schritt": schritt, "anlass": anlass[:200],
+                               "vorher": alt}
+                    roh["grundlagen"][i] = {**neu, "geaendert": [*g.get("geaendert", []), fassung][-10:]}
+            lernmodell.schreibe_json(self.ordner / DATEI, roh)
+        self.texte = {g["thema"]: g for g in roh["grundlagen"]}
 
     def fertig_am(self, tag: date) -> list[str]:
         """Kurztitel der Themen, deren Grundlage Jan an diesem Tag abgeschlossen hat."""
@@ -118,6 +139,10 @@ def _paeckchen(begriffe: list) -> list[list]:
         teile.append(begriffe[i:j])
         i = j
     return teile
+
+
+def teil_der_begriffe(g: dict, i: int) -> list[dict]:
+    return _paeckchen(g["begriffe"])[i]
 
 
 def schritte(g: dict) -> list[str]:
@@ -142,7 +167,7 @@ def zeigen(g: dict, schritt: str, eingabe: str = "") -> Nachricht:
     if art == "fall":
         f = g["fall"]
         return Nachricht(f"Grundlage {g['kurz']}, etwa {g['minuten']} Minuten\n{f['text']}\n{f['frage']}",
-                         [[a] for a in f["antworten"]] + [[KENNE_ICH]], _bild(f))
+                         [[a] for a in f["antworten"]] + [[KENNE_ICH, ANDERES]], _bild(f))
     if art == "aufloesung":
         richtig = g["fall"]["antworten"][g["fall"]["richtig"]]
         tipp = ("Das war auch dein Tipp." if eingabe.lower() == richtig.lower() else
@@ -172,12 +197,27 @@ def weiter(g: dict, schritt: str, text: str) -> tuple[str | None, str | None]:
     alle = schritte(g)
     if schritt == "fall" and text.lower() == KENNE_ICH.lower():
         return None, "bekannt"
+    if text.lower() == ANDERES.lower():
+        return THEMENWAHL, None
     if schritt not in alle or schritt == alle[-1]:  # letzter Schritt oder die Nachfrage nach einem erledigten Block
         wort = text.strip().lower()
         if wort.startswith("ja"):
             return None, "sitzt"
         return (None, "offen") if wort.startswith(("n", "noch")) else (schritt, None)
     return alle[alle.index(schritt) + 1], None
+
+
+def ist_knopf(g: dict, schritt: str, text: str) -> bool:
+    """Hat Jan einen Knopf dieses Schritts getippt? Alles andere hat er frei geschrieben."""
+    n = zeigen(g, schritt) if schritt in schritte(g) else nachfrage(g)
+    return text.strip().lower() in {k.lower() for zeile in n.knoepfe for k in zeile}
+
+
+def themenwahl(liste: list[tuple[str, dict]]) -> tuple[Nachricht, dict[str, str]]:
+    """Themen zur Wahl, je eine Zeile und ein Knopf. liste: (Modul, Grundlage). Gibt (Nachricht, Knopf -> „modul:thema“)."""
+    zuordnung = {g["kurz"]: f"{modul}:{g['thema']}" for modul, g in liste[:MAX_WAHL]}
+    zeilen = [f"{g['kurz']}: {g['teaser']}" for _, g in liste[:MAX_WAHL]]
+    return Nachricht("Womit fängst du an?\n" + "\n".join(zeilen), [[k] for k in zuordnung]), zuordnung
 
 
 def nachfrage(g: dict) -> Nachricht:
@@ -247,6 +287,9 @@ def pruefen(g: dict, fundstellen=None, themen=None) -> list[str]:
             fehler.append("mindestens eine Frage und zwei bis sechs Begriffe")
         if len(f"Starten: Grundlage {g['kurz']}") > 40:
             fehler.append("kurz: zu lang für den Knopf im Plan")
+        if not 10 <= len(g["teaser"]) <= 110:
+            fehler.append("teaser: 10 bis 110 Zeichen")
+        fehler += [f"teaser: {f}" for f in stil_pruefen(g["teaser"])]
     except (KeyError, TypeError, IndexError) as f:
         return [f"Aufbau: {type(f).__name__} {f}"]
     if themen is not None:

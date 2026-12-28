@@ -208,6 +208,7 @@ class Woche:
     frei_zeiten: list[time] = field(default_factory=list)  # Abfragen an freien Tagen …
     frei_bis: time = time(20, 15)
     frei_aktiv: bool = False                        # … nur, wenn Jan sie will (setzt Lauf aus den Entscheidungen)
+    freie_antworten: bool = False                   # was Jan frei schreibt, beantwortet tutor.py (kostet Rechenzeit)
 
     def lerntag(self, tag: date) -> bool:
         return tag not in self.frei and bool(self.lernfenster.get(tag.weekday()))
@@ -253,7 +254,8 @@ def woche_laden(roh: dict) -> Woche:
                   abfrage_tage=frozenset(TAGE_KURZ.index(t) for t in abfrage.get("tage", TAGE_KURZ)),
                   frei=frozenset(datum(d) for d in roh.get("frei", [])), feiertage=roh.get("feiertage"),
                   frei_zeiten=sorted(uhrzeit(z) for z in freie_tage.get("zeiten", [])),
-                  frei_bis=uhrzeit(freie_tage.get("bis", "20:15")))
+                  frei_bis=uhrzeit(freie_tage.get("bis", "20:15")),
+                  freie_antworten=roh.get("freie_antworten") is True)
     except (KeyError, TypeError, ValueError) as f:
         raise PlanFehler(f"woche.json unvollständig: {f!r}") from None
     if not 0 <= w.puffer < 1 or w.max_bloecke < 1:

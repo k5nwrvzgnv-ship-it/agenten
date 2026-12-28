@@ -13,6 +13,9 @@ Jeder Lauf verarbeitet erst Jans Klicks und Antworten (Aufträge mit dienst "uni
 4. Abendschleife (Vorgabe 20:30): Rückblick aus den Daten, Plan für morgen, offene Entscheidungen und Entwürfe.
 Formate der Dateien: lernplan.py (woche, pruefungen, arbeit, entscheidungen), schleifen.py (Herzschlag, Zuordnung).
 
+Schreibt Jan zu einer Grundlage frei etwas, geht es an die Lernhilfe (gespraeche.py, tutor.py), wenn woche.json
+"freie_antworten": true hat. Der Dienst uni-tutor antwortet über tutor_antwort_senden mit den Knöpfen des Schritts.
+
 Klick-Routing: data/lernen/meldungen.json ordnet jede Meldung mit Knöpfen ihrem Zweck zu (Plan, Entscheidung,
 Einladung, Grundlage, Abfrage, Test). Für Abfrage und Test zählt nur die zuletzt gesendete Meldung der laufenden Sitzung.
 Es läuft höchstens eine Sitzung (sitzung.json "aktiv"); ein Teststart während einer Abfrage parkt sie ("geparkt"),
@@ -26,6 +29,7 @@ Proben zählen nicht als Herzschlag der Schleife und verbrauchen die Entscheidun
 import argparse
 import fcntl
 from datetime import date, datetime, timedelta
+from itertools import zip_longest
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -34,11 +38,12 @@ from agentkit import termine as schultermine
 
 import abfrage
 import eingangstest
+import gespraeche
 import grundlagen
 import lernmodell
 import lernplan
 import schleifen
-from lerntexte import Nachricht
+from lerntexte import Nachricht, kuerzen
 
 AGENT = "uni"
 DIENST = "uni-lernen"
@@ -468,6 +473,22 @@ class Lauf:
                 return True
         return False
 
+    def themenwahl(self, modul: str | None = None, ohne: str | None = None) -> None:
+        """Offene Grundlagen zur Wahl: zwei aus dem Modul, in dem Jan gerade ist, dann abwechselnd aus den anderen."""
+        module = self.abfragemodule(auch_wartende=True)
+        module.sort(key=lambda m: m != modul)
+        je = {m: [(m, self.grundlagen(m).texte[t]) for t in self.grundlagen(m).reihe(self.themen_reihe(m))
+                  if (m, t) != (modul, ohne)] for m in module}
+        liste = je[modul][:2] if modul in je else []
+        rest = [je[m][2:] if m == modul else je[m] for m in module]
+        rest.sort(key=len, reverse=True)
+        liste += [x for runde in zip_longest(*rest) for x in runde if x][: grundlagen.MAX_WAHL - len(liste)]
+        if not liste:
+            self.senden(Nachricht("Du hast alle Grundlagen durch. Weiter geht es mit den Karten."))
+            return
+        n, zuordnung = grundlagen.themenwahl(liste)
+        self.senden(n, grundlagen.THEMENWAHL, {"knoepfe": zuordnung})
+
     def karten_ab(self) -> str:
         """Wann die nächste Abfrage kommt, als Satzteil."""
         for i in range(8):
@@ -483,16 +504,27 @@ class Lauf:
         t = g.texte.get(thema)
         if t is None:
             return "ignoriert: Grundlage gibt es nicht mehr"
+        if self.woche.freie_antworten and not grundlagen.ist_knopf(t, schritt, text):
+            gespraeche.anlegen(self.lernen, modul, thema, schritt, text, "telegram", self.jetzt)
+            return f"Grundlage {thema}: frei geschrieben, geht an die Lernhilfe"
         naechster, status = grundlagen.weiter(t, schritt, text)
         if schritt == "fall" and text in t["fall"]["antworten"]:
             richtig = text == t["fall"]["antworten"][t["fall"]["richtig"]]
             g.vermerken(thema, self.jetzt, tipp=text, tipp_richtig=richtig)
         if naechster:
-            if naechster == "nachfrage":
+            if naechster == grundlagen.THEMENWAHL:
+                self.themenwahl(modul, thema)
+            elif naechster == "nachfrage":
                 self.senden(grundlagen.nachfrage(t), "grundlage", {**daten, "schritt": "nachfrage"})
             else:
                 self.grundlage_senden(modul, thema, naechster, text)
             return f"Grundlage {thema}: {naechster}"
+        self.grundlage_abschliessen(modul, thema, status)
+        return f"Grundlage {thema}: {status}"
+
+    def grundlage_abschliessen(self, modul: str, thema: str, status: str) -> None:
+        g = self.grundlagen(modul)
+        t = g.texte[thema]
         g.abschliessen(thema, status, self.jetzt)
         self._module.pop(modul, None)  # die Sperre der Karten gilt jetzt anders
         bloecke = self.plan_laden(self.heute)
@@ -500,7 +532,32 @@ class Lauf:
         if blatt and (any(b.blatt == blatt for b in bloecke) or not (HIER / blatt).is_file()):
             blatt = None  # hängt schon am Plan von heute
         self.senden(grundlagen.abschluss(t, status, self.wartet(), self.naechstes(), self.karten_ab(), blatt))
-        return f"Grundlage {thema}: {status}"
+
+    def tutor_antwort(self, modul: str, thema: str, e: dict) -> None:
+        """Antwort der Lernhilfe mit den Knöpfen des Schritts, bei dem Jan war. Danach, was er wollte: den geänderten
+        Schritt, den nächsten, ein anderes Thema oder den Abschluss."""
+        t = self.grundlagen(modul).texte[thema]
+        schritt, aktion = e["schritt"], e.get("aktion") or "keine"
+        gemerkt = f"\nGemerkt für alle Themen: {e['gemerkt']}" if e.get("gemerkt") else ""
+        quelle = f"\n\nQuelle: {'; '.join(e['quellen'])}" if e.get("quellen") else ""
+        n = Nachricht(f"Zu „{kuerzen(e['text'], 70)}“\n{e['antwort']}{gemerkt}{quelle}")
+        if e.get("geaendert"):
+            self.senden(n)
+            self.grundlage_senden(modul, thema, schritt)
+            return
+        if aktion == "keine" or e["stand"] == "fehler":
+            schritte = grundlagen.schritte(t)
+            n.knoepfe = (grundlagen.zeigen(t, schritt) if schritt in schritte else grundlagen.nachfrage(t)).knoepfe
+            self.senden(n, "grundlage", {"modul": modul, "thema": thema, "schritt": schritt})
+            return
+        self.senden(n)
+        if aktion == "anderes_thema":
+            self.themenwahl(modul, thema)
+        elif aktion == "sitzt":
+            self.grundlage_abschliessen(modul, thema, "sitzt")
+        else:
+            naechster, _ = grundlagen.weiter(t, schritt, grundlagen.WEITER)
+            self.grundlage_senden(modul, thema, naechster or schritt)
 
     def aktueller_slot(self) -> str | None:
         zeiten = self.abfragezeiten(self.heute)
@@ -650,6 +707,12 @@ class Lauf:
             return self._plan_klick(daten, text)
         if art == "grundlage":
             return self._grundlage_klick(daten, text)
+        if art == grundlagen.THEMENWAHL:
+            wahl = next((w for k, w in daten["knoepfe"].items() if k.lower() == text.lower()), None)
+            if wahl is None:
+                return "ignoriert: kein Thema der Auswahl"
+            self.grundlage_senden(*wahl.split(":", 1))
+            return "Thema gewählt"
         if art == "entscheidung":
             return self._entscheidung_klick(daten["id"], text)
         return f"ignoriert: unbekannte Art {art}"
@@ -795,8 +858,18 @@ def _entwuerfe() -> list[str]:
     return [e.get("titel", "") for e in freigabe.offene(AGENT) if freigabe.in_der_zentrale(e)]
 
 
-def auftraege_verarbeiten(lauf: Lauf) -> None:
-    for a in auftraege.neue(AGENT, dienst=DIENST):
+def tutor_antwort_senden(auftrag: dict, eintrag: dict) -> None:
+    """Aufruf aus tutor.py: Antwort als Meldung, unter derselben Sperre wie jeder Lauf."""
+    with open(LERNEN / ".lock", "w") as sperre:
+        fcntl.flock(sperre, fcntl.LOCK_EX)
+        lauf = Lauf(LERNEN, datetime.now(ZONE))
+        lauf.tutor_antwort(auftrag["modul"], auftrag["thema"], eintrag)
+        lauf.speichern()
+
+
+def auftraege_verarbeiten(lauf: Lauf) -> int:
+    neue = auftraege.neue(AGENT, dienst=DIENST)
+    for a in neue:
         try:
             zeile = lauf.klick(a)
         except Exception:  # noqa: BLE001 – ein kaputter Klick soll die anderen nicht aufhalten
@@ -811,6 +884,7 @@ def auftraege_verarbeiten(lauf: Lauf) -> None:
         auftraege.abschliessen(a["id"], zeile, daten={"nur_freigabe": True})
         logger.info("Klick %s (%s): %s", a["id"], (a.get("text") or "")[:30], zeile)
         lauf.speichern()
+    return len(neue)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -828,6 +902,8 @@ def main(argv: list[str] | None = None) -> None:
         else:
             lauf.zeitschritt()
         lauf.speichern()
+        while auftraege_verarbeiten(lauf):  # Klicks während dieses Laufs: systemd startet einen laufenden Dienst nicht neu
+            pass
 
 
 if __name__ == "__main__":
