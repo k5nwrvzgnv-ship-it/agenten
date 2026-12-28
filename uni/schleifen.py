@@ -25,6 +25,10 @@ MESSZEIT_TAGE = 14
 MIN_BEWERTUNGEN = 10
 ERLEDIGT_VOR, STARTEN_VOR = "Erledigt: ", "Starten: "
 GRUNDLAGE = "grundlage:"  # Zuordnung eines Knopfs im Plan: grundlage:<modul>:<thema> statt einer Block-ID
+PLAN_AENDERN, AENDERN = "Plan ändern", "aendern:"  # Zuordnung aendern:<Tag>
+# Was Jan an einem Tag anders haben kann (data/lernen/tageswunsch.json), dazu je Modul „Zuerst …“
+WUENSCHE = {"Nur ein Block": {"bloecke": 1}, "Nur Karten": {"bloecke": 0}, "Ganz frei": {"frei": True}, "Wie geplant": {}}
+ZUERST_VOR = "Zuerst "
 MAX_KNOPF = 40
 
 
@@ -243,6 +247,14 @@ def morgen_nachricht(tag: date, heute: date, bloecke: list[lernplan.Block], name
     knoepfe, zuordnung = plan_knoepfe(bloecke, kurz)
     return Nachricht(ergebnis(kopf, karten_satz(gestern, "gestern"), wartet, naechstes, einzelheiten),
                      knoepfe, dateien), zuordnung
+
+
+def aendern_frage(tag: date, heute: date, zuerst: dict[str, str]) -> tuple[Nachricht, dict]:
+    """Was soll an diesem Tag anders sein? zuerst: Modul -> Kurzname. Gibt (Nachricht, Beschriftung -> Wunsch) zurück."""
+    wahl = {**{f"{ZUERST_VOR}{k}": {"zuerst": m} for m, k in zuerst.items()}, **WUENSCHE}
+    knoepfe = list(wahl)
+    return Nachricht(f"Was soll {lernplan.tag_text(tag, heute)} anders sein?\nWas wegfällt, rückt auf die nächsten Tage.",
+                     [knoepfe[i:i + 2] for i in range(0, len(knoepfe), 2)]), wahl
 
 
 # ---------- Entscheidungen ----------

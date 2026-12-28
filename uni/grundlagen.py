@@ -243,7 +243,7 @@ def abschluss(g: dict, status: str, wartet: str, naechstes: str, karten_ab: str,
 FLOSKELN = re.compile(
     r"!|[–—]|\bspannend|\bfaszinier|\bverblüff|\büberraschend|\berstaunlich|\bmagi(?:e|sch)|\bgeheim|\bkrass|\bheld|"
     r"\babenteuer|\bdetektiv|\bstell dir\b|\bstellen sie sich\b|\bwusstest du|\bkennst du das|\bder clou|\bknackpunkt|"
-    r"\bgenau (?:hier|das|deshalb|darum)\b|\bwillkommen|\btauch|\blass uns|\bschauen wir|\bkurz gesagt|\bam ende des tages|"
+    r"\bgenau (?:hier|das|deshalb|darum)\b|\bwillkommen|\beintauch|\btauch(?:en)? wir\b|\blass uns|\bschauen wir|\bkurz gesagt|\bam ende des tages|"
     r"\bnicht nur\b|\bletztlich\b|\bletztendlich\b|\bdreh- und angelpunkt|\bherzstück|\bgame ?changer|"
     r"\bessenziell|\bnahtlos|\bganzheitlich|\bfrisst|\bgefressen|\bstumm|\bflüster|\bverrät|\berzählt\b|\bsuper\b|"
     r"\bprima\b|\bgut gemacht|[\U0001F300-\U0001FAFF☀-➿]", re.IGNORECASE)

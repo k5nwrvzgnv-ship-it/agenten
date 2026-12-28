@@ -109,7 +109,7 @@ class TestMorgen(Ablage):
         self.assertIn("Als Nächstes: um 9 Uhr Eingangstest CP.", plan["text"])
         # Vortrag hat die frühere Frist, kommt aber erst nach dem Eingangstest seines Moduls
         self.assertEqual(plan["knoepfe"], [["Starten: Eingangstest CP"], ["Erledigt: Vortrag üben CP"],
-                                           ["Starten: Eingangstest Holzschutz"]])
+                                           ["Starten: Eingangstest Holzschutz"], ["Plan ändern"]])
         ics = [Path(d) for d in plan["dateien"] if str(d).endswith(".ics")]
         self.assertEqual(len(ics), 1)
         self.assertEqual(ics[0].read_text().count("BEGIN:VEVENT"), 3)
@@ -334,7 +334,7 @@ class TestProben(Ablage):
                               "anzahl": 4, "frist": "2027-01-20", "am_tag": 2}]}
         (self.lernen / "arbeit.json").write_text(json.dumps(arbeit))
         plan = self.schritt("2026-12-28T07:30")[0]
-        self.assertEqual(plan["knoepfe"], [["Erledigt: Lernen Holzschutz"], ["Erledigt: Lernen Holzschutz (2. Mal)"]])
+        self.assertEqual(plan["knoepfe"][:-1], [["Erledigt: Lernen Holzschutz"], ["Erledigt: Lernen Holzschutz (2. Mal)"]])
         self.klick("2026-12-28T12:00", "Erledigt: Lernen Holzschutz (2. Mal)", meldung=plan["id"])
         self.assertEqual([b["status"] for b in self.json("plaene/2026-12-28.json")["bloecke"]], ["offen", "erledigt"])
 
@@ -431,6 +431,48 @@ class TestErstMessen(Ablage):
         lauf = self.lauf("2026-12-28T18:00")
         lauf.probe("abfrage")
         self.assertIn("Karte 1/", self.gemeldet[-1]["text"])  # die Probe zeigt trotzdem Karten
+
+
+class TestPlanAendern(Ablage):
+    def setUp(self):
+        super().setUp()
+        arbeit = {"posten": [{"id": f"lernen-{m}", "modul": m, "art": "lernen", "titel": "Lernen", "minuten": 60,
+                               "anzahl": 5, "frist": f} for m, f in (("hs", "2027-01-20"), ("cp", "2027-01-25"))]}
+        (self.lernen / "arbeit.json").write_text(json.dumps(arbeit))
+
+    def aendern(self, jetzt: str, plan: dict, wahl: str) -> dict:
+        self.assertEqual(plan["knoepfe"][-1], ["Plan ändern"])
+        self.klick(jetzt, "Plan ändern", meldung=plan["id"])
+        self.assertIn(["Zuerst Holzschutz", "Zuerst CP"], self.gemeldet[-1]["knoepfe"])
+        self.klick(jetzt, wahl)
+        return self.gemeldet[-1]
+
+    def test_weniger_nur_karten_und_zurueck(self):
+        plan = self.schritt("2026-12-29T07:30")[0]
+        self.assertIn("2 Blöcke", plan["text"])
+        neu = self.aendern("2026-12-29T07:40", plan, "Nur ein Block")
+        self.assertIn("Dein Plan für heute: 1 Block, 60 Minuten.", neu["text"])
+        neu = self.aendern("2026-12-29T07:41", neu, "Nur Karten")
+        self.assertIn("kein Lernblock geplant", neu["text"])
+        self.assertEqual(self.json("tageswunsch.json"), {"2026-12-29": {"bloecke": 0}})
+        self.klick("2026-12-29T07:42", "Plan ändern", meldung=plan["id"])
+        self.klick("2026-12-29T07:42", "Wie geplant")
+        self.assertIn("2 Blöcke", self.gemeldet[-1]["text"])
+
+    def test_modul_zuerst_und_abends_fuer_morgen(self):
+        self.schritt("2026-12-29T07:30")
+        abend = next(m for m in self.schritt("2026-12-29T20:30") if m["text"].startswith("Rückblick"))
+        neu = self.aendern("2026-12-29T20:40", abend, "Zuerst CP")
+        self.assertIn("Als Nächstes: um 9 Uhr Lernen CP.", neu["text"])
+        self.assertIn("um 9 Uhr Lernen CP.", self.schritt("2026-12-30T07:30")[0]["text"])  # gilt auch am Morgen
+        self.assertIn("um 9 Uhr Lernen Holzschutz.", self.schritt("2026-12-31T07:30")[0]["text"])  # nur dieser Tag
+
+    def test_ganz_frei(self):
+        plan = self.schritt("2026-12-29T07:30")[0]
+        neu = self.aendern("2026-12-29T07:40", plan, "Ganz frei")
+        self.assertIn("Heute ist kein Lerntag.", neu["text"])
+        self.assertEqual(self.schritt("2026-12-29T12:30"), [])  # auch keine Karten
+        self.assertIn("2 Blöcke", self.schritt("2026-12-30T07:30")[0]["text"])
 
 
 class TestGrundlagen(Ablage):

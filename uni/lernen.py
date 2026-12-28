@@ -82,6 +82,8 @@ class Lauf:
         self.pruefungen = lernplan.pruefungen_laden(self.pruefungen_roh)
         self.e_datei = lernplan.lies(self.lernen / "entscheidungen.json", {"entscheidungen": []})
         self.entscheidungen = self.e_datei.setdefault("entscheidungen", [])
+        self.wuensche = lernplan.lies(self.lernen / "tageswunsch.json", {})  # {Tag: {"bloecke", "frei", "zuerst"}}
+        self.woche.frei = self.woche.frei | {date.fromisoformat(t) for t, w in self.wuensche.items() if w.get("frei")}
         self.woche.frei_aktiv = lernplan.antwort_wert(self.entscheidungen, "freie_tage", None) is True
         self.arbeit = lernplan.lies(self.lernen / "arbeit.json", {"posten": []})
         self.stand = lernplan.lies(self.lernen / "arbeit_stand.json", {})
@@ -241,9 +243,14 @@ class Lauf:
         hinweise: list[str] = list(self.hinweise)
         offene = lernplan.einheiten(self.arbeit.get("posten", []), self.stand, lambda p: self.posten_aktiv(p, tag),
                                     self.pruefungen)
+        wunsch = self.wuensche.get(tag.isoformat(), {})
+        for e in offene:
+            if e.modul == wunsch.get("zuerst"):
+                e.ziel = tag
         plan = lernplan.planen(tag, self.woche, offene, self.belegte_zeiten(tag, hinweise), jetzt=ab)
         erledigt = [b for b in self.plan_laden(tag) if b.status == "erledigt"]
-        neu = plan.tage.get(tag, [])[: max(0, self.woche.max_bloecke - len(erledigt))]
+        hoechstens = min(self.woche.max_bloecke, wunsch.get("bloecke", self.woche.max_bloecke))
+        neu = plan.tage.get(tag, [])[: max(0, hoechstens - len(erledigt))]
         vergeben = {(b.modul, b.thema_id) for b in erledigt}
         for b in neu:
             if b.art == "lernen":
@@ -387,6 +394,7 @@ class Lauf:
             n, zuordnung = schleifen.morgen_nachricht(tag, self.heute, bloecke, self.namen, self.kurz, gestern,
                                                       len(vorlegen), self.woche, hinweise, dateien,
                                                       self.abfragezeiten(tag), anstehend)
+            self.mit_aendern(n, zuordnung, tag, bloecke)
             self.senden(n, "plan", {"datum": tag.isoformat(), "knoepfe": zuordnung})
         for e in vorlegen:
             self.entscheidung_senden(e)
@@ -395,6 +403,41 @@ class Lauf:
         schleifen.herzschlag(self.herz, "morgen", self.jetzt, probe=probe, woche=self.woche)
         logger.info("Morgen%s: %d Blöcke, Entscheidungen: %s", " (Probe)" if probe else "", len(bloecke),
                     ", ".join(e["id"] for e in vorlegen) or "keine")
+
+    # ---------- Plan ändern ----------
+
+    @staticmethod
+    def mit_aendern(n: Nachricht, zuordnung: dict, tag: date, bloecke: list) -> None:
+        """Knopf „Plan ändern“ unter einen Plan mit offenen Blöcken."""
+        if any(b.status == "offen" for b in bloecke):
+            n.knoepfe = [*n.knoepfe, [schleifen.PLAN_AENDERN]]
+            zuordnung[schleifen.PLAN_AENDERN] = f"{schleifen.AENDERN}{tag.isoformat()}"
+
+    def aendern_fragen(self, tag: date) -> None:
+        lernen = {p["modul"] for p in self.arbeit.get("posten", []) if p.get("art") == "lernen" and self.posten_aktiv(p, tag)}
+        n, wahl = schleifen.aendern_frage(tag, self.heute, {m: self.kurz.get(m, m) for m in self.woche.abfrage_module if m in lernen})
+        self.senden(n, "wunsch", {"datum": tag.isoformat(), "wahl": wahl})
+
+    def _wunsch_klick(self, daten: dict, text: str) -> str:
+        wunsch = next((w for k, w in daten["wahl"].items() if k.lower() == text.lower()), None)
+        tag = date.fromisoformat(daten["datum"])
+        if wunsch is None or tag < self.heute:
+            return "ignoriert: kein Wunsch oder Tag vorbei"
+        alt = self.wuensche.get(daten["datum"], {}) if wunsch else {}  # „Wie geplant“ nimmt alles zurück
+        self.wuensche = {t: w for t, w in {**self.wuensche, daten["datum"]: {**alt, **wunsch}}.items() if t >= self.heute.isoformat()}
+        lernplan.schreibe(self.lernen / "tageswunsch.json", self.wuensche)
+        if wunsch.get("frei"):
+            self.woche.frei = self.woche.frei | {tag}
+        elif not wunsch:
+            self.woche.frei = self.woche.frei - {tag}
+        bloecke, _, hinweise = self.plan_bauen(tag, self.jetzt if tag == self.heute else None)
+        dateien = [self.relativ(self.ics_schreiben(tag, bloecke))] if bloecke else []
+        gestern = schleifen.karten_heute({m: self.modul(m) for m in self.kartenmodule()}, tag - timedelta(days=1))
+        n, zuordnung = schleifen.morgen_nachricht(tag, self.heute, bloecke, self.namen, self.kurz, gestern, 0, self.woche,
+                                                  hinweise, dateien, self.abfragezeiten(tag), self.anstehend(tag))
+        self.mit_aendern(n, zuordnung, tag, bloecke)
+        self.senden(n, "plan", {"datum": tag.isoformat(), "knoepfe": zuordnung})
+        return f"Plan geändert: {text}"
 
     def entscheidung_senden(self, e: dict) -> None:
         p = self.pruefung(e.get("pruefung"))
@@ -419,6 +462,7 @@ class Lauf:
             self.heute, bloecke, karten, tests, morgen, konflikte, self.offene_entscheidungen(), self._entwuerfe(),
             self.namen, self.kurz, "" if probe else schleifen.schleifen_text(self.herz, self.heute, self.woche), hinweise,
             [k for m in module for k in self.grundlagen(m).fertig_am(self.heute)])
+        self.mit_aendern(n, zuordnung, self.heute + timedelta(days=1), morgen)
         self.senden(n, "plan", {"datum": self.heute.isoformat(), "knoepfe": zuordnung})
         if probe:
             schleifen.herzschlag(self.herz, "abend", self.jetzt, probe=True)
@@ -707,6 +751,8 @@ class Lauf:
             return self._plan_klick(daten, text)
         if art == "grundlage":
             return self._grundlage_klick(daten, text)
+        if art == "wunsch":
+            return self._wunsch_klick(daten, text)
         if art == grundlagen.THEMENWAHL:
             wahl = next((w for k, w in daten["knoepfe"].items() if k.lower() == text.lower()), None)
             if wahl is None:
@@ -743,6 +789,9 @@ class Lauf:
         block_id = next((i for k, i in daten.get("knoepfe", {}).items() if k.lower() == text.lower()), None)
         if block_id is None:
             return "ignoriert: kein Knopf des Plans"
+        if block_id.startswith(schleifen.AENDERN):
+            self.aendern_fragen(date.fromisoformat(block_id.removeprefix(schleifen.AENDERN)))
+            return "Plan ändern: gefragt"
         if block_id.startswith(schleifen.GRUNDLAGE):
             modul, thema = block_id.removeprefix(schleifen.GRUNDLAGE).split(":", 1)
             if not self.grundlagen(modul).offen(thema):

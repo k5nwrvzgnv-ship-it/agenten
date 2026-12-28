@@ -196,6 +196,12 @@ class TestSprache(unittest.TestCase):
                          "abfrage": {"zeiten": ["10:00"], "tage": ["di"], "module": []}}))):
             self.pruefen(text)
 
+    def test_plan_aendern(self):
+        for tag in (HEUTE, HEUTE + timedelta(days=1)):
+            n, wahl = schleifen.aendern_frage(tag, HEUTE, {"holzschutz": "Holzschutz"})
+            self.pruefen(n)
+            self.assertEqual(wahl["Zuerst Holzschutz"], {"zuerst": "holzschutz"})
+
     def test_knoepfe_passen(self):
         lang = block("x", "computerbasierte-planung", "schreiben", "Hausarbeit schreiben mit sehr langem Titel",
                      time(9), 30)
