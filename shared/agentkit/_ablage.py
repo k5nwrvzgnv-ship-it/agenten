@@ -30,8 +30,11 @@ def jetzt() -> str:
 
 
 def neue_id(agent: str) -> str:
+    """JJJJMMTT-HHMMSS-<agent>-<6 Hexziffern>. Die ersten fünf sind die Mikrosekunden: Einträge desselben Agenten aus
+    derselben Sekunde behalten so ihre Reihenfolge (die Warteschlangen sortieren nach dem Namen). Die letzte ist Zufall."""
     pruefe_agent(agent)
-    return f"{datetime.now():%Y%m%d-%H%M%S}-{agent}-{secrets.token_hex(3)}"
+    zeit = datetime.now()
+    return f"{zeit:%Y%m%d-%H%M%S}-{agent}-{zeit.microsecond:05x}{secrets.token_hex(1)[0]}"
 
 
 def pruefe_agent(agent: str) -> None:

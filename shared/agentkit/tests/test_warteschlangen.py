@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agentkit import auftraege, ereignis, freigabe
+from agentkit import _ablage, auftraege, ereignis, freigabe
 
 
 def freigeben(eid, basis):
@@ -468,6 +468,15 @@ class TestWeitergabe(unittest.TestCase):
             with self.subTest(datei=datei), self.assertRaises(auftraege.AuftragFehler):
                 self.weitergeben(dateien=[datei])
         self.assertEqual(auftraege.neue(basis=self.basis), [])
+
+
+
+class TestReihenfolge(unittest.TestCase):
+    def test_ids_derselben_sekunde_bleiben_in_reihenfolge(self):
+        """Sonst kämen zwei Meldungen eines Laufs vertauscht bei Jan an (die Warteschlangen sortieren nach dem Namen)."""
+        ids = [_ablage.neue_id("uni") for _ in range(200)]
+        self.assertEqual([i[:-1] for i in ids], sorted(i[:-1] for i in ids))
+        self.assertTrue(all(_ablage.ID_MUSTER.match(i) for i in ids))
 
 
 if __name__ == "__main__":
