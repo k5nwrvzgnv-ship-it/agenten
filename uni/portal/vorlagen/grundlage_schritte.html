@@ -1,0 +1,111 @@
+{%- set adresse = "/modul/" ~ modul ~ "/grundlage/" ~ g.thema %}
+{%- macro formular(schritt) %}<form class="schritt-knoepfe" method="post" action="{{ adresse }}" hx-post="{{ adresse }}" hx-target="#grundlage" hx-swap="innerHTML show:#aktuell:top" hx-disabled-elt="find button">
+    <input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="schritt" value="{{ schritt }}">
+    {{ caller() }}
+  </form>{% endmacro %}
+{%- if veraltet %}
+<p class="hinweis" role="status">Die Seite war nicht mehr aktuell. Bitte noch einmal tippen.</p>
+{%- endif %}
+{%- for s in schritte %}
+<section class="schritt schritt-{{ s.art }}"{% if s.aktuell %} id="aktuell"{% endif %}>
+  {%- if s.titel %}
+  <h2 class="schritt-titel">{{ s.titel }}</h2>
+  {%- endif %}
+  {%- if s.zum_tipp %}
+  <p class="unter">{{ s.zum_tipp }}</p>
+  {%- endif %}
+  {%- for a in s.absaetze %}
+  <p class="lese-text">{{ a }}</p>
+  {%- endfor %}
+  {%- if s.begriffe %}
+  <dl class="begriffe">
+    {%- for b in s.begriffe %}
+    <div><dt>{{ b.begriff }}</dt><dd>{{ b.text[:1] | upper }}{{ b.text[1:] }}</dd></div>
+    {%- endfor %}
+  </dl>
+  {%- endif %}
+  {%- if s.bild %}
+  <figure class="schritt-foto">
+    <img class="schritt-bild" src="{{ adresse }}/bild/{{ s.name }}" alt="{{ s.bild_text or "Foto zu " ~ g.kurz }}">
+    {%- if s.bild_text %}
+    <figcaption class="unter">{{ s.bild_text }}</figcaption>
+    {%- endif %}
+  </figure>
+  {%- endif %}
+  {%- if s.frage %}
+  <p class="karte-frage">{{ s.frage }}</p>
+  {%- endif %}
+
+  {%- for e in s.gespraech %}{% include "gespraech_eintrag.html" %}{% endfor %}
+
+  {%- if s.art == "fall" and s.aktuell %}
+  {% call formular(s.name) %}
+    {%- for a in s.antworten %}
+    <button class="knopf knopf-breit" type="submit" name="wahl" value="{{ a }}">{{ a }}</button>
+    {%- endfor %}
+    <div class="neben">
+      <button class="knopf-link" type="submit" name="wahl" value="kenne">Kenne ich schon</button>
+      <a class="knopf-link" href="/lernen">Anderes Thema</a>
+    </div>
+  {% endcall %}
+  {%- elif s.art == "frage" and s.aktuell %}
+  {% call formular(s.name) %}
+    <label class="feld">{% if hilfe %}Deine Erklärung, oder frag etwas dazu{% else %}Deine Erklärung{% endif %}
+      <textarea name="text" rows="4" maxlength="4000" placeholder="Ein paar Sätze reichen"></textarea>
+    </label>
+    <div class="neben">
+      {%- if hilfe %}
+      <button class="knopf knopf-voll" type="submit" name="wahl" value="erklaert">Abschicken</button>
+      {%- endif %}
+      <button class="knopf" type="submit" name="wahl" value="weiter">Musterantwort zeigen</button>
+    </div>
+  {% endcall %}
+  {%- elif s.art == "antwort" and s.aktuell and s.letzte %}
+  {%- if hinweis %}
+  <p class="hinweis">{% if blatt %}Das <a href="{{ adresse }}/blatt" target="_blank" rel="noopener">Blatt zum Thema</a> erklärt es ausführlicher. {% endif %}{% if hilfe %}Oder schreib unten, was unklar ist.{% endif %} Karten kommen dazu noch nicht.</p>
+  {%- endif %}
+  <p class="lese-text">Sitzt die Grundlage?</p>
+  {% call formular(s.name) %}
+    <div class="neben">
+      <button class="knopf knopf-voll" type="submit" name="wahl" value="ja">Ja, sitzt</button>
+      <button class="knopf" type="submit" name="wahl" value="nein">Noch nicht</button>
+    </div>
+  {% endcall %}
+  {%- elif s.art == "fertig" %}
+  <div class="neben">
+    {%- if dran %}
+    <a class="knopf knopf-voll" href="/modul/{{ modul }}/ueben">Karten üben ({{ dran }})</a>
+    {%- endif %}
+    {%- if blatt %}
+    <a class="knopf" href="{{ adresse }}/blatt" target="_blank" rel="noopener">Blatt zum Thema (PDF)</a>
+    {%- endif %}
+  </div>
+  {%- if naechste %}
+  <h3>Weiter mit</h3>
+  <ul>
+    {%- for m, x in naechste %}
+    <li><a class="wahl-zeile" href="/modul/{{ m }}/grundlage/{{ x.thema }}"><span class="titel titel-klein">{{ x.teaser }}</span><span class="unter">{{ x.kurz }} · {{ namen[m] }}</span></a></li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+  {% call formular(s.name) %}<div class="neben"><button class="knopf-link" type="submit" name="wahl" value="neu">Von vorn</button></div>{% endcall %}
+  {%- elif s.aktuell %}
+  {% call formular(s.name) %}
+    <button class="knopf knopf-voll" type="submit" name="wahl" value="weiter">Weiter</button>
+  {% endcall %}
+  {%- endif %}
+  {%- if s.quellen %}
+  <details class="quellen"><summary>Quelle</summary>{{ s.quellen | join("; ") }}</details>
+  {%- endif %}
+</section>
+{%- endfor %}
+{%- if hilfe and schritte[-1].art != "frage" %}
+{%- set letzter = schritte[-1].name %}
+<form class="frage-feld" method="post" action="{{ adresse }}/frage" hx-post="{{ adresse }}/frage" hx-target="#grundlage" hx-swap="innerHTML show:#wartet:center" hx-disabled-elt="find button">
+  <input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="schritt" value="{{ letzter }}">
+  <label class="feld">Frag nach oder sag, was nicht passt
+    <textarea name="text" rows="2" maxlength="4000" required placeholder="Zum Beispiel: Was heißt das am Bau? Oder: zu lang, kürzer bitte."></textarea>
+  </label>
+  <button class="knopf" type="submit">Schicken</button>
+</form>
+{%- endif %}

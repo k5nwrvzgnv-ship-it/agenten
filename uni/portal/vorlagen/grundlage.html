@@ -1,0 +1,20 @@
+{% extends "basis.html" %}
+{% block titel %}{{ g.kurz }}{% endblock %}
+{% block kopf %}
+<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'>
+<script src="/statisch/htmx-2.0.4.min.js" defer></script>
+{% endblock %}
+{% block inhalt %}
+<nav class="krumen" aria-label="Brotkrumen">
+  <ol>
+    <li><a href="/lernen">Lernen</a><span class="trenner" aria-hidden="true">›</span></li>
+    <li><a href="/modul/{{ modul }}">{{ name }}</a><span class="trenner" aria-hidden="true">›</span></li>
+    <li aria-current="page">{{ g.kurz }}</li>
+  </ol>
+</nav>
+<header class="kopf">
+  <h1 class="titel-modul">{{ g.kurz }}</h1>
+  <p class="unter">Grundlage, etwa {{ g.minuten }} Minuten</p>
+</header>
+<div id="grundlage">{% include "grundlage_schritte.html" %}</div>
+{% endblock %}

@@ -1,0 +1,21 @@
+{%- if e.stand == "wartet" %}
+<div class="gespraech" id="wartet" hx-get="/modul/{{ modul }}/grundlage/{{ g.thema }}/frage/{{ e.id }}" hx-trigger="every 1s" hx-target="this" hx-swap="outerHTML">
+  <p class="gespraech-jan">{{ e.text }}</p>
+  <p class="unter">Antwort kommt gleich. <a href="/modul/{{ modul }}/grundlage/{{ g.thema }}#wartet">Neu laden</a></p>
+</div>
+{%- else %}
+<div class="gespraech">
+  <p class="gespraech-jan">{{ e.text }}</p>
+  {%- for a in (e.antwort or "").splitlines() if a.strip() %}
+  <p class="lese-text">{{ a }}</p>
+  {%- endfor %}
+  {%- if e.gemerkt %}
+  <p class="unter">Gemerkt für alle Themen: {{ e.gemerkt }}</p>
+  {%- endif %}
+  {%- if e.quellen %}
+  <p class="unter">Quelle: {{ e.quellen | join("; ") }}</p>
+  {%- elif e.stand == "fertig" and not e.geaendert %}
+  <p class="unter">Ohne Quelle aus deinen Unterlagen.</p>
+  {%- endif %}
+</div>
+{%- endif %}

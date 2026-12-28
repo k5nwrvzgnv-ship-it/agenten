@@ -4,6 +4,7 @@ keinen Weg nach außen."""
 import ast
 import builtins
 import io
+import json
 import os
 import subprocess
 import sys
@@ -17,7 +18,8 @@ import app
 from tests.hilfe import KETTE, KOEDER, Aufbau
 
 PORTAL = Path(app.__file__).parent
-EIGENER_CODE = ("app.py", "logik.py", "ablage.py", "uebungen.py", "projekt.py", "../rueckmeldungen.py")
+EIGENER_CODE = ("app.py", "logik.py", "ablage.py", "uebungen.py", "projekt.py", "../rueckmeldungen.py", "lernraum.py",
+                "../gespraeche.py", "../grundlagen.py", "../eingangstest.py", "../lerntexte.py")
 ANGRIFFE = (
     "/.env", "/data/mails/1.json", "/statisch/../.env", "/statisch/%2e%2e/%2e%2e/.env",
     "/statisch/..%2f..%2f.env", "/modul/holzschutz/../../.env", "/modul/..%2f..%2fdata%2fmails",
@@ -35,6 +37,10 @@ ANGRIFFE = (
     "/projekt/fehlstellen/rueckmeldung", "/projekt/fehlstellen/rueckmeldung/1", "/projekt/fehlstellen/rueckmeldung/..%2f..%2f..%2fmails",
     "/projekt/fehlstellen/rueckmeldung/20261104-100000-abcdef", "/projekt/anderes/rueckmeldung/20261104-100000-abcdef",
     "/projekt/fehlstellen/rueckmeldung/20261104-100000-abcdef/zuruecknehmen",
+    "/modul/mails/grundlage/pilze", "/modul/holzschutz/grundlage/mails", "/modul/holzschutz/grundlage/..%2f..%2fmails",
+    "/modul/holzschutz/grundlage/pilze/frage/..%2f..%2f..%2f.env", "/modul/holzschutz/grundlage/pilze/bild/fall",
+    "/modul/holzschutz/grundlage/faeule/bild/aufloesung", "/modul/holzschutz/grundlage/faeule/blatt",
+    "/modul/holzschutz/gespraeche/pilze.json", "/modul/holzschutz/blaetter/Blatt.pdf",
     "/docs", "/redoc", "/openapi.json",
 )
 
@@ -59,8 +65,22 @@ class Positivliste(Aufbau):
         uebung_id = self.uebung_mit_auswertung()
         antwort, _ = self.hochladen({"text": "Bitte den Zeitplan kürzen."}, ("k.pdf", b"%PDF-KOMMENTARE"), pfad="/projekt/fehlstellen/rueckmeldung")
         kennung = antwort.getheader("location").rsplit("/", 1)[1]
+        from tests.test_lernraum import text
+        boese = text("faeule", blatt="data/mails/1.json")
+        boese["aufloesung"]["bild"] = "data/mails/1.jpg"
+        (self.modul / "grundlagen.json").write_text(json.dumps({"grundlagen": [text("pilze"), boese]}), encoding="utf-8")
+        (self.uni / "data" / "lernen" / "woche.json").write_text(json.dumps({"freie_antworten": True}), encoding="utf-8")
+        (self.modul / "blaetter").mkdir()
+        (self.modul / "blaetter" / "Blatt.pdf").write_bytes(b"%PDF-BLATT")
 
         def ablauf():
+            self.text("/lernen")
+            self.text("/modul/holzschutz/grundlage/pilze")
+            self.senden_an("/modul/holzschutz/grundlage/pilze", schritt="fall", wahl="kenne")
+            self.senden_an("/modul/holzschutz/grundlage/pilze/frage", schritt="fall", text="Warum?")
+            self.text("/modul/holzschutz/grundlage/pilze")
+            self.holen("/modul/holzschutz/grundlage/pilze/bild/aufloesung")
+            self.holen("/modul/holzschutz/grundlage/pilze/blatt")
             self.text(f"/projekt/fehlstellen/rueckmeldung/{kennung}")
             self.text("/modul/holzschutz")
             self.text("/modul/holzschutz/ueben")
@@ -84,7 +104,11 @@ class Positivliste(Aufbau):
                     self.uni.resolve() / "data" / "projekte" / "fehlstellen" / "schriftverkehr.json"}
         rueck = self.uni.resolve() / "data" / "projekte" / "fehlstellen" / "rueckmeldungen" / kennung
         erlaubt |= {rueck / "stand.json", rueck / "text.txt"}  # kommentare.pdf nicht: Das Portal gibt sie nie wieder aus
-        geoeffnet = self._geoeffnet(ablauf)
+        lernen = self.uni.resolve() / "data" / "lernen"  # Grundlagen: Stand, Gespräch, Auftrag für die Lernhilfe
+        erlaubt |= {self.modul.resolve() / n for n in (".lock", "grundlagen_stand.json.tmp", "gespraeche/.lock", "gespraeche/pilze.json",
+                                                       "gespraeche/pilze.json.tmp", "blaetter/Blatt.pdf")}
+        erlaubt.add(lernen / "woche.json")
+        geoeffnet = {p for p in self._geoeffnet(ablauf) if p.parent != lernen / "tutor" / "warteschlange"}
         self.assertTrue(geoeffnet, "Die Messung hat nichts gesehen, der Test belegt so nichts")
         self.assertLessEqual(geoeffnet, erlaubt)
 
@@ -245,7 +269,10 @@ class KeinWegNachAussen(unittest.TestCase):
         self.assertEqual(self._importe(), {
             "ablage", "datetime", "fastapi", "hashlib", "hmac", "json", "lernmodell", "logging", "logik", "os", "pathlib",
             "projekt", "re", "rueckmeldungen", "secrets", "shutil", "sys", "threading", "typing", "uebungen", "urllib", "uvicorn",
-            "zoneinfo"})
+            "zoneinfo",
+            # Lernen im Browser (28.12.2026): Texte und Stand der Grundlagen, Ablage der Fragen mit Dateisperre. Claude ruft
+            # auch dafür nur ein eigener Dienst auf (uni/tutor.py).
+            "contextlib", "dataclasses", "eingangstest", "fcntl", "gespraeche", "grundlagen", "lernraum", "lerntexte"})
 
     def test_urllib_nur_zum_zerlegen(self):
         for datei in ("logik.py", "ablage.py"):
@@ -260,6 +287,9 @@ class KeinWegNachAussen(unittest.TestCase):
             ("/modul/{modul}/uebung", "POST"), ("/modul/{modul}/uebung/{uebung_id}", "GET"),
             ("/modul/{modul}/uebung/{uebung_id}/neu", "POST"), ("/modul/{modul}/uebung/{uebung_id}/karten", "POST"),
             ("/modul/{modul}/rubrik", "GET"), ("/modul/{modul}/rubrik/bestaetigen", "POST"),
+            ("/lernen", "GET"), ("/modul/{modul}/grundlage/{thema}", "GET"), ("/modul/{modul}/grundlage/{thema}", "POST"),
+            ("/modul/{modul}/grundlage/{thema}/frage", "POST"), ("/modul/{modul}/grundlage/{thema}/frage/{kennung}", "GET"),
+            ("/modul/{modul}/grundlage/{thema}/bild/{schritt}", "GET"), ("/modul/{modul}/grundlage/{thema}/blatt", "GET"),
             ("/projekt/{projekt}", "GET"), ("/projekt/{projekt}/fassung/{art}", "GET"), ("/projekt/{projekt}/recherche", "GET"),
             ("/projekt/{projekt}/protokoll", "GET"), ("/projekt/{projekt}/schriftverkehr", "GET"),
             ("/projekt/{projekt}/rueckmeldung", "POST"), ("/projekt/{projekt}/rueckmeldung/{kennung}", "GET"),
@@ -272,7 +302,7 @@ class KeinWegNachAussen(unittest.TestCase):
 
     def test_web_ruft_den_agenten_nicht_auf(self):
         code = "".join((PORTAL / d).read_text(encoding="utf-8") for d in EIGENER_CODE)
-        for wort in ("import auswertung_agent", "claude_lauf", "import bewertung", "subprocess"):
+        for wort in ("import auswertung_agent", "claude_lauf", "import bewertung", "subprocess", "import tutor"):
             self.assertNotIn(wort, code)
 
     def test_web_nutzt_vom_gemeinsamen_modul_nur_den_web_teil(self):

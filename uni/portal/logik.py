@@ -43,7 +43,8 @@ def sitzung_holen(s: dict | None, m: lernmodell.Modul, modul: str, jetzt: dateti
     heute = jetzt.date().isoformat()
     if not s or s.get("datum") != heute or s.get("modul") != modul:
         s = {"datum": heute, "modul": modul, "warteschlange": [], "wiederholt": [], "erledigt": 0, "richtig": 0}
-    s["warteschlange"] = [i for i in s["warteschlange"] if i in m.karten]  # Karten können neu erzeugt worden sein
+    s["warteschlange"] = [i for i in s["warteschlange"] if i in m.karten  # Karten können neu erzeugt worden sein
+                          and m.karten[i]["thema"] not in m.gesperrt]  # erst die Grundlage, dann die Karten
     if not s["warteschlange"]:
         s["warteschlange"] = m.auswahl(jetzt)
     vorn = [i for i in vorgemerkt if i in m.karten]

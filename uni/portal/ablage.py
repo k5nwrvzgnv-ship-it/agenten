@@ -1,7 +1,8 @@
 """Was das Portal lesen darf: feste Positivliste, alles andere gibt es für die App nicht.
 
-Das Portal liest aus dem Agent-Ordner uni/ nur die Dateien in MODUL_DATEIEN, Bilder im Unterordner bilder/ der
-Module aus MODULE und in uebungen/<id>/ die Dateien aus UEBUNG_DATEIEN. Damit bleiben .env, data/mails,
+Das Portal liest aus dem Agent-Ordner uni/ nur die Dateien in MODUL_DATEIEN, Bilder im Unterordner bilder/ und
+Blätter (PDF) in blaetter/ der Module aus MODULE, die Ergebnisse in eingangstest/, die Gespräche in gespraeche/, den
+Schalter in woche.json und in uebungen/<id>/ die Dateien aus UEBUNG_DATEIEN. Damit bleiben .env, data/mails,
 data/mailauftraege und alles Übrige außen vor. Bilder werden über die Karte gefunden, nie über einen Pfad aus der
 Adresse; eine Übung nur über eine ID im festen Format. tests/test_schutz.py belegt das.
 
@@ -28,9 +29,11 @@ MODULE = {"holzschutz": "Holzschutz", "computerbasierte-planung": "Computerbasie
           "nachhaltigkeit": "Nachhaltigkeit"}
 RUBRIK = "rubrik.json"
 VORGEMERKT = "vorgemerkt.json"
-MODUL_DATEIEN = frozenset({"pruefungsplan.json", "karten.json", "zustand.json", "verlauf.jsonl", RUBRIK, VORGEMERKT})
+MODUL_DATEIEN = frozenset({"pruefungsplan.json", "karten.json", "zustand.json", "verlauf.jsonl", RUBRIK, VORGEMERKT,
+                           "grundlagen.json", "grundlagen_stand.json"})
 BILD_ORDNER = "bilder"
 BILD_ENDUNGEN = {".jpg", ".jpeg", ".png"}
+BLATT_ORDNER = "blaetter"
 
 UEBUNGEN_ORDNER = "uebungen"
 TRANSKRIPT = "transkript.txt"
@@ -80,16 +83,25 @@ def plan_lesen(uni: Path, modul: str) -> dict:
     return lernmodell.lies_json(ordner / "pruefungsplan.json", {}) if ordner else {}
 
 
-def bild_pfad(uni: Path, modul: str, bild: str | None) -> Path | None:
-    """Datei zu einem Bildeintrag der Karte (relativ zu uni/), nur aus bilder/ des Moduls."""
-    if not bild or modul not in MODULE:
+def _aus_ordner(uni: Path, modul: str, eintrag: str | None, ordner: str, endungen: set[str]) -> Path | None:
+    if not eintrag or modul not in MODULE:
         return None
-    basis = LERNEN_RELATIV / modul / BILD_ORDNER
+    basis = LERNEN_RELATIV / modul / ordner
     try:
-        rel = PurePosixPath(bild).relative_to(basis)
+        rel = PurePosixPath(eintrag).relative_to(basis)
     except ValueError:
         return None
-    return sicher(uni / basis, rel, BILD_ENDUNGEN)
+    return sicher(uni / basis, rel, endungen)
+
+
+def bild_pfad(uni: Path, modul: str, bild: str | None) -> Path | None:
+    """Datei zu einem Bildeintrag (Karte oder Grundlage, relativ zu uni/), nur aus bilder/ des Moduls."""
+    return _aus_ordner(uni, modul, bild, BILD_ORDNER, BILD_ENDUNGEN)
+
+
+def blatt_pfad(uni: Path, modul: str, blatt: str | None) -> Path | None:
+    """Blatt (PDF) zu einer Grundlage, nur aus blaetter/ des Moduls."""
+    return _aus_ordner(uni, modul, blatt, BLATT_ORDNER, {".pdf"})
 
 
 def uebung_ordner(uni: Path, modul: str, uebung_id: str) -> Path | None:

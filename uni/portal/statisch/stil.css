@@ -640,3 +640,32 @@ h3 { margin: 12px 0 4px; font-size: 14px; }
 .beleg .unter, .fehlt .unter, .thema-mehr .unter { overflow-wrap: anywhere; }
 .suchstring { font-size: 12px; overflow-wrap: anywhere; }
 .mail-text { margin-top: 8px; }
+
+/* Lernen: Themenwahl und Grundlagen Schritt für Schritt (lernraum.py) */
+.wahl-zeile { display: flex; flex-direction: column; gap: 4px; padding: 14px 0; min-height: 44px; color: inherit; text-decoration: none; }
+.wahl-zeile:hover .titel, .wahl-zeile:focus-visible .titel { text-decoration: underline; text-underline-offset: 3px; }
+.titel-klein { font-size: 16px; }
+#grundlage { display: flex; flex-direction: column; gap: 32px; }
+.schritt { display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 16px; }
+.schritt + .schritt { border-top: 1px solid var(--schwarz); padding-top: 24px; }
+.schritt > .unter, .gespraech > .unter { margin: 0; }
+.schritt-titel { font-size: 24px; font-weight: 800; letter-spacing: -.01em; text-transform: none; font-family: var(--titelschrift); }
+.lese-text { margin: 0; font-size: 18px; line-height: 1.5; max-width: 62ch; overflow-wrap: anywhere; }
+.schritt-foto { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.schritt-bild { display: block; width: 100%; max-width: 640px; height: auto; border: 1px solid var(--hell); }
+.begriffe { margin: 0; border-top: 1px solid var(--schwarz); }
+.begriffe div { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 4px 20px; padding: 12px 0; border-bottom: 1px solid var(--schwarz); }
+.begriffe dt { font-size: 18px; font-weight: 700; }
+.begriffe dd { margin: 0; font-size: 18px; line-height: 1.5; }
+@media (max-width: 640px) { .begriffe div { grid-template-columns: minmax(0, 1fr); } }
+.schritt-knoepfe { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.schritt-knoepfe .feld, .frage-feld .feld { width: 100%; }
+.knopf-breit { width: 100%; max-width: 420px; min-height: 52px; font-size: 18px; text-align: left; cursor: pointer; }
+.neben { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; }
+.knopf-link { padding: 10px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.quellen { font-size: 14px; color: var(--grau); }
+.quellen summary { cursor: pointer; width: fit-content; }
+.gespraech { display: flex; flex-direction: column; gap: 10px; padding: 12px 0 12px 16px; border-left: 3px solid var(--schwarz); }
+.gespraech-jan { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.frage-feld { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 20px; border-top: 3px solid var(--schwarz); }
+.frage-feld textarea, .schritt-knoepfe textarea { font-size: 16px; }

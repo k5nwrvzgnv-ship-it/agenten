@@ -41,6 +41,10 @@
   <h1 class="titel-modul">Gerade nichts dran</h1>
 </header>
 <p class="absatz">{% if sitzung.erledigt %}Heute bewertet: {{ sitzung.erledigt }}, davon gewusst: {{ sitzung.richtig }}.{% else %}Heute ist keine Karte fällig.{% endif %}</p>
+{%- if gesperrt %}
+<p class="absatz">Karten kommen zu den Themen, deren Grundlage sitzt.</p>
+<p class="absatz"><a class="knopf knopf-voll" href="/lernen">Thema wählen</a></p>
+{%- endif %}
 <p class="absatz"><a class="knopf" href="/modul/{{ modul }}">Zurück zur Übersicht</a></p>
 {%- endif %}
 {% endblock %}

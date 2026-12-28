@@ -17,6 +17,11 @@ Seiten:
   /modul/<modul>/uebung/<id>/karten  POST: Kartenvorschläge bestätigen, einzeln oder gesammelt
   /modul/<modul>/rubrik              Rubrik ansehen
   /modul/<modul>/rubrik/bestaetigen  POST: Rubrik bestätigen
+  /lernen                            Themenwahl: offene Grundlagen, Stand je Modul
+  /modul/<modul>/grundlage/<thema>   Grundlage Schritt für Schritt; POST: nächster Schritt
+  /modul/<modul>/grundlage/<thema>/frage       POST: frei Geschriebenes für die Lernhilfe (uni/tutor.py) ablegen
+  /modul/<modul>/grundlage/<thema>/frage/<id>  Antwort abholen (204, solange sie fehlt)
+  /modul/<modul>/grundlage/<thema>/bild/<schritt>, /blatt  Foto und PDF, nur aus dem Text der Grundlage
   /projekt/<projekt>                 Exposé: aktuelle Fassung, offene Stellen, Dateien
   /projekt/<projekt>/fassung/<art>   Fassung als docx oder pdf
   /projekt/<projekt>/rueckmeldung    POST: Rückmeldung zum Exposé annehmen, nur Dateien ablegen (uni/rueckmeldungen.py)
@@ -39,17 +44,20 @@ from zoneinfo import ZoneInfo
 
 import uvicorn
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 HIER = Path(__file__).resolve().parent
 sys.path.append(str(HIER.parent))  # lernmodell.py liegt in uni/; hinten, damit eigene Namen vorgehen
 
+import gespraeche  # noqa: E402
+import grundlagen  # noqa: E402
 import lernmodell  # noqa: E402
 import rueckmeldungen  # noqa: E402
 
 import ablage  # noqa: E402
+import lernraum  # noqa: E402
 import logik  # noqa: E402
 import projekt as projektansicht  # noqa: E402
 import uebungen  # noqa: E402
@@ -96,7 +104,7 @@ def _modul(modul: str) -> lernmodell.Modul:
     m = ablage.modul_laden(UNI, modul)
     if m is None:
         raise HTTPException(404)
-    return m
+    return lernraum.sperren(m)
 
 
 def _sitzung_datei(modul: str) -> Path:
@@ -114,7 +122,7 @@ def _sitzung_schreiben(modul: str, s: dict) -> None:
 
 
 def _navigation() -> dict:
-    return {"module": [{"id": i, "name": n} for i, n in ablage.MODULE.items()],
+    return {"lernen": True, "module": [{"id": i, "name": n} for i, n in ablage.MODULE.items()],
             "projekte": [{"id": i, "name": e["name"]} for i, e in ablage.PROJEKTE.items()]}
 
 
@@ -257,6 +265,164 @@ def projekt_schriftverkehr(request: Request, projekt: str):
         **rahmen, "post": projektansicht.schriftverkehr_ansicht(ablage.schriftverkehr_lesen(UNI, projekt))})
 
 
+# ---------- Lernen: Themenwahl und Grundlagen ----------
+
+def _lernen() -> Path:
+    return UNI / ablage.LERNEN_RELATIV
+
+
+def _module_themen() -> dict[str, dict]:
+    """Module mit Grundlagen: offene und fertige Themen, dazu wie viele Karten gerade dran sind."""
+    ergebnis = {}
+    for modul in ablage.MODULE:
+        ordner = ablage.modul_ordner(UNI, modul)
+        if ordner and grundlagen.Grundlagen(ordner).texte:
+            m = _modul(modul)
+            ergebnis[modul] = {**lernraum.themen(m), "dran": len(m.auswahl(_jetzt()))}
+    return ergebnis
+
+
+@app.get("/lernen")
+def lernen(request: Request):
+    themen = _module_themen()
+    return vorlagen.TemplateResponse(request, "lernen.html", {
+        **_navigation(), "aktiv": "lernen", "name": "Lernen", "namen": ablage.MODULE, "module_themen": themen,
+        "vorschlaege": lernraum.vorschlaege(themen)})
+
+
+def _grundlage(modul: str, thema: str) -> tuple[grundlagen.Grundlagen, dict]:
+    ordner = ablage.modul_ordner(UNI, modul)
+    g = grundlagen.Grundlagen(ordner) if ordner else None
+    if g is None or thema not in g.texte:
+        raise HTTPException(404)
+    return g, g.texte[thema]
+
+
+def _wo(g: grundlagen.Grundlagen, modul: str, thema: str) -> dict:
+    """Wo Jan auf der Seite steht. Eine Grundlage, die er in Telegram abgeschlossen hat, zeigt sich ganz."""
+    return lernraum.stand_lesen(DATEN, modul).get(thema) or {"schritt": lernraum.FERTIG if g.fertig(thema) else "fall"}
+
+
+def _grundlage_seite(request: Request, modul: str, thema: str, veraltet: bool = False):
+    g, t = _grundlage(modul, thema)
+    wo = _wo(g, modul, thema)
+    schritte = lernraum.ansicht(t, wo, gespraeche.lesen(_lernen(), modul, thema))
+    daten = {**_rahmen(modul), "g": t, "schritte": schritte, "token": logik.formular_token(GEHEIM), "veraltet": veraltet,
+             "namen": ablage.MODULE, "hilfe": lernraum.freie_antworten(_lernen()), "hinweis": wo.get("hinweis"),
+             "blatt": ablage.blatt_pfad(UNI, modul, t.get("blatt")) is not None}
+    if schritte[-1]["name"] == lernraum.FERTIG:
+        themen = _module_themen()
+        daten["dran"] = themen[modul]["dran"]
+        daten["naechste"] = [(m, x) for m, x in lernraum.vorschlaege(themen, 4) if x["thema"] != thema][:3]
+    teil = request.headers.get("hx-request") == "true"
+    return vorlagen.TemplateResponse(request, "grundlage_schritte.html" if teil else "grundlage.html", daten)
+
+
+def _zurueck(request: Request, modul: str, thema: str, veraltet: bool = False):
+    """Mit htmx nur die Schritte, sonst die Seite neu, beim aktuellen Schritt."""
+    if request.headers.get("hx-request") == "true":
+        return _grundlage_seite(request, modul, thema, veraltet)
+    return RedirectResponse(f"/modul/{modul}/grundlage/{thema}#aktuell", status_code=303)
+
+
+@app.get("/modul/{modul}/grundlage/{thema}")
+def grundlage(request: Request, modul: str, thema: str):
+    return _grundlage_seite(request, modul, thema)
+
+
+@app.post("/modul/{modul}/grundlage/{thema}")
+def grundlage_weiter(request: Request, modul: str, thema: str, token: Annotated[str, Form()] = "",
+                     schritt: Annotated[str, Form()] = "", wahl: Annotated[str, Form()] = "", text: Annotated[str, Form()] = ""):
+    g, t = _grundlage(modul, thema)
+    if not _formular_pruefen(request, token):
+        return _zurueck(request, modul, thema, veraltet=True)
+    jetzt = _jetzt()
+    with SPERRE:
+        if _wo(g, modul, thema)["schritt"] != schritt:  # Doppelklick oder altes Fenster: zeigen, wo er ist
+            return _zurueck(request, modul, thema)
+        neu = {"hinweis": None}
+        if schritt == "fall" and wahl in t["fall"]["antworten"]:
+            neu |= {"schritt": lernraum.naechster(t, schritt), "tipp": wahl}
+            g.vermerken(thema, jetzt, tipp=wahl, tipp_richtig=wahl == t["fall"]["antworten"][t["fall"]["richtig"]])
+            g.gezeigt(thema, jetzt)
+        elif schritt == "fall" and wahl == "kenne":
+            g.abschliessen(thema, "bekannt", jetzt)
+            neu |= {"schritt": lernraum.FERTIG}
+        elif wahl == "neu":
+            neu |= {"schritt": "fall", "tipp": None}
+        elif wahl == "ja" and schritt.startswith("antwort"):
+            g.abschliessen(thema, "sitzt", jetzt)
+            neu |= {"schritt": lernraum.FERTIG}
+        elif wahl == "nein":
+            g.abschliessen(thema, "offen", jetzt)
+            neu |= {"hinweis": True}
+        elif wahl == "erklaert" and text.strip() and lernraum.freie_antworten(_lernen()) and lernraum.darf_fragen(_lernen()):
+            gespraeche.anlegen(_lernen(), modul, thema, schritt, text, "portal", jetzt)
+        elif wahl in ("weiter", "erklaert") and schritt != "fall":
+            neu |= {"schritt": lernraum.naechster(t, schritt)}
+        else:
+            raise HTTPException(400, "Unbekannte Auswahl")
+        lernraum.stand_setzen(DATEN, modul, thema, jetzt, **neu)
+    return _zurueck(request, modul, thema)
+
+
+@app.post("/modul/{modul}/grundlage/{thema}/frage")
+def grundlage_frage(request: Request, modul: str, thema: str, token: Annotated[str, Form()] = "",
+                    schritt: Annotated[str, Form()] = "", text: Annotated[str, Form()] = ""):
+    _, t = _grundlage(modul, thema)
+    if not _formular_pruefen(request, token):
+        return _zurueck(request, modul, thema, veraltet=True)
+    if schritt not in lernraum.seiten_schritte(t) or not lernraum.freie_antworten(_lernen()):
+        raise HTTPException(400, "Hier geht keine Frage")
+    if text.strip():
+        if not lernraum.darf_fragen(_lernen()):
+            raise HTTPException(429, "Es warten schon mehrere Fragen, bitte kurz die Antworten abwarten")
+        gespraeche.anlegen(_lernen(), modul, thema, schritt, text, "portal", _jetzt())
+    return _zurueck(request, modul, thema)
+
+
+@app.get("/modul/{modul}/grundlage/{thema}/frage/{kennung}")
+def grundlage_antwort(request: Request, modul: str, thema: str, kennung: str):
+    """Von der Seite jede Sekunde geholt. Hat die Antwort mehr geändert als sich selbst, lädt die Seite neu."""
+    g, t = _grundlage(modul, thema)
+    e = gespraeche.eintrag(_lernen(), modul, thema, kennung) if gespraeche.ID.match(kennung) else None
+    if e is None:
+        raise HTTPException(404)
+    if e["stand"] == "wartet":
+        return Response(status_code=204)
+    antwort = vorlagen.TemplateResponse(request, "gespraech_eintrag.html", {"e": e, "g": t, "modul": modul})
+    aktion = e.get("aktion")
+    if aktion == "anderes_thema":
+        antwort.headers["HX-Redirect"] = "/lernen"
+    elif aktion in ("weiter", "sitzt") or e.get("geaendert"):
+        with SPERRE:
+            wo = _wo(g, modul, thema)["schritt"]
+            if aktion == "sitzt":
+                lernraum.stand_setzen(DATEN, modul, thema, _jetzt(), schritt=lernraum.FERTIG)
+            elif aktion == "weiter" and wo == e["schritt"]:
+                lernraum.stand_setzen(DATEN, modul, thema, _jetzt(), schritt=lernraum.naechster(t, wo))
+        antwort.headers["HX-Refresh"] = "true"
+    return antwort
+
+
+@app.get("/modul/{modul}/grundlage/{thema}/bild/{schritt}")
+def grundlage_bild(modul: str, thema: str, schritt: str):
+    _, t = _grundlage(modul, thema)
+    pfad = ablage.bild_pfad(UNI, modul, lernraum.bild_eintrag(t, schritt))
+    if pfad is None:
+        raise HTTPException(404)
+    return FileResponse(pfad)
+
+
+@app.get("/modul/{modul}/grundlage/{thema}/blatt")
+def grundlage_blatt(modul: str, thema: str):
+    _, t = _grundlage(modul, thema)
+    pfad = ablage.blatt_pfad(UNI, modul, t.get("blatt"))
+    if pfad is None:
+        raise HTTPException(404)
+    return FileResponse(pfad, media_type="application/pdf", filename=pfad.name, content_disposition_type="inline")
+
+
 def _uebungen_ansicht(modul: str) -> list[dict]:
     zeilen = []
     for uebung_id in ablage.uebungen_ids(UNI, modul):
@@ -297,7 +463,7 @@ def ueben(request: Request, modul: str):
     karte = m.karten[s["warteschlange"][0]] if s["warteschlange"] else None
     daten = {**_rahmen(modul), "sitzung": s, "karte": karte, "offen": len(s["warteschlange"]),
              "veraltet": request.query_params.get("veraltet") == "1", "token": logik.formular_token(GEHEIM),
-             "bewertungen": lernmodell.BEWERTUNGEN}
+             "bewertungen": lernmodell.BEWERTUNGEN, "gesperrt": bool(m.gesperrt)}
     if karte:
         daten["thema"] = m.themen.get(karte["thema"], {}).get("titel", karte["thema"])
         daten["score"] = m.score(karte["thema"])

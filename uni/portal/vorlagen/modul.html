@@ -13,7 +13,7 @@
 <section>
   <h2>Karten</h2>
   <p class="absatz">{{ ueberblick.gesehen }} von {{ ueberblick.karten }} gesehen, jetzt dran: {{ ueberblick.dran }}{% if vorgemerkt %}, dazu {{ vorgemerkt }} aus Übungen vorgemerkt{% endif %}</p>
-  <p class="absatz knopf-abstand"><a class="knopf knopf-voll" href="/modul/{{ modul }}/ueben">Karten üben</a></p>
+  <p class="absatz knopf-abstand">{% if lernen %}<a class="knopf knopf-voll" href="/lernen">Lernen</a> {% endif %}<a class="knopf{% if not lernen %} knopf-voll{% endif %}" href="/modul/{{ modul }}/ueben">Karten üben</a></p>
 </section>
 
 <section id="muendlich">

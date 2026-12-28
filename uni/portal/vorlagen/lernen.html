@@ -1,0 +1,37 @@
+{% extends "basis.html" %}
+{% block titel %}Lernen{% endblock %}
+{% block inhalt %}
+<header class="kopf">
+  <h1 class="titel-modul">Lernen</h1>
+</header>
+{%- if vorschlaege %}
+<section>
+  <h2>Womit fängst du an?</h2>
+  <ul>
+    {%- for modul, g in vorschlaege %}
+    <li><a class="wahl-zeile" href="/modul/{{ modul }}/grundlage/{{ g.thema }}">
+      <span class="titel">{{ g.teaser }}</span>
+      <span class="unter">{{ g.kurz }} · {{ namen[modul] }} · etwa {{ g.minuten }} Minuten</span>
+    </a></li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+{%- for modul, t in module_themen.items() %}
+<section>
+  <h2>{{ namen[modul] }}</h2>
+  <p class="absatz">{{ t.fertig | length }} von {{ (t.offen | length) + (t.fertig | length) }} Grundlagen sitzen. Karten jetzt dran: {{ t.dran }}.{% if t.dran %} <a href="/modul/{{ modul }}/ueben">Karten üben</a>{% endif %}</p>
+  <ul>
+    {%- for g in t.offen %}
+    <li><a class="wahl-zeile" href="/modul/{{ modul }}/grundlage/{{ g.thema }}"><span class="titel titel-klein">{{ g.kurz }}</span><span class="unter">{{ g.teaser }}</span></a></li>
+    {%- endfor %}
+    {%- for g in t.fertig %}
+    <li><a class="wahl-zeile" href="/modul/{{ modul }}/grundlage/{{ g.thema }}"><span class="titel titel-klein">{{ g.kurz }}</span><span class="unter">sitzt</span></a></li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endfor %}
+{%- if not module_themen %}
+<p class="absatz">Es gibt noch keine Grundlagen.</p>
+{%- endif %}
+{% endblock %}
