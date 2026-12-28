@@ -69,11 +69,11 @@ class Ablage(unittest.TestCase):
         sperre.start()
         self.addCleanup(sperre.stop)
 
-    def melden(self, agent, text, dateien=None, knoepfe=None, dienst=None):
+    def melden(self, agent, text, dateien=None, knoepfe=None, dienst=None, gespraech=False):
         self.assertEqual(agent, "uni")
         self.assertEqual(dienst, "uni-lernen" if knoepfe else None)
         self.gemeldet.append({"id": f"m{len(self.gemeldet) + 1}", "text": text, "dateien": dateien or [],
-                              "knoepfe": knoepfe or []})
+                              "knoepfe": knoepfe or [], "gespraech": gespraech})
         return self.gemeldet[-1]["id"]
 
     def lauf(self, jetzt: str) -> lernen.Lauf:
@@ -571,6 +571,7 @@ class TestGrundlagen(Ablage):
         e = gespraeche.lesen(self.lernen, "hs", "gk")[0]
         self.assertEqual((e["text"], e["schritt"], e["weg"]), ("Was heißt aussteifen?", "prinzip", "telegram"))
         self.assertEqual(len(gespraeche.wartende(self.lernen)), 1)
+        self.assertEqual([m["gespraech"] for m in self.gemeldet], [False, False, True, True, True])  # Plan und Entscheidung nicht
         self.assertEqual(self.klick("2026-12-29T08:03", "weiter", meldung=self.gemeldet[-1]["id"])[0],
                          "Grundlage gk: begriffe-0")  # Knöpfe laufen ohne Lernhilfe
 
@@ -865,6 +866,16 @@ class TestAuftraegeAbschliessen(Ablage):
         self.assertEqual(abgeschlossen[0][2], {"daten": {"nur_freigabe": True}})
         self.assertEqual(abgeschlossen[1][2], {"status": "fehlgeschlagen"})
         self.assertIn("nicht verarbeiten", abgeschlossen[1][1])
+
+    def test_getippt_nach_dem_ende_bleibt_nicht_ohne_antwort(self):
+        lauf = self.lauf("2026-12-28T08:00")
+        auftraege = [{"id": "20261228-080000-uni-aaaaaa", "meldung": "x", "text": "Noch eine Frage", "quelle": "antwort"},
+                     {"id": "20261228-080000-uni-bbbbbb", "meldung": "x", "text": "Gut", "quelle": "knopf"}]
+        with mock.patch.object(lernen.auftraege, "neue", return_value=auftraege), \
+                mock.patch.object(lernen.auftraege, "abschliessen"):
+            lernen.auftraege_verarbeiten(lauf)
+        self.assertEqual(len(self.gemeldet), 1)  # nur die getippte, ein alter Knopf bleibt still
+        self.assertIn("läuft gerade keine Frage mehr", self.gemeldet[0]["text"])
 
 
 if __name__ == "__main__":

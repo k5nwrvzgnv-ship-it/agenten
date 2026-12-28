@@ -189,6 +189,7 @@ class TestSprache(unittest.TestCase):
                      "Bitte bewerte mit einem der Knöpfe.",
                      "Zu einem Modul kommen die Karten erst nach seinem Eingangstest.",
                      "Karten zu einem Thema kommen erst, wenn seine Grundlage sitzt.",
+                     "Dazu läuft gerade keine Frage mehr. Meintest du etwas anderes, geht es über das Menü.",
                      schleifen.schleifen_text({"tage": {"2026-12-28": {"morgen": "07:30", "abfrage": ["12:30"]}}},
                                               HEUTE),
                      schleifen.schleifen_text({}, HEUTE, lernplan.woche_laden({

@@ -54,6 +54,8 @@ ZONE = ZoneInfo("Europe/Berlin")
 TEST_LIEGT = timedelta(minutes=60)  # so lange nach Beginn wird ein liegen gebliebener Test beendet
 PROBEN = ("morgen", "abfrage", "abend", "test", "grundlage")
 PROBE_KARTEN = 3
+# Zwecke, bei denen getippter Text ohne „Antworten“ zur letzten Meldung gehört (agentkit.meldungen, gespraech)
+GESPRAECH = ("grundlage", "abfrage", "test", "einladung", "wunsch", grundlagen.THEMENWAHL)
 logger = log.hole_logger(HIER, DIENST)
 
 
@@ -176,7 +178,7 @@ class Lauf:
         dateien = [HIER / d for d in n.dateien] or None
         text = f"Probe · {n.text}" if self.probelauf else n.text
         mid = self._melden(AGENT, text, dateien=dateien, knoepfe=n.knoepfe or None,
-                           dienst=DIENST if n.knoepfe else None)
+                           dienst=DIENST if n.knoepfe else None, gespraech=art in GESPRAECH)
         if n.knoepfe and art:
             schleifen.merken(self.zuordnung, mid, art, daten or {}, self.jetzt)
         return mid
@@ -931,6 +933,8 @@ def auftraege_verarbeiten(lauf: Lauf) -> int:
         # nicht (shared/telegram/logik.py, nur_freigabe_verweis). Die Antwort auf den Klick ist unsere eigene
         # Meldung; sonst käme nach jedem Knopfdruck eine zusätzliche Nachricht (../STATUS.md, Punkt 6).
         auftraege.abschliessen(a["id"], zeile, daten={"nur_freigabe": True})
+        if zeile.startswith("ignoriert") and a.get("quelle") == "antwort":  # getippt, aber die Frage ist schon vorbei
+            lauf.senden(Nachricht("Dazu läuft gerade keine Frage mehr. Meintest du etwas anderes, geht es über das Menü."))
         logger.info("Klick %s (%s): %s", a["id"], (a.get("text") or "")[:30], zeile)
         lauf.speichern()
     return len(neue)
