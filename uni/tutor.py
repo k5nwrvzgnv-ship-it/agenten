@@ -74,11 +74,19 @@ Nicht erlaubt: Lob, Ausrufezeichen, Gedankenstriche, Emojis, Sprüche, Fragen zu
 
 # ---------- Prompt ----------
 
+def kuerzel(blatt: dict, daneben: dict) -> dict[str, str]:
+    """Wofür „Folie“ und „Transkript“ in diesem Blatt stehen: aus blatt_<n>.belege.json, sonst aus dem Untertitel
+    ("Folie = BP3a Stücklisten, Transkript = BFH DL 260921")."""
+    aus_titel = {a.lower(): k.strip() for a, k in re.findall(r"(Folie|Transkript) = ([^,.;(]+)", blatt.get("untertitel", ""))}
+    return {**aus_titel, **daneben}
+
+
 def _blatt_zeilen(blatt: dict) -> list[str]:
-    """Lernblatt (Renderer-Format) als Zeilen mit Fundstellen."""
+    """Lernblatt (Renderer-Format) als Zeilen mit Fundstellen, geschrieben wie im Quellenregister."""
+    namen = kuerzel(blatt, blatt.get("kuerzel") or {})
+
     def q(quellen) -> str:
-        namen = {"transkript": "Transkript S.", "folie": "Folie"}
-        teile = [(f"{namen[x['art']]} {x['stelle']}" if x.get("art") in namen else x.get("stelle", "")) for x in quellen or []]
+        teile = [(f"{namen[x['art']]} S. {x['stelle']}" if x.get("art") in namen else x.get("stelle", "")) for x in quellen or []]
         return f" [{'; '.join(teile)}]" if teile else ""
     zeilen = []
     for b in blatt.get("bloecke", []):
@@ -200,6 +208,13 @@ def merken(lernen: Path, text: str, anlass: str, jetzt: datetime) -> None:
         lernmodell.schreibe_json(lernen / "vorlieben.json", daten)
 
 
+def blatt_lesen(pfad: Path) -> dict | None:
+    blatt = lernmodell.lies_json(pfad, None)
+    if blatt is not None:
+        blatt["kuerzel"] = lernmodell.lies_json(pfad.with_name(f"{pfad.stem}.belege.json"), {})
+    return blatt
+
+
 def _ohne_antwort(f: Exception) -> str:
     """Was Jan sieht, wenn es nicht geklappt hat: was passiert ist und was er tun kann."""
     if isinstance(f, claude_lauf.LimitErreicht):
@@ -223,7 +238,7 @@ def beantworten(auftrag: dict, lernen: Path = LERNEN, fragen=claude_fragen, loes
     plan = lernmodell.lies_json(ordner / "pruefungsplan.json", {"themen": []})
     t = next((x for x in plan["themen"] if x["id"] == thema), {})
     karten = [k for k in lernmodell.lies_json(ordner / "karten.json", []) if k["thema"] == thema]
-    blatt = lernmodell.lies_json(basis / g["blatt_quelle"], None) if g.get("blatt_quelle") else None
+    blatt = blatt_lesen(basis / g["blatt_quelle"]) if g.get("blatt_quelle") else None
     vorher = [x for x in gespraeche.lesen(lernen, modul, thema) if x["id"] != e["id"]][-VERLAUF:]
     prompt = prompt_bauen(plan.get("modul", modul), g, t, karten, blatt, e, vorher, vorlieben(lernen))
     sitzungen = []

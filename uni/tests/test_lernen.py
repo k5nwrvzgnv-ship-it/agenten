@@ -513,8 +513,9 @@ class TestGrundlagen(Ablage):
         self.assertEqual((stand["status"], stand["tipp"], stand["tipp_richtig"]), ("sitzt", "rund 4 %", False))
         karten = self.schritt("2026-12-29T18:00")
         self.assertIn("Abfrage: 1 Karte", karten[-1]["text"])  # nur die Karte zu gk, Pilze und CP noch gesperrt
-        abend = self.schritt("2026-12-29T20:30")[-1]["text"]
-        self.assertIn("Grundlage: Gk.", abend)
+        abend = self.schritt("2026-12-29T20:30")[-1]
+        self.assertIn("Grundlage: Gk.", abend["text"])
+        self.assertNotIn(["Starten: Grundlage Gk"], abend["knoepfe"])  # ist fertig
 
     def test_statt_leerer_abfrage_kommt_eine_grundlage(self):
         (self.lernen / "arbeit.json").write_text(json.dumps({"posten": []}))

@@ -196,7 +196,11 @@ class Lauf:
 
     def plan_laden(self, tag: date) -> list[lernplan.Block]:
         daten = lernplan.lies(self.plan_pfad(tag), {"bloecke": []})
-        return [lernplan.Block.aus_dict(b) for b in daten.get("bloecke", [])]
+        bloecke = [lernplan.Block.aus_dict(b) for b in daten.get("bloecke", [])]
+        for b in bloecke:  # seit dem Planen kann die Grundlage fertig sein, dann fällt ihr Knopf weg
+            if b.grundlage and not self.grundlagen(b.modul).offen(b.thema_id):
+                b.grundlage = None
+        return bloecke
 
     def plan_schreiben(self, tag: date, bloecke: list[lernplan.Block], konflikte=(), eingeladen=None) -> None:
         alt = lernplan.lies(self.plan_pfad(tag), {})

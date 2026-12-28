@@ -15,7 +15,7 @@ from agentkit import claude_lauf
 from tests.test_grundlagen import text as grundlage
 
 JETZT = datetime(2026, 12, 29, 11, 40, tzinfo=ZoneInfo("Europe/Berlin"))
-BLATT = {"bloecke": [
+BLATT = {"untertitel": "Score 5. Folie = Skript, Transkript = Alt", "bloecke": [
     {"typ": "ueberschrift", "text": "Abbau"},
     {"typ": "hinweis", "text": "Feuchte begrenzt den Abbau.", "quellen": [{"art": "folie", "stelle": "85"}]},
     {"typ": "tabelle", "titel": "Fäulen", "kopf": ["", "Braun"], "zeilen": [["Abgebaut", "Cellulose"]], "quellen": []},
@@ -89,7 +89,7 @@ class TestAntwort(Aufbau):
         prompt = self.prompts[-1][0]
         for teil in ("„Holzschutz“", "Pilze bestimmen", "Das Prinzip\nCellulose ist die Bewehrung.", "- Fäulen abgrenzen",
                      "Was baut Braunfäule ab? -> Cellulose, Lignin bleibt. [Skript S. 1]", "Lignin bleibt. [Skript S. 2]",
-                     "Feuchte begrenzt den Abbau. [Folie 85]", "Abgebaut | Cellulose", "- kürzer schreiben",
+                     "Feuchte begrenzt den Abbau. [Skript S. 85]", "Abgebaut | Cellulose", "- kürzer schreiben",
                      "Jan: Erste Frage\nDu: Die Zellwand ist voll Wasser.", "Zweite Frage"):
             self.assertIn(teil, prompt)
         self.assertNotIn("Andere?", prompt)  # Karten anderer Themen
@@ -120,6 +120,13 @@ class TestAntwort(Aufbau):
         self.assertTrue(lang.endswith("Inhalt."))
         self.assertEqual(tutor.lesen("{\"antwort\": \"a\", \"aktion\": \"löschen\", \"quellen\": \"x\"}"),
                          {"antwort": "a", "quellen": [], "aktion": "keine", "text_neu": None, "merken": None})
+
+
+    def test_kuerzel(self):
+        self.assertEqual(tutor.kuerzel(BLATT, {"transkript": "Transkript 17.11."}), {"folie": "Skript", "transkript": "Transkript 17.11."})
+        (self.basis / "blatt.belege.json").write_text(json.dumps({"folie": "IHS Folien"}))
+        self.assertEqual(tutor.blatt_lesen(self.basis / "blatt.json")["kuerzel"], {"folie": "IHS Folien"})
+        self.assertIsNone(tutor.blatt_lesen(self.basis / "fehlt.json"))
 
 
 class TestWirkung(Aufbau):

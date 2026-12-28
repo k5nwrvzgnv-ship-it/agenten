@@ -88,7 +88,7 @@ def frage(s: dict, module: dict[str, lernmodell.Modul], namen: dict[str, str]) -
         minuten = max(1, round(gesamt * lernmodell.SEKUNDEN_PRO_KARTE / 60))
         anzahl_module = len({x[0] for x in s["warteschlange"]})
         aus = f" aus {anzahl_module} Modulen" if anzahl_module > 1 else ""
-        kopf = f"Abfrage: {mehrzahl(gesamt, 'Karte', 'Karten')}{aus}, ca. {minuten} Minuten.\n"
+        kopf = f"Abfrage: {mehrzahl(gesamt, 'Karte', 'Karten')}{aus}, ca. {mehrzahl(minuten, 'Minute', 'Minuten')}.\n"
     s["phase"] = "frage"
     text = (f"{kopf}Karte {s['erledigt'] + 1}/{gesamt} · {namen.get(modul, modul)} · {titel} "
             f"(Wichtigkeit {m.score(k['thema'])}/5)\n{k['frage']}\n"
