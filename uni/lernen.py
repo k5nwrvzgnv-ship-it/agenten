@@ -17,7 +17,8 @@ Schreibt Jan zu einer Grundlage frei etwas, geht es an die Lernhilfe (gespraeche
 "freie_antworten": true hat. Der Dienst uni-tutor antwortet über tutor_antwort_senden mit den Knöpfen des Schritts.
 
 Jan lernt auch im Gespräch mit Claude Code (Ordner telefon/, unterricht.py, gleicher Lernstand). Solange das Gespräch läuft,
-kommen hier keine Texte, Tests und Karten, an dem Tag danach auch nicht mehr (anruf.still, woche.json "telegram_lernen").
+kommen hier keine Texte, Tests und Karten, an dem Tag danach auch nicht mehr. Bei woche.json "telegram_lernen": "nie" (so seit
+28.12.2026) schickt der Dienst von selbst nur Plan, Rückblick und die Fragen der Entscheidungstage (anruf.still).
 
 Klick-Routing: data/lernen/meldungen.json ordnet jede Meldung mit Knöpfen ihrem Zweck zu (Plan, Entscheidung,
 Einladung, Grundlage, Abfrage, Test). Für Abfrage und Test zählt nur die zuletzt gesendete Meldung der laufenden Sitzung.
@@ -58,7 +59,7 @@ ZONE = ZoneInfo("Europe/Berlin")
 TEST_LIEGT = timedelta(minutes=60)  # so lange nach Beginn wird ein liegen gebliebener Test beendet
 PROBEN = ("morgen", "abfrage", "abend", "test", "grundlage")
 PROBE_KARTEN = 3
-ANRUFEN = "Zum Lernen kannst du auch anrufen: Claude-App am Rechner, Chat im Ordner telefon, Knopf mit den fünf Balken."
+ANRUFEN = f"Zum Lernen kannst du auch anrufen: {schleifen.ANRUF_WEG}."
 # Zwecke, bei denen getippter Text ohne „Antworten“ zur letzten Meldung gehört (agentkit.meldungen, gespraech)
 GESPRAECH = ("grundlage", "abfrage", "test", "einladung", "wunsch", grundlagen.THEMENWAHL)
 logger = log.hole_logger(HIER, DIENST)
@@ -383,6 +384,8 @@ class Lauf:
             if e.get("status") == "offen" and (lernplan.abgelaufen(e, self.heute) or (
                     e.get("art") in ("antreten", "konflikt") and not self.dabei(e.get("modul", "")))):
                 e["status"] = "entfallen"
+                e["grund"] = ("Die Frist dafür ist vorbei." if lernplan.abgelaufen(e, self.heute)
+                              else "Das Modul ist dieses Semester nicht dabei.")
         bloecke, konflikte, hinweise = self.plan_bauen(tag, self.jetzt if tag == self.heute else None)
         lernplan.konflikte_als_entscheidung(self.entscheidungen, konflikte, self.heute, self.kurz,
                                             self.konflikt_pruefung, self.konflikt_vorlegen)
@@ -396,7 +399,7 @@ class Lauf:
             hinweise = [*hinweise, "Zu einem Modul kommen die Karten erst nach seinem Eingangstest."]
         if self.abfragezeiten(tag) and any(self.modul(m).gesperrt for m in self.abfragemodule(auch_wartende=True)):
             hinweise = [*hinweise, "Karten zu einem Thema kommen erst, wenn seine Grundlage sitzt."]
-        if bloecke:
+        if bloecke and self.woche.telegram_lernen != anruf.NIE:  # sonst steht der Weg schon bei den Karten
             hinweise = [*hinweise, ANRUFEN]
         gestern = schleifen.karten_heute({m: self.modul(m) for m in self.kartenmodule()}, tag - timedelta(days=1))
         frei = self.heute.weekday() >= 5 or self.heute in self.woche.frei
@@ -551,6 +554,8 @@ class Lauf:
 
     def karten_ab(self) -> str:
         """Wann die nächste Abfrage kommt, als Satzteil."""
+        if self.woche.telegram_lernen == anruf.NIE:
+            return "du übst sie im Gespräch"
         for i in range(8):
             tag = self.heute + timedelta(days=i)
             for z in self.abfragezeiten(tag):
@@ -737,9 +742,10 @@ class Lauf:
         self.sitzung["aktiv"], self.sitzung["geparkt"] = None, None
         bloecke = self.plan_laden(self.heute)
         knoepfe, zuordnung = schleifen.plan_knoepfe(bloecke, self.kurz)
-        n = eingangstest.ergebnis_nachricht(e, self.kurz.get(modul, self.name(modul)), self.wartet(), self.naechstes())
-        n.knoepfe = knoepfe
-        self.senden(n, "plan", {"datum": self.heute.isoformat(), "knoepfe": zuordnung})
+        if grund != "zeit_um" or s.get("meldung"):  # im Gespräch begonnen und liegen geblieben: steht im Rückblick
+            n = eingangstest.ergebnis_nachricht(e, self.kurz.get(modul, self.name(modul)), self.wartet(), self.naechstes())
+            n.knoepfe = knoepfe
+            self.senden(n, "plan", {"datum": self.heute.isoformat(), "knoepfe": zuordnung})
         logger.info("Eingangstest %s beendet (%s): %d von %d", modul, grund, e["treffer"], e["beantwortet"])
         if geparkt and geparkt["datum"] == self.heute.isoformat() and geparkt["warteschlange"]:
             self.sitzung["aktiv"] = geparkt
@@ -841,6 +847,9 @@ class Lauf:
 
     def _entscheidung_klick(self, eid: str, text: str) -> str:
         e = next((x for x in self.entscheidungen if x["id"] == eid), None)
+        if e is not None and e.get("status") == "entfallen":  # alter Knopf: ohne Antwort hielte Jan die Wahl für gültig
+            self.senden(Nachricht(f"Diese Frage hat sich erledigt.\n{e.get('grund') or 'Es ändert sich nichts.'}"))
+            return f"Entscheidung {eid}: entfallen, Jan hat eine Antwort"
         if e is None or e.get("status") != "offen":
             return "ignoriert: Entscheidung nicht offen"
         if not lernplan.beantworten(e, text, self.jetzt):

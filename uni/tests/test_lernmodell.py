@@ -117,6 +117,12 @@ class TestModul(unittest.TestCase):
         with self.assertRaises(lernmodell.LernFehler):
             m.vermerken("x", "pilze", 9, JETZT)
 
+    def test_faellig_zaehlt_der_tag_nicht_die_uhrzeit(self):
+        m = lernmodell.Modul(self.ordner)
+        m.bewerten("p1", 1, JETZT)  # 18 Uhr falsch
+        self.assertEqual(m.faellige(JETZT + timedelta(hours=5)), [])  # am selben Tag nicht noch einmal
+        self.assertEqual(m.faellige(JETZT + timedelta(hours=14)), ["p1"])  # am nächsten Morgen um 8 schon
+
     def test_verwaister_zustand_wird_ignoriert(self):
         m = lernmodell.Modul(self.ordner)
         m.bewerten("p1", 1, JETZT - timedelta(days=5))

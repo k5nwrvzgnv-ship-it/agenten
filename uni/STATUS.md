@@ -3,7 +3,7 @@
 ## Zweck
 Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
 
-## Prüfungsphase WS 26/27 (Board-Auftrag 27.12.2026, Stand 28.12., 13:15 Uhr)
+## Prüfungsphase WS 26/27 (Board-Auftrag 27.12.2026, Stand 28.12., 15:10 Uhr)
 - Grundlage mit Wortlaut und Fundstellen: data/lernen/pruefungsphase/ (faktenblatt.md, szenarien.md, briefe/, quellen/ mit VwV). Board-Plan 1
   mit Rechner: https://jan.meldro.de/plan1 (Quelle im Board-Repo uni, docs/pruefungsphase-plan.html).
 - **Entschieden (Jan 27.12., 22:31):** Praxis-Modul, Holzschutz, Computerbasierte Planung (CP), FP1 und FP2 dieses Semester;
@@ -31,7 +31,11 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   - Konflikte je Modul einer, erst ab 4 fehlenden Stunden und nur vor der Abmeldefrist, nie enger gepackt. Für Holzschutz (22 h)
     und CP (15 h) ist „Antreten mit dem, was passt“ schon eingetragen (Jans Notiz); gefragt wird erst wieder, wenn sich
     die Fehlstunden um mehr als die Hälfte ändern.
-  - Karten kommen Di-Fr 10:00 und 14:30. Sa, So, Mo, Feiertag 18 Uhr nur, wenn Jan die erste Frage mit Ja beantwortet.
+  - **Telegram schickt von selbst nur Plan und Rückblick** (Jan 28.12.: „Immer nur Plan und Rückblick“; woche.json "telegram_lernen":
+    "nie"), dazu die Fragen der Entscheidungstage. Tests, Grundlagen und Karten laufen im Gespräch. Die Knöpfe im Plan gehen weiter,
+    damit startet Jan Test und Grundlage auch in Telegram. Die Frage nach Karten am Wochenende ist damit entfallen.
+  - Karten kommen am Anfang des Gesprächs (unterricht.dran), fällige und bis zu 8 neue je Modul. Fällig ist eine Karte ab dem
+    Tag, nicht ab der Uhrzeit (lernmodell.faellige). Ohne Anruf gibt es also keine neuen Einträge in verlauf.jsonl.
   Daten in data/lernen/: woche.json, pruefungen.json, arbeit.json, entscheidungen.json, meldungen.json (Knopf-Zuordnung
   120 Tage), schleifen.json (Herzschlag 30 Tage), <modul>/eingangstest/<datum>.json, <modul>/verlauf.jsonl.
   Probelauf 27.12. über alle Tage bis 28.02. an einer Kopie, dreimal (alles, nichts, die Hälfte erledigt): Entscheidungstage
@@ -55,7 +59,8 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   - unterricht.py: gleicher Lernstand wie Telegram (lernen.Lauf ohne Versand, gleiche Sperre). start, thema, sitzt, test, karten,
     pruefung, bewerten, bild, suche, merken, abhaken, ende. Ein Befehl braucht etwa 0,5 s.
   - anruf.py: Gesprächsbuch data/lernen/telefon.json. Telegram ist während eines Anrufs still und schickt nach dem Lernen im
-    Gespräch an dem Tag keine Texte, Tests und Karten mehr. Schalter woche.json "telegram_lernen": ohne_anruf (Vorgabe) | immer | nie.
+    Gespräch an dem Tag keine Texte, Tests und Karten mehr. Schalter woche.json "telegram_lernen": ohne_anruf (Vorgabe) | immer | nie
+    (eingestellt seit 28.12., siehe oben).
   - seiten.py: Folien und Fotos als Bilder mit Textsuche, data/lernen/<modul>/seiten/ (index.json). Neue Unterlagen aufnehmen:
     ../dokumente/.venv/bin/python seiten.py bauen <modul> (nur dort gibt es pypdfium2).
   - Fehlt der Knopf im SSH-Chat: Chat auf Jans Mac, Befehle über ssh agent@uni.meldro.de (letzter Abschnitt der CLAUDE.md dort).
@@ -63,8 +68,8 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
     Bildwünsche geprüft: bei 27 passt einer der ersten drei Treffer. Kanban, Exoskelett und Bohrwiderstand sind auf keiner Folie zu finden.
   - Zwei Proben 28.12. mit einem Unterauftrag als Chat, an einer Kopie, getippt: Grundlage Fäuletypen mit Foto und Schema, mündliche
     Prüfung mit Nachhaken. Kurze Antworten nach etwa 3 s, mit Bild oder Auswertung bis zu einer halben Minute. Echter Anruf: noch keiner.
-  - Offen bei Jan (Board, 28.12.): Was Telegram noch schicken soll, und ob Anrufe auch am Handy gehen sollen.
-  - Handy unterwegs: bräuchte ein privates GitHub-Repo mit Lerntexten und Folien (Cloud-Sitzung). Nicht gebaut, Jan entscheidet.
+  - Handy unterwegs: bräuchte ein privates GitHub-Repo mit Lerntexten und Folien (Cloud-Sitzung). Nicht gebaut. Jan will „erst am
+    Rechner ausprobieren“ (28.12.), also erst nach dem ersten Anruf wieder ansprechen.
   - ElevenLabs (sprachpruefung.py) wird dafür nicht mehr gebraucht: `./lernen.sh pruefung holzschutz` nimmt dieselben Fragen.
 - **Gebaut, aber nicht eingeschaltet** (Jan hat sich dagegen entschieden, siehe oben; nicht noch einmal anbieten) (Jan 28.12.: „möglichst flexibel und interaktiv … schnell auf mein feedback reagieren“):
   - Knopf „Plan ändern“ (nur ein Block, nur Karten, ganz frei, Modul zuerst; data/lernen/tageswunsch.json) und „Anderes Thema“.

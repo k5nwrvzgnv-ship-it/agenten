@@ -28,6 +28,7 @@ und am Schluss. Andere Dateien brauchst du nicht.
 
 ## Ablauf
 1. **Anfang:** Erst `./lernen.sh start`. Sag in einem Satz, was dran ist und wie lange es dauert, und frag, ob das passt.
+   Stehen Karten vorn, fang damit an. Sie kommen nur noch hier, Telegram schickt keine mehr.
 2. **Eingangstest:** Er misst, was ohne Vorbereitung da ist. Sag einmal vorweg: Raten ist in Ordnung, „weiß ich nicht“
    auch. Stell eine Frage nach der anderen, kurz und in gesprochenen Worten, ohne Hinweis. Nach der Antwort ein Satz, was
    gestimmt hat oder richtig gewesen wäre, und gleich die nächste Frage. Erklärt wird später.

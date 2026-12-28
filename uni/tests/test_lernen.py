@@ -727,6 +727,24 @@ class TestEntscheidungen(Ablage):
         self.assertEqual(status["antreten-cp-v"], "entfallen")
         self.assertEqual(status["antreten-hs-m"], "offen")
 
+    def test_alter_knopf_einer_erledigten_frage_bekommt_eine_antwort(self):
+        frage = self.schritt("2026-12-28T07:30")[1]
+        stand = self.json("entscheidungen.json")
+        stand["entscheidungen"][0] |= {"status": "entfallen", "grund": "Karten machst du im Gespräch."}
+        (self.lernen / "entscheidungen.json").write_text(json.dumps(stand))
+        _, neu = self.klick("2026-12-28T08:00", "60 %", frage["id"])
+        self.assertEqual([m["text"] for m in neu], ["Diese Frage hat sich erledigt.\nKarten machst du im Gespräch."])
+        self.assertIsNone(self.json("entscheidungen.json")["entscheidungen"][0].get("antwort"))
+
+    def test_abmelden_nach_der_frist_wird_nicht_still_verschluckt(self):
+        stand = self.json("entscheidungen.json")
+        stand["entscheidungen"][0]["status"] = "beantwortet"
+        (self.lernen / "entscheidungen.json").write_text(json.dumps(stand))
+        frage = self.schritt("2027-01-18T07:30")[1]
+        self.schritt("2027-01-21T07:30")  # Frist war der 20.01.
+        _, neu = self.klick("2027-01-21T08:00", "Abmelden", frage["id"])
+        self.assertEqual(neu[0]["text"], "Diese Frage hat sich erledigt.\nDie Frist dafür ist vorbei.")
+
     def test_antwort_ohne_knopf_zeigt_frage_neu(self):
         self.schritt("2026-12-28T07:30")
         zeile, neu = self.klick("2026-12-28T08:00", "weiß nicht")

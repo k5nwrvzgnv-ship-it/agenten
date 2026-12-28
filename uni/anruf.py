@@ -12,7 +12,7 @@ data/lernen/telefon.json:
 woche.json "telegram_lernen": Wann Telegram von selbst Lerntexte, Tests und Karten schickt.
   "ohne_anruf"  nur an Tagen ohne Gespräch (Vorgabe)
   "immer"       auch nach einem Gespräch, nur nicht währenddessen
-  "nie"         nur Plan, Rückblick und Entscheidungen
+  "nie"         nur Plan, Rückblick und Entscheidungen, dazu Antworten auf Jans Tippen (Jans Wahl vom 28.12.2026)
 """
 
 from datetime import date, datetime, timedelta

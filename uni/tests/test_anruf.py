@@ -7,6 +7,7 @@ from datetime import date
 import anruf
 import lernplan
 import schleifen
+import unterricht
 from tests.test_grundlagen import text as grundlage
 from tests.test_lernen import WOCHE, Ablage, zeit
 
@@ -98,12 +99,36 @@ class TestTelegramStill(Ablage):
     def test_nie_heisst_nur_plan_und_rueckblick(self):
         self.woche(telegram_lernen="nie")
         plan = self.schritt("2026-12-29T07:30")
-        self.assertIn("Karten machst du im Gespräch.", plan[0]["text"])
+        self.assertIn("Tests, Grundlagen und Karten machst du im Gespräch: Claude-App am Rechner", plan[0]["text"])
+        self.assertNotIn("kannst du auch anrufen", plan[0]["text"])
         for uhr in ("09:00", "12:30", "14:00", "18:00"):
             self.assertEqual(self.schritt(f"2026-12-29T{uhr}"), [])
         abend = self.schritt("2026-12-29T20:30")
         self.assertEqual(len(abend), 1)
         self.assertNotIn("Karten gab es heute nicht", abend[0]["text"])
+
+    def test_nie_was_jan_antippt_bekommt_eine_antwort(self):
+        self.woche(telegram_lernen="nie")
+        plan = self.schritt("2026-12-29T07:30")[0]
+        self.assertIn("Test starten", self.klick("2026-12-29T09:00", "Starten: Eingangstest CP", plan["id"])[0].replace("gestartet", "starten"))
+        for _ in range(2):
+            self.klick("2026-12-29T09:01", "Antwort zeigen")
+            neu = self.klick("2026-12-29T09:02", "Gut")[1]
+        self.assertIn("Eingangstest CP: 2 von 2 gewusst", neu[0]["text"])
+        lauf = self.lauf("2026-12-29T10:00")
+        lauf.grundlage_abschliessen("cp", "stueck", "sitzt")
+        self.assertIn("Karten zu dem Thema sind frei, du übst sie im Gespräch.", self.gemeldet[-1]["text"])
+
+    def test_im_gespraech_liegen_gebliebener_test_steht_nur_im_rueckblick(self):
+        self.woche(telegram_lernen="nie")
+        g = unterricht.Gespraech(self.lernen, zeit("2026-12-28T09:00"), belegt=lambda j: False, termine=lambda a, b: [],
+                                 melden=self.melden, entwuerfe=lambda: [])
+        unterricht.ausfuehren(g, "test", ["cp"])
+        unterricht.ausfuehren(g, "bewerten", ["1=gut"])
+        for uhr in ("09:30", "10:15"):  # eine Stunde nach Beginn zählt das Teilergebnis
+            self.assertEqual(self.schritt(f"2026-12-28T{uhr}"), [])
+        self.assertIsNone(self.json("sitzung.json")["aktiv"])
+        self.assertIn("Test CP: 1 von 1 gewusst", self.schritt("2026-12-28T20:30")[0]["text"])
 
     def test_unbekannte_einstellung_faellt_auf(self):
         with self.assertRaises(lernplan.PlanFehler):

@@ -41,6 +41,7 @@ from lerntexte import aufzaehlen, mehrzahl
 
 TELEFON = lernen.HIER / "telefon"
 KARTEN, FRAGEN = 10, 6
+RUNDE = 15  # so viele Karten am Stück, etwa elf Minuten
 MINUTEN_GRUNDLAGE, MINUTEN_FRAGE = 15, 4  # im Gespräch, geschätzt
 WERTE = {"nochmal": 1, "falsch": 1, "nicht": 1, "schwer": 2, "teilweise": 2, "gut": 3, "gewusst": 3, "richtig": 3, "leicht": 4}
 WOCHENTAGE = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
@@ -156,38 +157,52 @@ class Gespraech(lernen.Lauf):
     def dran(self) -> list[tuple[str, str]]:
         """Was als Nächstes kommt, das Erste zuerst: (was es ist, Befehl)."""
         schritte: list[tuple[str, str]] = []
+        plan: list[tuple[str, str]] = []
         a = self.sitzung.get("aktiv")
-        if a and a["art"] == "eingangstest":
+        test_laeuft = bool(a) and a["art"] == "eingangstest"
+        if test_laeuft:
             schritte.append((f"Eingangstest {self.name(a['modul'])}, weiter bei Frage {a['pos'] + 1} von "
                              f"{len(a['fragen'])}", f"test {a['modul']}"))
+        elif self.freie_karten():  # am Anfang, denn Telegram schickt keine Karten mehr
+            schritte.append((self._karten_text(), f"karten {min(self.freie_karten(), RUNDE)}"))
         for b in self.plan_laden(self.heute):
-            if b.status != "offen" or (a and a["art"] == "eingangstest" and b.art == "eingangstest" and b.modul == a["modul"]):
+            if b.status != "offen" or (test_laeuft and b.art == "eingangstest" and b.modul == a["modul"]):
                 continue
             name = self.name(b.modul)
             if b.art == "eingangstest":
-                schritte.append((self._test_text(b.modul), f"test {b.modul}"))
+                plan.append((self._test_text(b.modul), f"test {b.modul}"))
             elif b.art == "lernen" and self.grundlagen(b.modul).offen(b.thema_id):
-                schritte.append((self._grundlage_text(b.modul, b.thema_id), f"thema {b.thema_id}"))
+                plan.append((self._grundlage_text(b.modul, b.thema_id), f"thema {b.thema_id}"))
             elif b.art == "lernen" and b.thema_id:
-                schritte.append((f"{name}, Karten zu {b.thema}", f"karten {KARTEN} {b.thema_id}"))
+                plan.append((f"{name}, Karten zu {b.thema}", f"karten {KARTEN} {b.thema_id}"))
             elif b.art == "lernen" and self.offene_themen(b.modul):
                 t = self.offene_themen(b.modul)[0]
-                schritte.append((self._grundlage_text(b.modul, t), f"thema {t}"))
+                plan.append((self._grundlage_text(b.modul, t), f"thema {t}"))
             elif b.art == "muendlich" and (self.lernen / b.modul / "muendlich.json").exists():
-                schritte.append((f"{name}, mündliche Probe, etwa {FRAGEN * MINUTEN_FRAGE} Minuten", f"pruefung {b.modul}"))
+                plan.append((f"{name}, mündliche Probe, etwa {FRAGEN * MINUTEN_FRAGE} Minuten", f"pruefung {b.modul}"))
             else:
-                schritte.append((schleifen.block_kurz(b, self.namen), "ohne Befehl, im Gespräch begleiten"))
-        if schritte:
-            return schritte
+                plan.append((schleifen.block_kurz(b, self.namen), "ohne Befehl, im Gespräch begleiten"))
+        if plan or test_laeuft:
+            return schritte + plan
         module = self.abfragemodule(auch_wartende=True)
         schritte += [(self._test_text(m), f"test {m}") for m in module if self.wartet_auf_test(m)]
-        if not schritte and self.freie_karten():
-            schritte.append((f"{mehrzahl(self.freie_karten(), 'Karte', 'Karten')} zum Wiederholen", "karten"))
         schritte += [(self._grundlage_text(m, t), f"thema {t}") for m in module for t in self.offene_themen(m)[:1]]
-        return schritte or [("Karten wiederholen", "karten")]
+        return schritte or [(f"mündliche Prüfung {self.name(m)} üben, etwa {FRAGEN * MINUTEN_FRAGE} Minuten", f"pruefung {m}")
+                            for m in module if (self.lernen / m / "muendlich.json").exists()]
 
     def freie_karten(self) -> int:
+        """Was heute noch dran ist: fällige Karten und die neuen des Tages."""
         return sum(len(self.modul(m).auswahl(self.jetzt, max_karten=60)) for m in self.abfragemodule())
+
+    def faellige_karten(self) -> int:
+        return sum(len(self.modul(m).faellige(self.jetzt)) for m in self.abfragemodule())
+
+    def _karten_text(self) -> str:
+        frei, alt = self.freie_karten(), self.faellige_karten()
+        davon = "" if alt in (0, frei) else f", davon {alt} zum Wiederholen"
+        dauer = max(1, round(min(frei, RUNDE) * lernen.lernmodell.SEKUNDEN_PRO_KARTE / 60))
+        return (f"{mehrzahl(frei, 'Karte', 'Karten')} abfragen{davon}, {'erste Runde ' if frei > RUNDE else ''}etwa "
+                f"{mehrzahl(dauer, 'Minute', 'Minuten')}")
 
     def start(self, _: list[str]) -> str:
         teile = [f"{WOCHENTAGE[self.heute.weekday()]}, {self.jetzt:%d.%m.%Y}, {self.jetzt:%H:%M} Uhr"]
@@ -211,7 +226,8 @@ class Gespraech(lernen.Lauf):
             fertig = len(self.grundlagen(m).texte) - len(offen)
             teile.append(f"OFFENE GRUNDLAGEN {self.name(m)} ({fertig} von {len(self.grundlagen(m).texte)} sitzen): "
                          + ", ".join(self.kurztitel(m, t) for t in offen[:6]) + (" und weitere" if len(offen) > 6 else ""))
-        teile.append(f"FREIE KARTEN: {self.freie_karten()}")
+        alt = self.faellige_karten()
+        teile.append(f"KARTEN HEUTE: {alt} zum Wiederholen, {max(0, self.freie_karten() - alt)} neue")
         return "\n\n".join(teile)
 
     # ---------- Grundlage ----------

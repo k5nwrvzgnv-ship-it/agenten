@@ -105,8 +105,10 @@ class Modul:
         return [e for e in self.verlauf if e.get("typ") != "muendlich"]
 
     def faellige(self, jetzt: datetime) -> list[str]:
-        """Bereits gesehene Karten, deren Termin erreicht ist, am längsten überfällige zuerst."""
-        ids = [i for i, c in self.zustand.items() if i in self.karten and c.due <= jetzt and self._frei(i)]
+        """Bereits gesehene Karten, die heute wieder dran sind, am längsten überfällige zuerst. Es zählt der Tag, nicht die
+        Uhrzeit: Wer heute um 10 Uhr lernt, bekommt auch die Karte, die gestern um 11 Uhr falsch war."""
+        ids = [i for i, c in self.zustand.items() if i in self.karten and self._frei(i)
+               and c.due.astimezone(jetzt.tzinfo).date() <= jetzt.date()]
         return sorted(ids, key=lambda i: self.zustand[i].due)
 
     def _frei(self, karte_id: str) -> bool:

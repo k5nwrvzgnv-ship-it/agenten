@@ -222,12 +222,12 @@ def themenwahl(liste: list[tuple[str, dict]]) -> tuple[Nachricht, dict[str, str]
 
 def nachfrage(g: dict) -> Nachricht:
     """Block erledigt, ohne dass die Grundlage hier durchlief (z. B. am Blatt gelernt)."""
-    return Nachricht(f"Sitzt die Grundlage zu {g['kurz']}?\nBei „{JA}“ kommen ab der nächsten Abfrage Karten dazu.",
+    return Nachricht(f"Sitzt die Grundlage zu {g['kurz']}?\nBei „{JA}“ sind die Karten dazu frei.",
                      [[JA, NEIN]])
 
 
 def abschluss(g: dict, status: str, wartet: str, naechstes: str, karten_ab: str, blatt: str | None) -> Nachricht:
-    """Nach dem letzten Schritt. karten_ab: wann die nächste Abfrage ist, blatt: hängt an, wenn Jan es noch nicht hat."""
+    """Nach dem letzten Schritt. karten_ab: wann oder wo die Karten kommen, blatt: hängt an, wenn Jan es noch nicht hat."""
     if status == "offen":
         return Nachricht(ergebnis(f"In Ordnung, {g['kurz']} bleibt offen.", "Karten dazu kommen noch nicht.", wartet,
                                   ("das Blatt im Anhang, es erklärt mehr." if blatt else naechstes),

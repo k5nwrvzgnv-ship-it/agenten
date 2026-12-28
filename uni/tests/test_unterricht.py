@@ -133,6 +133,38 @@ class TestKarten(Anruf):
         self.assertEqual([(z["karte"], z["bewertung"], z["weg"]) for z in zeilen], [("p1", 1, "anruf"), ("p2", 3, "anruf")])
         self.assertIn("12:30", self.json("schleifen.json")["tage"]["2026-12-28"]["abfrage"])  # zählt als Abfrage
 
+    def test_karten_kommen_zuerst_auch_wenn_die_uhrzeit_noch_nicht_ran_ist(self):
+        self.grundlage_sitzt("pilze")
+        self.sag("2026-12-28T12:35", "karten", "pilze")
+        self.sag("2026-12-28T12:37", "bewerten", "1=nochmal", "2=leicht")
+        self.assertNotIn("abfragen", self.sag("2026-12-28T12:40", "start"))  # am selben Tag nicht noch einmal
+        text = self.sag("2026-12-29T09:00", "start")
+        self.assertIn("ALS NÄCHSTES:\n1. 1 Karte abfragen, etwa 1 Minute -> ./lernen.sh karten 1\n2. ", text)
+        self.assertIn("KARTEN HEUTE: 1 zum Wiederholen, 0 neue", text)
+        self.assertIn("F p1", self.sag("2026-12-29T09:01", "karten", "1"))
+        self.sag("2026-12-29T09:02", "bewerten", "1=gut")
+        self.assertNotIn("abfragen", self.sag("2026-12-29T09:03", "start"))
+
+    def test_neue_karten_sitzender_themen_gehen_nicht_verloren(self):
+        self.grundlage_sitzt("pilze")
+        self.sag("2026-12-28T12:35", "karten", "1", "pilze")  # nach einer Karte aufgelegt
+        self.sag("2026-12-28T12:37", "bewerten", "1=nochmal")
+        self.assertIn("1. 2 Karten abfragen, davon 1 zum Wiederholen, etwa 2 Minuten -> ./lernen.sh karten 2",
+                      self.sag("2026-12-29T09:00", "start"))
+
+    def test_viele_karten_in_runden(self):
+        g = unterricht.Gespraech(self.lernen, zeit("2026-12-28T09:00"), melden=self.melden, entwuerfe=lambda: [])
+        with mock.patch.object(g, "freie_karten", return_value=40), mock.patch.object(g, "faellige_karten", return_value=30):
+            self.assertEqual(g.dran()[0], ("40 Karten abfragen, davon 30 zum Wiederholen, erste Runde etwa 11 Minuten", "karten 15"))
+
+    def test_wenn_alles_sitzt_bleibt_die_pruefung(self):
+        for thema in ("pilze", "gk", "stueck"):
+            self.grundlage_sitzt(thema)
+        (self.lernen / "arbeit.json").write_text(json.dumps({"posten": []}))
+        g = unterricht.Gespraech(self.lernen, zeit("2027-01-03T11:00"), melden=self.melden, entwuerfe=lambda: [])
+        with mock.patch.object(g, "freie_karten", return_value=0):
+            self.assertEqual(g.dran(), [("mündliche Prüfung Holzschutz üben, etwa 24 Minuten", "pruefung hs")])
+
     def test_ohne_freie_karten_sagt_es_wie_es_weitergeht(self):
         self.assertIn("Gerade ist keine Karte frei", self.sag("2026-12-28T09:00", "karten"))
 

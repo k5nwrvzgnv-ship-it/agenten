@@ -26,6 +26,7 @@ MIN_BEWERTUNGEN = 10
 ERLEDIGT_VOR, STARTEN_VOR = "Erledigt: ", "Starten: "
 GRUNDLAGE = "grundlage:"  # Zuordnung eines Knopfs im Plan: grundlage:<modul>:<thema> statt einer Block-ID
 PLAN_AENDERN, AENDERN = "Plan ändern", "aendern:"  # Zuordnung aendern:<Tag>
+ANRUF_WEG = "Claude-App am Rechner, Chat im Ordner telefon, Knopf mit den fünf Balken"
 # Was Jan an einem Tag anders haben kann (data/lernen/tageswunsch.json), dazu je Modul „Zuerst …“
 WUENSCHE = {"Nur ein Block": {"bloecke": 1}, "Nur Karten": {"bloecke": 0}, "Ganz frei": {"frei": True}, "Wie geplant": {}}
 ZUERST_VOR = "Zuerst "
@@ -228,7 +229,7 @@ def morgen_nachricht(tag: date, heute: date, bloecke: list[lernplan.Block], name
             naechstes += " Alle Blöcke stehen unten."
     elif woche.lerntag(tag):
         kopf = f"Für {wann} ist kein Lernblock geplant."
-        naechstes = "nur die Karten." if zeiten_tag else "nichts weiter."
+        naechstes = "nur die Karten." if zeiten_tag or woche.telegram_lernen == "nie" else "nichts weiter."
     else:
         kopf = f"{wann.capitalize()} ist kein Lerntag."
         naechstes = anstehend[0] if anstehend else "nichts weiter."
@@ -237,7 +238,7 @@ def morgen_nachricht(tag: date, heute: date, bloecke: list[lernplan.Block], name
         int(entscheidungen), f"{int(entscheidungen)} Entscheidungen, sie kommen gleich.")
     zeilen = [block_zeile(b, namen) for b in bloecke]
     karten = (f"Karten kommen um {zeiten}, je höchstens {woche.abfrage_minuten} Minuten." if zeiten_tag
-              else "Karten machst du im Gespräch." if woche.telegram_lernen == "nie"
+              else f"Tests, Grundlagen und Karten machst du im Gespräch: {ANRUF_WEG}." if woche.telegram_lernen == "nie"
               else "An diesem Tag kommen keine Karten.")
     einzelheiten = "\n".join(
         list(anstehend[1:] if not bloecke and not woche.lerntag(tag) else anstehend)
