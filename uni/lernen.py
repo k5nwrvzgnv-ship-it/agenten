@@ -17,7 +17,8 @@ Es läuft höchstens eine Sitzung (sitzung.json "aktiv"); ein Teststart während
 nach dem Test geht die Abfrage weiter.
 
 Probe für die Abnahme: lernen.py --probe morgen|abfrage|abend|test schickt die Nachricht sofort mit echten Daten.
-Proben zählen nicht als Herzschlag der Schleife und verbrauchen die Entscheidung des Tages nicht.
+Proben zählen nicht als Herzschlag der Schleife und verbrauchen die Entscheidung des Tages nicht. Sie beginnen mit
+„Probe“, und die Probe-Abfrage hat nur PROBE_KARTEN Karten, damit der Eingangstest danach noch misst.
 """
 
 import argparse
@@ -44,6 +45,7 @@ SCHICHTPLAN = HIER.parent / "Schichtplan Welle" / "data" / "schichtplan.db"
 ZONE = ZoneInfo("Europe/Berlin")
 TEST_LIEGT = timedelta(minutes=60)  # so lange nach Beginn wird ein liegen gebliebener Test beendet
 PROBEN = ("morgen", "abfrage", "abend", "test")
+PROBE_KARTEN = 3
 logger = log.hole_logger(HIER, DIENST)
 
 
@@ -91,6 +93,7 @@ class Lauf:
         self.schichtplan = schichtplan or SCHICHTPLAN
         self._module: dict[str, lernmodell.Modul] = {}
         self._belegt_wert: bool | None = None
+        self.probelauf = False  # Nachrichten einer Probe beginnen mit „Probe“
 
     # ---------- Hilfen ----------
 
@@ -146,7 +149,8 @@ class Lauf:
         if n is None:
             return None
         dateien = [HIER / d for d in n.dateien] or None
-        mid = self._melden(AGENT, n.text, dateien=dateien, knoepfe=n.knoepfe or None,
+        text = f"Probe · {n.text}" if self.probelauf else n.text
+        mid = self._melden(AGENT, text, dateien=dateien, knoepfe=n.knoepfe or None,
                            dienst=DIENST if n.knoepfe else None)
         if n.knoepfe and art:
             schleifen.merken(self.zuordnung, mid, art, daten or {}, self.jetzt)
@@ -381,7 +385,7 @@ class Lauf:
                                             self.kurz, self.konflikt_pruefung, self.konflikt_vorlegen)
         n, zuordnung = schleifen.abend_nachricht(
             self.heute, bloecke, karten, tests, morgen, konflikte, self.offene_entscheidungen(), self._entwuerfe(),
-            self.namen, self.kurz, schleifen.schleifen_text(self.herz, self.heute, self.woche), hinweise)
+            self.namen, self.kurz, "" if probe else schleifen.schleifen_text(self.herz, self.heute, self.woche), hinweise)
         self.senden(n, "plan", {"datum": self.heute.isoformat(), "knoepfe": zuordnung})
         if probe:
             schleifen.herzschlag(self.herz, "abend", self.jetzt, probe=True)
@@ -394,7 +398,7 @@ class Lauf:
         for m in module:
             p = lernplan.naechste_pruefung(self.pruefungen.get(m, []), self.jetzt)
             tage[m] = (p.beginn.date() - self.heute).days if p else None
-        max_karten = self.woche.abfrage_minuten * 60 // lernmodell.SEKUNDEN_PRO_KARTE
+        max_karten = PROBE_KARTEN if probe else self.woche.abfrage_minuten * 60 // lernmodell.SEKUNDEN_PRO_KARTE
         s, n = abfrage.starten(module, tage, self.jetzt, slot, max_karten, self.namen)
         schleifen.herzschlag(self.herz, "abfrage", self.jetzt, slot, probe=probe)
         self.sitzung["aktiv"] = s
@@ -622,6 +626,7 @@ class Lauf:
         return f"Entscheidung {eid}: {e.get('antwort') or 'morgen nochmal'}"
 
     def probe(self, art: str) -> None:
+        self.probelauf = True
         if art == "morgen":
             self.morgen(probe=True)
         elif art == "abend":

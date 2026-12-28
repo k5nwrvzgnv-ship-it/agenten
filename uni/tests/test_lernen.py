@@ -633,9 +633,14 @@ class TestProbe(Ablage):
             lauf.probe(art)
             lauf.speichern()
         texte = [m["text"] for m in self.gemeldet]
-        self.assertTrue(any(t.startswith("Abfrage:") for t in texte))
-        self.assertTrue(any(t.startswith("Rückblick auf heute") for t in texte))
-        self.assertTrue(any(t.startswith("Eingangstest Holzschutz") for t in texte))
+        self.assertTrue(all(t.startswith("Probe · ") for t in texte))  # am Handy als Probe erkennbar
+        self.assertTrue(any(t.startswith("Probe · Abfrage: 3 Karten") for t in texte))  # von 5, der Test misst danach noch
+        abend = next(t for t in texte if t.startswith("Probe · Rückblick auf heute"))
+        self.assertNotIn("gelaufen", abend)  # eine Probe sagt nichts über Ausfälle
+        self.assertTrue(any(t.startswith("Probe · Eingangstest Holzschutz") for t in texte))
+        self.klick("2026-12-28T21:06", "Antwort zeigen", meldung=next(
+            m["id"] for m in self.gemeldet if "Karte 1/3" in m["text"]))
+        self.assertTrue(self.gemeldet[-1]["text"].startswith("Antwort zu Karte 1/3"))  # die Knöpfe wirken echt
         herz = self.json("schleifen.json")
         self.assertEqual(herz["tage"], {})
         self.assertEqual([p["art"] for p in herz["proben"]], ["morgen", "abfrage", "abend", "test"])
