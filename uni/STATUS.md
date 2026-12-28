@@ -60,7 +60,7 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
     ../dokumente/.venv/bin/python seiten.py bauen <modul> (nur dort gibt es pypdfium2).
   - Fehlt der Knopf im SSH-Chat: Chat auf Jans Mac, Befehle über ssh agent@uni.meldro.de (letzter Abschnitt der CLAUDE.md dort).
   - Umfang 28.12.: 2.119 Seiten und 46 Fotos als Bild (280 MB, data/), dazu 277 Seiten Transkript nur als Text. 32 gesprochene
-    Bildwünsche geprüft: bei 28 passt einer der ersten drei Treffer. Kanban, Exoskelett und Bohrwiderstand stehen auf keiner Folie.
+    Bildwünsche geprüft: bei 27 passt einer der ersten drei Treffer. Kanban, Exoskelett und Bohrwiderstand sind auf keiner Folie zu finden.
   - Zwei Proben 28.12. mit einem Unterauftrag als Chat, an einer Kopie, getippt: Grundlage Fäuletypen mit Foto und Schema, mündliche
     Prüfung mit Nachhaken. Kurze Antworten nach etwa 3 s, mit Bild oder Auswertung bis zu einer halben Minute. Echter Anruf: noch keiner.
   - Offen bei Jan (Board, 28.12.): Was Telegram noch schicken soll, und ob Anrufe auch am Handy gehen sollen.
