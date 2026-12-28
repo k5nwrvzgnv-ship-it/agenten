@@ -69,5 +69,5 @@ und am Schluss. Andere Dateien brauchst du nicht.
 - Bei „GEHT GERADE NICHT“ richte dich nach dem Hinweis. Klappt ein Befehl nicht, rede weiter und speichere später.
 
 ## Gibt es `./lernen.sh` hier nicht?
-Dann läuft der Chat auf Jans Mac. Nimm statt `./lernen.sh` immer `ssh agent@uni.meldro.de agenten/uni/telefon/lernen.sh`. Bilder
-holst du mit `scp agent@uni.meldro.de:PFAD /tmp/` und schickst die Kopie, Schemata schreibst du nach `/tmp`.
+Dann läuft der Chat auf Jans Mac. Nimm statt `./lernen.sh` immer `ssh agents-user agenten/uni/telefon/lernen.sh`. Bilder
+holst du mit `scp agents-user:PFAD /tmp/` und schickst die Kopie, Schemata schreibst du nach `/tmp`.

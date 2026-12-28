@@ -8,13 +8,13 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   mit Rechner: https://jan.meldro.de/plan1 (Quelle im Board-Repo uni, docs/pruefungsphase-plan.html).
 - **Entschieden (Jan 27.12., 22:31):** Praxis-Modul, Holzschutz, Computerbasierte Planung (CP), FP1 und FP2 dieses Semester;
   Nachhaltigkeit ins Sommersemester (in emma bis 02.02. abmelden, bis 17.05.2027 neu anmelden); Schwelle 70 %; Spracheingang
-  nach dem 03.01., wenn die Schleifen stabil laufen; Token erzeugt Jan, Eintrag über die private Karte im Board.
+  nach dem 03.01., wenn die Schleifen stabil laufen; Token erzeugt Jan mit shared/pflege/token_erneuern.py.
 - **Rechnung:** Aus FS 1 sind laut Jan 12 ECTS bestanden (AIW, AKH/Ingenieurholzbau), nach Februar also höchstens 48. Die
   Masterarbeit (ab 54 ECTS, SPO § 8 Abs. 3) beginnt in jedem Fall frühestens nach den Prüfungen im Juli 2027, Abschluss
   frühestens etwa April 2028. Nur ein Sonderstudienplan (RSPO § 7 Abs. 2, § 13 Abs. 1) könnte das vorziehen.
 - **Briefe:** drei Entwürfe seit 27.12., 23:15 Uhr in der Freigabe (Prüfungsamt, Prüfungsausschuss, BAföG-Amt), laufen am 03.01.
   abends ab. Prüfungsausschuss tagt am 20.01. Antworten kommen ins HNEE-Postfach.
-- **Offen bei Jan:** Formblatt 3 der Mutter in BAföG-digital nachgereicht (Frist 31.12.)? Token (private Karte im Board).
+- **Offen bei Jan:** Formblatt 3 der Mutter in BAföG-digital nachgereicht (Frist 31.12.)? Token (siehe Token-Umstellung).
 - **Offen ab 03.01.:** emma abgleichen (12 ECTS, Fachsemester, Versuche, Termine BIM/CAM und FP1) und mit
   pruefungen.json vergleichen; nach dem Eingangstest die Stunden in arbeit.json anpassen (sind Schätzungen).
 - **Tägliche Schleifen, Dienst uni-lernen** (ohne Claude, Timer alle 15 min, Einstieg lernen.py, **läuft seit 28.12., 08:08 Uhr**,
@@ -63,7 +63,8 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
     (eingestellt seit 28.12., siehe oben).
   - seiten.py: Folien und Fotos als Bilder mit Textsuche, data/lernen/<modul>/seiten/ (index.json). Neue Unterlagen aufnehmen:
     ../dokumente/.venv/bin/python seiten.py bauen <modul> (nur dort gibt es pypdfium2).
-  - Fehlt der Knopf im SSH-Chat: Chat auf Jans Mac, Befehle über ssh agent@uni.meldro.de (letzter Abschnitt der CLAUDE.md dort).
+  - Fehlt der Knopf im SSH-Chat: Chat auf Jans Mac, Befehle über `ssh agents-user` (letzter Abschnitt der CLAUDE.md dort).
+    Nicht agent@uni.meldro.de: Den Namen kennt Jans Mac nicht mit dem richtigen Schlüssel (28.12., Permission denied).
   - Umfang 28.12.: 2.119 Seiten und 46 Fotos als Bild (280 MB, data/), dazu 277 Seiten Transkript nur als Text. 32 gesprochene
     Bildwünsche geprüft: bei 27 passt einer der ersten drei Treffer. Kanban, Exoskelett und Bohrwiderstand sind auf keiner Folie zu finden.
   - Zwei Proben 28.12. mit einem Unterauftrag als Chat, an einer Kopie, getippt: Grundlage Fäuletypen mit Foto und Schema, mündliche
@@ -80,8 +81,9 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   - Browser: https://uni.meldro.de/lernen (portal/lernraum.py), gleicher Stand wie Telegram, Fotos groß, Fragefeld. Wirkt nach dem nächsten Neustart von uni-portal.
   - Zentrale verschickt Meldungen in etwa 1 s statt im Mittel 18 s, getippter Text geht ohne „Antworten“ an die letzte Lernfrage
     (../shared, Commit acb995f). Wirkt nach dem nächsten Neustart von agentenzentrale.
-- **Token-Umstellung (offen):** private Karte (fl secret ask), nach shared/.env (CLAUDE_CODE_OAUTH_TOKEN, CLAUDE_TOKEN_BIS), ein
-  Probelauf, dann [konto] quelle = "token". Der Login endet am 12.01.2027, 10:51 Uhr.
+- **Token-Umstellung (offen):** Jan startet am Mac `ssh -t agents-user agenten/shared/pflege/token_erneuern.py`. Das Skript trägt
+  ein, prüft und stellt auf [konto] quelle = "token" um. Danach shared/einstellungen.toml committen. Der Login endet am
+  12.01.2027, 10:51 Uhr.
   Rückweg: systemctl --user disable --now uni-lernen.timer, quelle zurück auf "login".
 - Fehlt der Zentrale (Bedarf in ../STATUS.md): Entwurf auf Wunsch erneut mit Freigabe-Knöpfen zeigen, Sprachnachrichten,
   eigenes Feld "still" statt nur_freigabe.

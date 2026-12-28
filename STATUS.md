@@ -145,7 +145,9 @@ Offen, wartet auf Jan:
   entfernt dann ANTHROPIC_API_KEY/AUTH_TOKEN und CLAUDE_CODE_OAUTH_TOKEN für claude -p. Läuft der Login ab,
   scheitern alle Läufe: auf dem Server `~/.local/bin/claude auth login` als agent. Echt getestet 27.10. und 23.11.
   "token": eigenes Agenten-Konto, CLAUDE_CODE_OAUTH_TOKEN in shared/.env (liegt noch dort); ohne
-  Token startet kein Lauf (KeinKonto). Erneuern: `~/.local/bin/claude setup-token` mit dem Agenten-Konto.
+  Token startet kein Lauf (KeinKonto). Erneuern: Jan am Mac im
+  Terminal `ssh -t agents-user agenten/shared/pflege/token_erneuern.py` (zeigt nur den Link, fragt den Code ab, prüft,
+  trägt ein und stellt auf "token"; das Token erscheint nirgends).
   (Haiku): Lauf ohne Token ok. Stufen normal/sparen/nur_auftraege/limit nach 5h- und 7d-Auslastung dieses Kontos, Werte in
   shared/einstellungen.toml. Einschränkung: Auslastung wird nur bei Agenten-Läufen aktualisiert.
   Jeder Eintrag in laeufe.jsonl trägt "konto"; die Stufe (claude_lauf, Zentrale, Leitstand) zählt nur Einträge
