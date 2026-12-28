@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import lernen
 import lernplan
 import schleifen
+from tests.test_grundlagen import text as grundlage
 from tests.test_lernmodell import anlegen
 
 Z = ZoneInfo("Europe/Berlin")
@@ -429,6 +430,91 @@ class TestErstMessen(Ablage):
         lauf = self.lauf("2026-12-28T18:00")
         lauf.probe("abfrage")
         self.assertIn("Karte 1/", self.gemeldet[-1]["text"])  # die Probe zeigt trotzdem Karten
+
+
+class TestGrundlagen(Ablage):
+    """Erst verstehen, dann Karten: Dienstag mit einem Lernblock je Modul, die Tests sind schon gemacht."""
+
+    def setUp(self):
+        super().setUp()
+        arbeit = {"posten": [{"id": f"lernen-{m}", "modul": m, "art": "lernen", "titel": "Lernen", "minuten": 90,
+                               "anzahl": 5} for m in ("hs", "cp")]}
+        (self.lernen / "arbeit.json").write_text(json.dumps(arbeit))
+        self.texte("hs", grundlage("pilze", vorher=["gk"], fragen=1), grundlage("gk", fragen=1))
+        self.texte("cp", grundlage("stueck", fragen=1))
+
+    def texte(self, modul: str, *texte: dict) -> None:
+        (self.lernen / modul / "grundlagen.json").write_text(json.dumps({"grundlagen": list(texte)}))
+
+    def durchlaufen(self, jetzt: str, meldung: str, ende: str = "Ja, sitzt") -> list[str]:
+        """Vom ersten Schritt bis zum Ende tippen, immer auf die zuletzt gesendete Meldung."""
+        zeilen = [self.klick(jetzt, "rund 4 %", meldung=meldung)[0]]
+        while "Sitzt die Grundlage?" not in self.gemeldet[-1]["text"]:
+            zeilen.append(self.klick(jetzt, self.gemeldet[-1]["knoepfe"][0][0])[0])
+        return [*zeilen, self.klick(jetzt, ende)[0]]
+
+    def test_lernblock_beginnt_mit_der_grundlage(self):
+        plan = self.schritt("2026-12-29T07:30")[0]
+        self.assertIn("beginnt mit der Grundlage", plan["text"])
+        self.assertIn("Karten zu einem Thema kommen erst, wenn seine Grundlage sitzt.", plan["text"])
+        self.assertIn(["Starten: Grundlage Gk"], plan["knoepfe"])  # Voraussetzung vor „Pilze“
+        beginn = {b["modul"]: b["beginn"][:16] for b in self.json("plaene/2026-12-29.json")["bloecke"]}
+        neu = self.schritt(beginn["hs"])
+        self.assertEqual(neu[0]["text"].splitlines()[0], "Grundlage Gk, etwa 5 Minuten")
+        self.assertEqual([m for m in self.schritt(beginn["hs"][:-2] + "40") if "Gk" in m["text"]], [])  # nur einmal
+        zeilen = self.durchlaufen(beginn["hs"], neu[0]["id"])
+        self.assertEqual((zeilen[0], zeilen[-1]), ("Grundlage gk: aufloesung", "Grundlage gk: sitzt"))
+        self.assertIn("Karten zu dem Thema sind frei, die nächste Abfrage ist heute um 18 Uhr.",
+                      self.gemeldet[-1]["text"])
+        stand = self.json("hs/grundlagen_stand.json")["themen"]["gk"]
+        self.assertEqual((stand["status"], stand["tipp"], stand["tipp_richtig"]), ("sitzt", "rund 4 %", False))
+        karten = self.schritt("2026-12-29T18:00")
+        self.assertIn("Abfrage: 1 Karte", karten[-1]["text"])  # nur die Karte zu gk, Pilze und CP noch gesperrt
+        abend = self.schritt("2026-12-29T20:30")[-1]["text"]
+        self.assertIn("Grundlage: Gk.", abend)
+
+    def test_statt_leerer_abfrage_kommt_eine_grundlage(self):
+        (self.lernen / "arbeit.json").write_text(json.dumps({"posten": []}))
+        erste = self.schritt("2026-12-29T12:30")[-1]
+        self.assertEqual(erste["text"].splitlines()[0], "Grundlage Stueck, etwa 5 Minuten")  # CP-Vortrag ist näher
+        self.assertEqual(self.schritt("2026-12-29T12:45"), [])
+        zweite = self.schritt("2026-12-29T18:00")[-1]
+        self.assertIn("Grundlage Gk", zweite["text"])  # jetzt das andere Modul
+        self.assertEqual(self.klick("2026-12-29T18:01", "Kenne ich schon", meldung=zweite["id"])[0],
+                         "Grundlage gk: bekannt")
+        self.assertEqual(self.lauf("2026-12-29T18:02").modul("hs").gesperrt, {"pilze"})
+
+    def test_noch_nicht_und_weiter_am_naechsten_tag(self):
+        (self.lernen / "arbeit.json").write_text(json.dumps({"posten": []}))
+        self.texte("hs")
+        erste = self.schritt("2026-12-29T12:30")[-1]
+        self.klick("2026-12-29T12:31", "rund 10 %", meldung=erste["id"])
+        mitte = self.gemeldet[-1]["id"]
+        zeile, neu = self.klick("2026-12-30T09:00", "Weiter", meldung=mitte)  # keine Sitzung, die ablaufen kann
+        self.assertEqual((zeile, neu[0]["text"].splitlines()[0]), ("Grundlage stueck: prinzip", "Das Prinzip"))
+        self.assertEqual(self.durchlaufen("2026-12-30T09:01", erste["id"], "Noch nicht")[-1], "Grundlage stueck: offen")
+        self.assertIn("bleibt offen", self.gemeldet[-1]["text"])
+        self.assertIn("Grundlage Stueck", self.schritt("2026-12-31T12:30")[-1]["text"])
+
+    def test_block_erledigt_ohne_grundlage_fragt_nach(self):
+        plan = self.schritt("2026-12-29T07:30")[0]
+        zeile, neu = self.klick("2026-12-29T11:00", "Erledigt: Lernen Holzschutz", meldung=plan["id"])
+        self.assertEqual(zeile, "Block erledigt")
+        self.assertIn("Sitzt die Grundlage zu Gk?", neu[-1]["text"])
+        self.assertEqual(self.klick("2026-12-29T11:01", "Ja, sitzt")[0], "Grundlage gk: sitzt")
+        morgen = self.lauf("2026-12-29T20:00").plan_bauen(date(2026, 12, 30), None)[0]
+        self.assertEqual({b.modul: b.thema_id for b in morgen}["hs"], "pilze")
+
+    def test_start_aus_dem_plan_und_probe(self):
+        plan = self.schritt("2026-12-29T07:30")[0]
+        zeile, neu = self.klick("2026-12-29T08:00", "Starten: Grundlage Gk", meldung=plan["id"])
+        self.assertEqual((zeile, neu[0]["text"].splitlines()[0]), ("Grundlage gestartet", "Grundlage Gk, etwa 5 Minuten"))
+        lauf = self.lauf("2026-12-29T08:01")
+        lauf.probe("grundlage")
+        self.assertTrue(self.gemeldet[-1]["text"].startswith("Probe · Grundlage Gk"))
+        lauf = self.lauf("2026-12-29T08:02")
+        lauf.probe("abfrage")
+        self.assertIn("Karte 1/3", self.gemeldet[-1]["text"])  # die Probe zeigt Karten auch ohne Grundlage
 
 
 class TestEingangstest(Ablage):

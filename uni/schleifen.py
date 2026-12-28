@@ -8,7 +8,8 @@ Die Proben (lernen.py --probe) stehen getrennt und zählen nicht für „Tage am
 
 Zuordnung data/lernen/meldungen.json: Meldungs-ID -> Zweck, damit jeder Klick seinem Zweck zugeordnet wird.
   {"meldungen": {"<id>": {"art": "abfrage|test|einladung|plan|entscheidung", "daten": {...}, "zeit": "..."}}}
-  plan: {"datum", "knoepfe": {Beschriftung: Block-ID}}, entscheidung: {"id"}, einladung: {"modul", "block"}.
+  plan: {"datum", "knoepfe": {Beschriftung: Block-ID}}, entscheidung: {"id"}, einladung: {"modul", "block"},
+  grundlage: {"modul", "thema", "schritt"} (grundlagen.py).
 """
 
 from datetime import date, datetime, timedelta
@@ -23,6 +24,7 @@ ZUORDNUNG_TAGE = 120        # Knöpfe einer Entscheidung können lange gelten
 MESSZEIT_TAGE = 14
 MIN_BEWERTUNGEN = 10
 ERLEDIGT_VOR, STARTEN_VOR = "Erledigt: ", "Starten: "
+GRUNDLAGE = "grundlage:"  # Zuordnung eines Knopfs im Plan: grundlage:<modul>:<thema> statt einer Block-ID
 MAX_KNOPF = 40
 
 
@@ -118,8 +120,9 @@ def block_zeile(b: lernplan.Block, namen: dict[str, str]) -> str:
     blatt = " · Blatt im Anhang" if b.blatt else ""
     notiz = f" · {b.notiz}" if b.notiz else ""
     stand = " · erledigt" if b.status == "erledigt" else ""
+    zuerst = " · beginnt mit der Grundlage" if b.grundlage and b.status == "offen" else ""
     return (f"{lernplan.uhr(b.beginn)} bis {lernplan.uhr(b.ende)} · {namen.get(b.modul, b.modul)} · "
-            f"{b.titel}{thema}{nr}, {b.minuten} Minuten{blatt}{notiz}{link}{stand}")
+            f"{b.titel}{thema}{nr}, {b.minuten} Minuten{zuerst}{blatt}{notiz}{link}{stand}")
 
 
 def bloecke_kurz(bloecke: list[lernplan.Block], kurz: dict[str, str]) -> str:
@@ -127,12 +130,16 @@ def bloecke_kurz(bloecke: list[lernplan.Block], kurz: dict[str, str]) -> str:
 
 
 def plan_knoepfe(bloecke: list[lernplan.Block], kurz: dict[str, str]) -> tuple[list[list[str]], dict[str, str]]:
-    """Je offenem Block ein Knopf: Eingangstest „Starten: …“, sonst „Erledigt: …“. Gibt (Knöpfe, Beschriftung ->
-    Block-ID) zurück."""
+    """Je offenem Block ein Knopf: Eingangstest „Starten: …“, sonst „Erledigt: …“. Vor einem Lernblock mit offener
+    Grundlage steht „Starten: Grundlage …“. Gibt (Knöpfe, Beschriftung -> Block-ID oder Grundlage) zurück."""
     zeilen, zuordnung = [], {}
     for b in bloecke:
         if b.status != "offen":
             continue
+        if b.grundlage and b.thema_id:
+            start = f"{STARTEN_VOR}Grundlage {b.grundlage}"
+            zeilen.append([start])
+            zuordnung[start] = f"{GRUNDLAGE}{b.modul}:{b.thema_id}"
         vor = STARTEN_VOR if b.art == "eingangstest" else ERLEDIGT_VOR
         text, n = kuerzen(vor + block_kurz(b, kurz), MAX_KNOPF), 1
         while text in zuordnung:  # zwei gleiche Blöcke am Tag brauchen zwei Knöpfe
@@ -361,7 +368,8 @@ def antwort_nachricht(e: dict, antwort: str, heute: date, pruefung: lernplan.Pru
 def abend_nachricht(heute: date, bloecke: list[lernplan.Block], karten: dict[str, tuple[int, int]],
                     tests: list[tuple[str, dict]], morgen: list[lernplan.Block], konflikte: list[lernplan.Konflikt],
                     entscheidungen_offen: list[dict], entwuerfe: list[str], namen: dict[str, str],
-                    kurz: dict[str, str], herz: str, hinweise: list[str]) -> tuple[Nachricht, dict]:
+                    kurz: dict[str, str], herz: str, hinweise: list[str],
+                    grundlagen: list[str] = ()) -> tuple[Nachricht, dict]:
     """Rückblick nur aus Daten, Plan für morgen, Offenes. Knöpfe für heute noch offene Blöcke."""
     erledigt_b = [b for b in bloecke if b.status == "erledigt"]
     offen_b = [b for b in bloecke if b.status == "offen"]
@@ -375,6 +383,8 @@ def abend_nachricht(heute: date, bloecke: list[lernplan.Block], karten: dict[str
     for name, e in tests:
         if e.get("beantwortet"):
             erledigt += f" Test {kurz.get(name, name)}: {gewusst(e['treffer'], e['beantwortet'])}."
+    if grundlagen:
+        erledigt += f" {'Grundlage' if len(grundlagen) == 1 else 'Grundlagen'}: {aufzaehlen(grundlagen)}."
     wartet = wartet_text(len(entscheidungen_offen), 0, len(entwuerfe))
     if offen_b:
         wartet = f"{mehrzahl(len(offen_b), 'Block rückt', 'Blöcke rücken')} nach. " + (

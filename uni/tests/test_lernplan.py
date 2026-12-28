@@ -334,7 +334,8 @@ class TestPlaner(unittest.TestCase):
         tag = self.plan(liste).tage[MONTAG]
         self.assertEqual([b.posten for b in tag], ["et-cp", "vortrag", "fp"])
         self.assertGreaterEqual(tag[1].beginn, tag[0].ende + timedelta(minutes=10))
-        self.assertEqual(tag[0].link, "https://uni.meldro.de/modul/cp/ueben")
+        self.assertIsNone(tag[0].link)  # Start nur per Knopf: Auf der Übungsseite liefe er nicht als Test
+        self.assertEqual(lernplan.link_fuer("cp", "karten", None), "https://uni.meldro.de/modul/cp/ueben")
 
     def test_hoechstens_drei_bloecke_und_einer_je_posten(self):
         liste = [posten(f"p{i}", "fp2", "schreiben", 20, 2, frist="2027-02-28") for i in range(5)]

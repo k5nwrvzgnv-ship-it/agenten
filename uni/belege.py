@@ -18,6 +18,7 @@ Geprüfte Dateien (Art nach Dateiname):
 - pruefungsplan.json: jeder Eintrag in "dozent_signale" braucht "fundstelle" und ein wörtliches "zitat".
 - *.md (aufbereitete Transkripte, Zusammenfassungen): jeder Listenpunkt braucht eine Seitenangabe
   "S. <n>" (Seite im Transkript). Mit --transkript <Kürzel> wird die Seite gegen das Register geprüft.
+- grundlagen.json: jeder Teil braucht "quellen"; dazu Aufbau, Länge und Stil (grundlagen.pruefen).
 - *.belege.json eines Vortrags (Liste {"aussage", "quellen"}): jede Aussage braucht gültige Fundstellen.
 
 Aufruf: .venv/bin/python belege.py <register.json> [--transkript <Kürzel>] <datei> ...
@@ -267,6 +268,15 @@ def markdown_pruefen(reg: Register, pfad: Path, transkript: str | None = None) -
     return abl
 
 
+def grundlagen_pruefen(reg: Register, pfad: Path) -> list[Ablehnung]:
+    import grundlagen  # erst hier: braucht fsrs über lernmodell, das haben die Aufrufer anderer Prüfungen nicht nötig
+    plan = pfad.with_name("pruefungsplan.json")
+    themen = {t["id"] for t in json.loads(plan.read_text(encoding="utf-8"))["themen"]} if plan.exists() else None
+    return [Ablehnung(pfad.name, g.get("thema", "?"), f)
+            for g in json.loads(pfad.read_text(encoding="utf-8")).get("grundlagen", [])
+            for f in grundlagen.pruefen(g, lambda q: fundstellen_pruefen(reg, q), themen)]
+
+
 def pruefen(reg: Register, pfad: Path, transkript: str | None = None) -> list[Ablehnung]:
     name = pfad.name
     if name.endswith(".belege.json") and not re.match(r"^blatt_\d+\.belege\.json$", name):
@@ -279,6 +289,8 @@ def pruefen(reg: Register, pfad: Path, transkript: str | None = None) -> list[Ab
         return muendlich_pruefen(reg, pfad)
     if name == "pruefungsplan.json":
         return plan_pruefen(reg, pfad)
+    if name == "grundlagen.json":
+        return grundlagen_pruefen(reg, pfad)
     if name.endswith(".md"):
         return markdown_pruefen(reg, pfad, transkript)
     return [Ablehnung(name, "-", "unbekannte Dateiart, nicht geprüft")]

@@ -57,6 +57,7 @@ class Modul:
         self.zustand = {i: fsrs.Card.from_dict(c) for i, c in lies_json(self.ordner / "zustand.json", {}).items()}
         plan = lies_json(self.ordner / "pruefungsplan.json", {"themen": []})
         self.themen = {t["id"]: t for t in plan["themen"]}
+        self.gesperrt: frozenset[str] = frozenset()  # Themen ohne Karten, bis die Grundlage sitzt (grundlagen.py)
         verlauf = self.ordner / "verlauf.jsonl"
         self.verlauf = [json.loads(z) for z in verlauf.read_text(encoding="utf-8").splitlines() if z.strip()] \
             if verlauf.exists() else []
@@ -105,8 +106,11 @@ class Modul:
 
     def faellige(self, jetzt: datetime) -> list[str]:
         """Bereits gesehene Karten, deren Termin erreicht ist, am längsten überfällige zuerst."""
-        ids = [i for i, c in self.zustand.items() if i in self.karten and c.due <= jetzt]
+        ids = [i for i, c in self.zustand.items() if i in self.karten and c.due <= jetzt and self._frei(i)]
         return sorted(ids, key=lambda i: self.zustand[i].due)
+
+    def _frei(self, karte_id: str) -> bool:
+        return self.karten[karte_id]["thema"] not in self.gesperrt
 
     def neue_heute(self, jetzt: datetime) -> int:
         erste = {}
@@ -119,7 +123,7 @@ class Modul:
         def quote(thema):
             richtig, gesamt = self.trefferquote(thema)
             return richtig / gesamt if gesamt else 1.0
-        ids = [i for i in self.karten if i not in self.zustand]  # dict behält die Reihenfolge der Datei
+        ids = [i for i in self.karten if i not in self.zustand and self._frei(i)]  # Reihenfolge der Datei
         return sorted(ids, key=lambda i: (-self.score(self.karten[i]["thema"]), quote(self.karten[i]["thema"])))
 
     def auswahl(self, jetzt: datetime, max_karten: int = MAX_KARTEN, neue_max: int = NEUE_PRO_TAG) -> list[str]:

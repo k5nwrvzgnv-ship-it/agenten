@@ -554,6 +554,8 @@ class Block:
     blatt: str | None = None
     status: str = "offen"
     thema: str | None = None   # Lernblöcke: Titel des Themas
+    thema_id: str | None = None
+    grundlage: str | None = None   # Kurztitel, solange die Grundlage des Themas offen ist (grundlagen.py)
     notiz: str | None = None
 
     @property
@@ -564,14 +566,16 @@ class Block:
         return {"id": self.id, "posten": self.posten, "modul": self.modul, "art": self.art, "titel": self.titel,
                 "beginn": self.beginn.isoformat(timespec="minutes"), "ende": self.ende.isoformat(timespec="minutes"),
                 "minuten": self.minuten, "nr": self.nr, "anzahl": self.anzahl, "link": self.link,
-                "blatt": self.blatt, "status": self.status, "thema": self.thema, "notiz": self.notiz}
+                "blatt": self.blatt, "status": self.status, "thema": self.thema, "notiz": self.notiz,
+                "thema_id": self.thema_id, "grundlage": self.grundlage}
 
     @staticmethod
     def aus_dict(d: dict) -> "Block":
         return Block(id=d["id"], posten=d["posten"], modul=d["modul"], art=d["art"], titel=d["titel"],
                      beginn=zeitpunkt(d["beginn"]), ende=zeitpunkt(d["ende"]), nr=d.get("nr", 1),
                      anzahl=d.get("anzahl", 1), link=d.get("link"), blatt=d.get("blatt"),
-                     status=d.get("status", "offen"), thema=d.get("thema"), notiz=d.get("notiz"))
+                     status=d.get("status", "offen"), thema=d.get("thema"), notiz=d.get("notiz"),
+                     thema_id=d.get("thema_id"), grundlage=d.get("grundlage"))
 
 
 @dataclass
@@ -835,13 +839,13 @@ def ics_tag(bloecke: list[Block], namen: dict[str, str], jetzt: datetime | None 
 
 
 def link_fuer(modul: str, art: str, link: str | bool | None) -> str | None:
-    """Link zum Material: eigener Link des Postens; false heißt keiner; sonst bei Karten und Eingangstest die
-    Übungsseite im Portal, bei Lernblöcken die Modulseite."""
+    """Link zum Material: eigener Link des Postens; false heißt keiner; sonst bei Karten die Übungsseite im Portal,
+    bei Lernblöcken die Modulseite. Der Eingangstest startet per Knopf: Auf der Übungsseite liefe er nicht als Test."""
     if link is False:
         return None
     if link:
         return link
-    if art in ("karten", "eingangstest"):
+    if art == "karten":
         return f"{PORTAL}/modul/{modul}/ueben"
     if art == "lernen":
         return f"{PORTAL}/modul/{modul}"

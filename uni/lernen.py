@@ -8,15 +8,17 @@ Jeder Lauf verarbeitet erst Jans Klicks und Antworten (Aufträge mit dienst "uni
 2. Kartenabfrage zu den Abfragezeiten (Vorgabe 12:30 und 18 Uhr, je höchstens 15 Minuten) über alle Module aus
    woche.json, nur wenn kein Kalendertermin läuft (abfrage.py).
 3. Einladung zum Eingangstest, wenn ein geplanter Testblock beginnt (eingangstest.py). Start per Knopf.
+   Beginnt ein Lernblock, kommt die Grundlage seines Themas (grundlagen.py). Karten zu einem Thema gibt es erst,
+   wenn sie sitzt; ist noch keins frei, kommt zur Abfragezeit statt Karten die nächste Grundlage.
 4. Abendschleife (Vorgabe 20:30): Rückblick aus den Daten, Plan für morgen, offene Entscheidungen und Entwürfe.
 Formate der Dateien: lernplan.py (woche, pruefungen, arbeit, entscheidungen), schleifen.py (Herzschlag, Zuordnung).
 
 Klick-Routing: data/lernen/meldungen.json ordnet jede Meldung mit Knöpfen ihrem Zweck zu (Plan, Entscheidung,
-Einladung, Abfrage, Test). Für Abfrage und Test zählt nur die zuletzt gesendete Meldung der laufenden Sitzung.
+Einladung, Grundlage, Abfrage, Test). Für Abfrage und Test zählt nur die zuletzt gesendete Meldung der laufenden Sitzung.
 Es läuft höchstens eine Sitzung (sitzung.json "aktiv"); ein Teststart während einer Abfrage parkt sie ("geparkt"),
 nach dem Test geht die Abfrage weiter.
 
-Probe für die Abnahme: lernen.py --probe morgen|abfrage|abend|test schickt die Nachricht sofort mit echten Daten.
+Probe für die Abnahme: lernen.py --probe morgen|abfrage|abend|test|grundlage schickt die Nachricht sofort mit echten Daten.
 Proben zählen nicht als Herzschlag der Schleife und verbrauchen die Entscheidung des Tages nicht. Sie beginnen mit
 „Probe“, und die Probe-Abfrage hat nur PROBE_KARTEN Karten, damit der Eingangstest danach noch misst.
 """
@@ -32,6 +34,7 @@ from agentkit import termine as schultermine
 
 import abfrage
 import eingangstest
+import grundlagen
 import lernmodell
 import lernplan
 import schleifen
@@ -44,7 +47,7 @@ LERNEN = HIER / "data" / "lernen"
 SCHICHTPLAN = HIER.parent / "Schichtplan Welle" / "data" / "schichtplan.db"
 ZONE = ZoneInfo("Europe/Berlin")
 TEST_LIEGT = timedelta(minutes=60)  # so lange nach Beginn wird ein liegen gebliebener Test beendet
-PROBEN = ("morgen", "abfrage", "abend", "test")
+PROBEN = ("morgen", "abfrage", "abend", "test", "grundlage")
 PROBE_KARTEN = 3
 logger = log.hole_logger(HIER, DIENST)
 
@@ -92,6 +95,7 @@ class Lauf:
         self._entwuerfe = entwuerfe or _entwuerfe
         self.schichtplan = schichtplan or SCHICHTPLAN
         self._module: dict[str, lernmodell.Modul] = {}
+        self._grundlagen: dict[str, grundlagen.Grundlagen] = {}
         self._belegt_wert: bool | None = None
         self.probelauf = False  # Nachrichten einer Probe beginnen mit „Probe“
 
@@ -109,8 +113,22 @@ class Lauf:
 
     def modul(self, name: str) -> lernmodell.Modul:
         if name not in self._module:
-            self._module[name] = lernmodell.Modul(self.lernen / name)
+            m = self._module[name] = lernmodell.Modul(self.lernen / name)
+            m.gesperrt = self.grundlagen(name).gesperrt(m.themen, self.letzter_test(name))
         return self._module[name]
+
+    def grundlagen(self, modul: str) -> grundlagen.Grundlagen:
+        if modul not in self._grundlagen:
+            self._grundlagen[modul] = grundlagen.Grundlagen(self.lernen / modul)
+        return self._grundlagen[modul]
+
+    def letzter_test(self, modul: str) -> dict | None:
+        tests = eingangstest.ergebnisse(self.lernen / modul)
+        return tests[-1] if tests else None
+
+    def themen_reihe(self, modul: str) -> list[str]:
+        """Themen in der Reihenfolge, in der sie dran sind: schwächste aus dem letzten Test zuerst."""
+        return eingangstest.lernthemen(self.modul(modul).themen, self.letzter_test(modul))
 
     def name(self, modul: str) -> str:
         return self.namen.get(modul, modul)
@@ -221,25 +239,32 @@ class Lauf:
         plan = lernplan.planen(tag, self.woche, offene, self.belegte_zeiten(tag, hinweise), jetzt=ab)
         erledigt = [b for b in self.plan_laden(tag) if b.status == "erledigt"]
         neu = plan.tage.get(tag, [])[: max(0, self.woche.max_bloecke - len(erledigt))]
+        vergeben = {(b.modul, b.thema_id) for b in erledigt}
         for b in neu:
             if b.art == "lernen":
-                self.lernblock_fuellen(b)
+                self.lernblock_fuellen(b, vergeben)
+                vergeben.add((b.modul, b.thema_id))
         bloecke = sorted(erledigt + neu, key=lambda b: b.beginn)
         self.plan_schreiben(tag, bloecke, plan.konflikte)
         return bloecke, plan.konflikte, hinweise
 
-    def lernblock_fuellen(self, b: lernplan.Block) -> None:
-        """Thema des Lernblocks (je Block das nächste der Reihe aus eingangstest.lernthemen) und höchstens ein
-        passendes Blatt aus blaetter/. Kein neues Material, nur Vorhandenes."""
+    def lernblock_fuellen(self, b: lernplan.Block, vergeben=frozenset()) -> None:
+        """Thema des Lernblocks und höchstens ein passendes Blatt aus blaetter/. Zuerst Themen mit offener Grundlage
+        (schwächste aus dem Test zuerst, Voraussetzungen davor), sonst das nächste der Reihe. vergeben: (Modul,
+        Thema) der anderen Blöcke dieses Tages."""
         if not (self.lernen / b.modul / "pruefungsplan.json").exists():
             return
-        m = self.modul(b.modul)
-        tests = eingangstest.ergebnisse(m.ordner)
-        reihe = eingangstest.lernthemen(m.themen, tests[-1] if tests else None)
+        m, g = self.modul(b.modul), self.grundlagen(b.modul)
+        reihe = self.themen_reihe(b.modul)
         if not reihe:
             return
-        thema = reihe[(b.nr - 1) % len(reihe)]
-        b.thema = m.themen[thema].get("titel", thema)
+        offen = [t for t in g.reihe(reihe) if (b.modul, t) not in vergeben]
+        thema = offen[0] if offen else reihe[(b.nr - 1) % len(reihe)]
+        b.thema, b.thema_id = m.themen[thema].get("titel", thema), thema
+        text = g.texte.get(thema, {})
+        b.grundlage = text.get("kurz") if g.offen(thema) else None
+        if not b.blatt and text.get("blatt") and (HIER / text["blatt"]).is_file():
+            b.blatt = text["blatt"]
         ordner = self.lernen / b.modul / "blaetter"
         if not b.blatt and ordner.is_dir():
             blatt = lernplan.blatt_fuer(b.thema, sorted(ordner.iterdir()))
@@ -346,6 +371,8 @@ class Lauf:
             dateien.append(self.relativ(self.ics_schreiben(tag, bloecke)))
         if self.abfragezeiten(tag) and any(self.wartet_auf_test(m) for m in self.abfragemodule(auch_wartende=True)):
             hinweise = [*hinweise, "Zu einem Modul kommen die Karten erst nach seinem Eingangstest."]
+        if self.abfragezeiten(tag) and any(self.modul(m).gesperrt for m in self.abfragemodule(auch_wartende=True)):
+            hinweise = [*hinweise, "Karten zu einem Thema kommen erst, wenn seine Grundlage sitzt."]
         gestern = schleifen.karten_heute({m: self.modul(m) for m in self.kartenmodule()}, tag - timedelta(days=1))
         frei = self.heute.weekday() >= 5 or self.heute in self.woche.frei
         vorlegen = lernplan.entscheidungen_heute(self.entscheidungen, self.heute, frei and not probe)
@@ -385,7 +412,8 @@ class Lauf:
                                             self.kurz, self.konflikt_pruefung, self.konflikt_vorlegen)
         n, zuordnung = schleifen.abend_nachricht(
             self.heute, bloecke, karten, tests, morgen, konflikte, self.offene_entscheidungen(), self._entwuerfe(),
-            self.namen, self.kurz, "" if probe else schleifen.schleifen_text(self.herz, self.heute, self.woche), hinweise)
+            self.namen, self.kurz, "" if probe else schleifen.schleifen_text(self.herz, self.heute, self.woche), hinweise,
+            [k for m in module for k in self.grundlagen(m).fertig_am(self.heute)])
         self.senden(n, "plan", {"datum": self.heute.isoformat(), "knoepfe": zuordnung})
         if probe:
             schleifen.herzschlag(self.herz, "abend", self.jetzt, probe=True)
@@ -394,6 +422,9 @@ class Lauf:
 
     def abfrage_starten(self, slot: str, probe: bool = False) -> None:
         module = {m: self.modul(m) for m in self.abfragemodule(auch_wartende=probe)}
+        if probe:  # Die Probe zeigt den Ablauf, auch wenn noch keine Grundlage sitzt
+            for m in module.values():
+                m.gesperrt = frozenset()
         tage = {}
         for m in module:
             p = lernplan.naechste_pruefung(self.pruefungen.get(m, []), self.jetzt)
@@ -406,9 +437,70 @@ class Lauf:
             logger.info("Abfrage %s: nichts fällig", slot)
             if probe:
                 self.senden(Nachricht("Gerade ist keine Karte fällig. Die nächste Abfrage kommt zur gewohnten Zeit."))
+            else:
+                self.grundlage_statt_karten(tage)
             return
         s["meldung"] = self.senden(n, "abfrage", {"slot": slot})
         logger.info("Abfrage %s: %d Karten", slot, len(s["warteschlange"]))
+
+    # ---------- Grundlagen ----------
+
+    def grundlage_senden(self, modul: str, thema: str, schritt: str = "fall", eingabe: str = "") -> None:
+        g = self.grundlagen(modul)
+        if schritt == "fall":
+            g.gezeigt(thema, self.jetzt)
+        self.senden(grundlagen.zeigen(g.texte[thema], schritt, eingabe), "grundlage",
+                    {"modul": modul, "thema": thema, "schritt": schritt})
+
+    def grundlage_statt_karten(self, tage: dict[str, int | None]) -> bool:
+        """Zur Abfragezeit ist keine Karte frei: die nächste offene Grundlage, jedes Thema höchstens einmal am Tag. Das
+        Modul, zu dem heute noch keine kam, geht vor, dann die nähere Prüfung."""
+        def rang(modul: str) -> tuple:
+            g = self.grundlagen(modul)
+            return (sum(g.heute_gezeigt(t, self.heute) for t in g.texte), 999 if tage[modul] is None else tage[modul])
+
+        for modul in sorted(tage, key=rang):
+            g = self.grundlagen(modul)
+            thema = next((t for t in g.reihe(self.themen_reihe(modul)) if not g.heute_gezeigt(t, self.heute)), None)
+            if thema:
+                self.grundlage_senden(modul, thema)
+                logger.info("Statt Karten: Grundlage %s/%s", modul, thema)
+                return True
+        return False
+
+    def karten_ab(self) -> str:
+        """Wann die nächste Abfrage kommt, als Satzteil."""
+        for i in range(8):
+            tag = self.heute + timedelta(days=i)
+            for z in self.abfragezeiten(tag):
+                if datetime.combine(tag, z, ZONE) > self.jetzt:
+                    return f"die nächste Abfrage ist {lernplan.tag_text(tag, self.heute)} um {lernplan.uhr(z)}"
+        return "sie kommen mit der nächsten Abfrage"
+
+    def _grundlage_klick(self, daten: dict, text: str) -> str:
+        modul, thema, schritt = daten["modul"], daten["thema"], daten["schritt"]
+        g = self.grundlagen(modul)
+        t = g.texte.get(thema)
+        if t is None:
+            return "ignoriert: Grundlage gibt es nicht mehr"
+        naechster, status = grundlagen.weiter(t, schritt, text)
+        if schritt == "fall" and text in t["fall"]["antworten"]:
+            richtig = text == t["fall"]["antworten"][t["fall"]["richtig"]]
+            g.vermerken(thema, self.jetzt, tipp=text, tipp_richtig=richtig)
+        if naechster:
+            if naechster == "nachfrage":
+                self.senden(grundlagen.nachfrage(t), "grundlage", {**daten, "schritt": "nachfrage"})
+            else:
+                self.grundlage_senden(modul, thema, naechster, text)
+            return f"Grundlage {thema}: {naechster}"
+        g.abschliessen(thema, status, self.jetzt)
+        self._module.pop(modul, None)  # die Sperre der Karten gilt jetzt anders
+        bloecke = self.plan_laden(self.heute)
+        blatt = t.get("blatt")
+        if blatt and (any(b.blatt == blatt for b in bloecke) or not (HIER / blatt).is_file()):
+            blatt = None  # hängt schon am Plan von heute
+        self.senden(grundlagen.abschluss(t, status, self.wartet(), self.naechstes(), self.karten_ab(), blatt))
+        return f"Grundlage {thema}: {status}"
 
     def aktueller_slot(self) -> str | None:
         zeiten = self.abfragezeiten(self.heute)
@@ -446,15 +538,22 @@ class Lauf:
             self.abfrage_starten(slot)
 
     def einladen(self) -> None:
-        """Beginnt ein geplanter Eingangstest-Block, kommt die Einladung mit [Test starten] [Heute nicht]."""
+        """Beginnt ein geplanter Eingangstest-Block, kommt die Einladung mit [Test starten] [Heute nicht]. Beginnt ein
+        Lernblock mit offener Grundlage, kommt ihr erster Schritt."""
         daten = lernplan.lies(self.plan_pfad(self.heute), {})
         eingeladen = daten.get("eingeladen", [])
         for b in self.plan_laden(self.heute):
-            if b.art != "eingangstest" or b.status != "offen" or b.id in eingeladen:
+            if b.art not in ("eingangstest", "lernen") or b.status != "offen" or b.id in eingeladen:
                 continue
             if not b.beginn <= self.jetzt < b.ende or self.belegt():
                 continue
-            if self.einladung_senden(b.modul, b.id):
+            if b.art == "lernen":
+                g = self.grundlagen(b.modul)
+                if not g.offen(b.thema_id) or g.heute_gezeigt(b.thema_id, self.heute):
+                    continue
+                self.grundlage_senden(b.modul, b.thema_id)
+                self.plan_schreiben(self.heute, self.plan_laden(self.heute), eingeladen=eingeladen + [b.id])
+            elif self.einladung_senden(b.modul, b.id):
                 self.plan_schreiben(self.heute, self.plan_laden(self.heute), eingeladen=eingeladen + [b.id])
             return
 
@@ -549,6 +648,8 @@ class Lauf:
             return "Test nicht gestartet"
         if art == "plan":
             return self._plan_klick(daten, text)
+        if art == "grundlage":
+            return self._grundlage_klick(daten, text)
         if art == "entscheidung":
             return self._entscheidung_klick(daten["id"], text)
         return f"ignoriert: unbekannte Art {art}"
@@ -579,6 +680,12 @@ class Lauf:
         block_id = next((i for k, i in daten.get("knoepfe", {}).items() if k.lower() == text.lower()), None)
         if block_id is None:
             return "ignoriert: kein Knopf des Plans"
+        if block_id.startswith(schleifen.GRUNDLAGE):
+            modul, thema = block_id.removeprefix(schleifen.GRUNDLAGE).split(":", 1)
+            if not self.grundlagen(modul).offen(thema):
+                return "ignoriert: Grundlage schon fertig"
+            self.grundlage_senden(modul, thema)
+            return "Grundlage gestartet"
         tag = date.fromisoformat(daten["datum"])
         block = next((b for b in self.plan_laden(tag) if b.id == block_id), None)
         if block is None:
@@ -594,6 +701,9 @@ class Lauf:
                                            self.heute)
         if frage:
             self.entscheidung_senden(frage)
+        if block.art == "lernen" and self.grundlagen(block.modul).offen(block.thema_id):
+            self.senden(grundlagen.nachfrage(self.grundlagen(block.modul).texte[block.thema_id]), "grundlage",
+                        {"modul": block.modul, "thema": block.thema_id, "schritt": "nachfrage"})
         return "Block erledigt"
 
     def _entscheidung_klick(self, eid: str, text: str) -> str:
@@ -641,6 +751,13 @@ class Lauf:
             if modul is None or not self.einladung_senden(modul, None):
                 raise lernplan.PlanFehler("Kein Modul mit Karten für einen Eingangstest")
             schleifen.herzschlag(self.herz, "test", self.jetzt, probe=True)
+        elif art == "grundlage":
+            offen = [(m, t) for m in self.woche.abfrage_module if self.dabei(m)
+                     for t in self.grundlagen(m).reihe(self.themen_reihe(m))[:1]]
+            if not offen:
+                raise lernplan.PlanFehler("Keine offene Grundlage")
+            self.grundlage_senden(*offen[0])
+            schleifen.herzschlag(self.herz, "grundlage", self.jetzt, probe=True)
 
     def naechster_test(self) -> str | None:
         """Modul des ersten offenen Eingangstests aus der Arbeitsliste, sonst das erste Abfragemodul."""

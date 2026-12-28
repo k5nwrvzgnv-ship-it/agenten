@@ -87,7 +87,7 @@ def einladung(name: str, fragen: list[dict]) -> Nachricht:
     teile = aufzaehlen([mehrzahl(n_k, "Karte", "Karten") if n_k else "",
                         mehrzahl(n_m, "mündliche Frage", "mündliche Fragen") if n_m else ""])
     text = (f"Eingangstest {name}: ca. {minuten(n_k, n_m)} Minuten, ohne Vorbereitung.\n"
-            "Ich prüfe, was du schon weißt, bevor du Neues lernst.\n"
+            "Ich prüfe, was du schon weißt. Danach kommt je Thema erst die Grundlage, dann die Karten.\n"
             f"Es kommen {teile}.\n"
             "Du kannst jederzeit aufhören, das Ergebnis bis dahin zählt.")
     return Nachricht(text, EINLADUNG_KNOEPFE)
