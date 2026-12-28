@@ -3,7 +3,7 @@
 ## Zweck
 Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
 
-## Prüfungsphase WS 26/27 (Board-Auftrag 27.12.2026, Stand 28.12., 11 Uhr)
+## Prüfungsphase WS 26/27 (Board-Auftrag 27.12.2026, Stand 28.12., 13:15 Uhr)
 - Grundlage mit Wortlaut und Fundstellen: data/lernen/pruefungsphase/ (faktenblatt.md, szenarien.md, briefe/, quellen/ mit VwV). Board-Plan 1
   mit Rechner: https://jan.meldro.de/plan1 (Quelle im Board-Repo uni, docs/pruefungsphase-plan.html).
 - **Entschieden (Jan 27.12., 22:31):** Praxis-Modul, Holzschutz, Computerbasierte Planung (CP), FP1 und FP2 dieses Semester;
@@ -59,7 +59,11 @@ Moodle und Unipostfach überwachen, Fristen, Zusammenfassungen, Lernsessions.
   - seiten.py: Folien und Fotos als Bilder mit Textsuche, data/lernen/<modul>/seiten/ (index.json). Neue Unterlagen aufnehmen:
     ../dokumente/.venv/bin/python seiten.py bauen <modul> (nur dort gibt es pypdfium2).
   - Fehlt der Knopf im SSH-Chat: Chat auf Jans Mac, Befehle über ssh agent@uni.meldro.de (letzter Abschnitt der CLAUDE.md dort).
-  - Probe 28.12. mit einem Unterauftrag als Chat, an einer Kopie: Test abgelehnt, Grundlage Fäuletypen im Gespräch, Foto, Schema, Schluss.
+  - Umfang 28.12.: 2.119 Seiten und 46 Fotos als Bild (280 MB, data/), dazu 277 Seiten Transkript nur als Text. 32 gesprochene
+    Bildwünsche geprüft: bei 28 passt einer der ersten drei Treffer. Kanban, Exoskelett und Bohrwiderstand stehen auf keiner Folie.
+  - Zwei Proben 28.12. mit einem Unterauftrag als Chat, an einer Kopie, getippt: Grundlage Fäuletypen mit Foto und Schema, mündliche
+    Prüfung mit Nachhaken. Kurze Antworten nach etwa 3 s, mit Bild oder Auswertung bis zu einer halben Minute. Echter Anruf: noch keiner.
+  - Offen bei Jan (Board, 28.12.): Was Telegram noch schicken soll, und ob Anrufe auch am Handy gehen sollen.
   - Handy unterwegs: bräuchte ein privates GitHub-Repo mit Lerntexten und Folien (Cloud-Sitzung). Nicht gebaut, Jan entscheidet.
   - ElevenLabs (sprachpruefung.py) wird dafür nicht mehr gebraucht: `./lernen.sh pruefung holzschutz` nimmt dieselben Fragen.
 - **Gebaut, aber nicht eingeschaltet** (Jan hat sich dagegen entschieden, siehe oben; nicht noch einmal anbieten) (Jan 28.12.: „möglichst flexibel und interaktiv … schnell auf mein feedback reagieren“):
