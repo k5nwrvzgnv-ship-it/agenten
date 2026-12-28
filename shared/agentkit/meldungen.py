@@ -3,8 +3,9 @@
 Für Hinweise an Jan, die keine Freigabe brauchen (Fristen, wichtige Mails,
 Statusmeldungen). Der Agent legt die Meldung ab, die Telegram-Zentrale
 verschickt sie und verschiebt sie nach gesendet/. Das Verschieben klappt nur
-einmal, eine Meldung kommt also nicht doppelt. Schlägt das Senden fehl, bleibt
-sie in neu/ und wird bei der nächsten Prüfung erneut versucht.
+einmal, eine Meldung kommt also nicht doppelt. Die Zentrale schaut jede Sekunde in neu/
+(wartet), eine Meldung ist also nach etwa einer Sekunde bei Jan. Schlägt das Senden fehl,
+bleibt sie in neu/ und wird bei der nächsten 30-Sekunden-Prüfung erneut versucht.
 
 dateien: Dateien aus dem Agent-Ordner, die die Zentrale nach dem Text schickt.
 
@@ -13,7 +14,16 @@ die Zentrale Knöpfe unter der Meldung. Ein Klick (einmal je Meldung) oder Jans
 Text-Antwort auf die Meldung wird ein Auftrag an den Agenten: Text = Beschriftung bzw.
 Jans Antwort, quelle "knopf" bzw. "antwort", Feld meldung = ID dieser Meldung,
 Feld dienst = dienst der Meldung. Die Zentrale startet danach <dienst>.service
-(ohne dienst: <agent>.service). Antworten nimmt nur eine Meldung mit knoepfe oder dienst an.
+(ohne dienst: <agent>.service). Antworten nimmt nur eine Meldung mit knoepfe, dienst oder gespraech an.
+
+Gespräch (gespraech=True, z. B. Lernkarten von uni-lernen, Jan 28.12.2026): Text, den Jan ohne Telegrams
+„Antworten“ tippt, gilt als Antwort auf die zuletzt gesendete Meldung mit gespraech=True, wenn sie höchstens
+20 Minuten alt ist (logik.gespraech_meldung). Ausdrückliche Ziele gehen vor (Antworten-Funktion, wartendes
+Feedback oder Ändern, im Menü gewählter Agent), ohne Gespräch fragt die Zentrale wie bisher „An wen?“. Statt
+„Uni ist dran.“ bzw. „Gewählt: …“ zeigt sie nach Jans Antwort „schreibt …“, bis die nächste Meldung dieses
+Agenten gesendet ist (höchstens 60 Sekunden). Sichtbar ist alles bis zur ersten Leerzeile, der Rest ist
+zugeklappt (logik.gespraech_html). Das Feld steht in jeder neuen Meldung; ältere Dateien ohne Feld zählen
+als gespraech=False.
 """
 
 from pathlib import Path
@@ -30,8 +40,9 @@ MAX_KNOPF_LAENGE = 40
 
 
 def melden(agent: str, text: str, dateien: list[Path] | None = None, knoepfe: list[list[str]] | None = None,
-           dienst: str | None = None, basis: Path | None = None, agenten_dir: Path | None = None) -> str:
-    """Legt eine Meldung an und gibt ihre ID zurück (knoepfe, dienst: siehe oben)."""
+           dienst: str | None = None, basis: Path | None = None, agenten_dir: Path | None = None,
+           gespraech: bool = False) -> str:
+    """Legt eine Meldung an und gibt ihre ID zurück (knoepfe, dienst, gespraech: siehe oben)."""
     if not text.strip():
         raise MeldungFehler("Leere Meldung")
     eintrag_id = _ablage.neue_id(agent)
@@ -45,10 +56,16 @@ def melden(agent: str, text: str, dateien: list[Path] | None = None, knoepfe: li
         "dateien": anhaenge,
         "knoepfe": knoepfe or [],
         "dienst": dienst,
+        "gespraech": bool(gespraech),
         "erstellt": _ablage.jetzt(),
         "gesendet": None,
     })
     return eintrag_id
+
+
+def wartet(basis: Path | None = None) -> bool:
+    """Liegt eine Meldung in neu/? Nur ein Blick in den Ordner, nichts wird gelesen (schneller Takt der Zentrale)."""
+    return any(_ablage.ordner(basis or BASIS, "neu").glob("*.json"))
 
 
 def neue(agent: str | None = None, basis: Path | None = None) -> list[dict]:
@@ -72,7 +89,12 @@ def gesendete(eintrag_id: str, basis: Path | None = None) -> dict:
 
 
 def nimmt_antwort(meldung: dict) -> bool:
-    return bool(meldung.get("knoepfe") or meldung.get("dienst"))
+    return bool(meldung.get("knoepfe") or meldung.get("dienst") or ist_gespraech(meldung))
+
+
+def ist_gespraech(meldung: dict) -> bool:
+    """Meldung eines Gesprächs (siehe oben). Meldungen von vor dem 28.12.2026 haben das Feld nicht."""
+    return meldung.get("gespraech") is True
 
 
 def _knoepfe_pruefen(knoepfe: list[list[str]]) -> None:

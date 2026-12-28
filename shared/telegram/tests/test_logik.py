@@ -407,3 +407,95 @@ class AntwortZuordnungTest(unittest.TestCase):
             self.assertEqual(g.entwurf_zu(7), "20261126-x")
             self.assertIsNone(g.entwurf_zu(8))
             self.assertIsNone(g.meldung_zu(7))
+
+
+class GespraechZielTest(unittest.TestCase):
+    """Getippter Text ohne „Antworten“ geht an die letzte Gesprächs-Meldung, höchstens 20 Minuten (Jan 28.12.2026)."""
+
+    JETZT = datetime.fromisoformat("2026-12-28T10:00:00+01:00")
+
+    def letzte(self, minuten_alt: float) -> dict:
+        from datetime import timedelta
+        return {"meldung": "m1", "gesendet": (self.JETZT - timedelta(minutes=minuten_alt)).isoformat()}
+
+    def test_frisch_und_genau_an_der_grenze(self):
+        self.assertEqual(logik.gespraech_meldung(self.letzte(0), self.JETZT), "m1")
+        self.assertEqual(logik.gespraech_meldung(self.letzte(logik.GESPRAECH_MINUTEN), self.JETZT), "m1")
+
+    def test_zu_alt(self):
+        self.assertIsNone(logik.gespraech_meldung(self.letzte(logik.GESPRAECH_MINUTEN + 0.02), self.JETZT))
+
+    def test_keins_oder_kaputt(self):
+        for letzte in (None, {}, {"meldung": "m1"}, {"meldung": "m1", "gesendet": "gestern"},
+                       {"meldung": "m1", "gesendet": "2026-12-28T09:59:00"},  # ohne Zone
+                       {"meldung": "", "gesendet": self.JETZT.isoformat()}):
+            with self.subTest(letzte=letzte):
+                self.assertIsNone(logik.gespraech_meldung(letzte, self.JETZT))
+
+    def test_aus_der_zukunft_zaehlt_nicht(self):
+        self.assertIsNone(logik.gespraech_meldung(self.letzte(-5), self.JETZT))
+
+    def test_uebersteht_neustart(self):
+        with tempfile.TemporaryDirectory() as d:
+            pfad = Path(d) / "g.json"
+            self.assertEqual(Gemeldet(pfad).gespraech, {})  # alte Datei ohne Feld
+            g = Gemeldet(pfad)
+            g.gespraech_merken("m2", "2026-12-28T10:00:00+01:00")
+            g.speichern()
+            self.assertEqual(Gemeldet(pfad).gespraech, {"meldung": "m2", "gesendet": "2026-12-28T10:00:00+01:00"})
+
+
+class GespraechAnzeigeTest(unittest.TestCase):
+    """Gesprächs-Meldungen: sichtbar bis zur ersten Leerzeile, Rest zugeklappt (Jan 28.12.2026)."""
+
+    KARTE = ("Karte 3 von 24: Holzfeuchte\n"
+             "- Was passiert unterhalb des Fasersättigungspunkts?\n"
+             "- Holz schwindet.\n- Holz quillt.\n- Nichts.\n- Es reißt immer.\n"
+             "\n"
+             "Hintergrund: Der Fasersättigungspunkt liegt bei etwa 28 Prozent.\n\nQuelle: Skript Kapitel 2")
+
+    def test_sichtbar_bis_zur_leerzeile(self):
+        html = logik.gespraech_html("<b>Uni</b>", self.KARTE)
+        self.assertEqual(len(html), 1)
+        sichtbar = logik.sichtbarer_teil(html[0])
+        self.assertIn("• Es reißt immer.", sichtbar)  # mehr als drei Punkte bleiben sichtbar
+        self.assertNotIn("Hintergrund", sichtbar)
+        self.assertIn("<blockquote expandable>Hintergrund: Der Fasersättigungspunkt", html[0])
+        self.assertIn("Quelle: Skript Kapitel 2</blockquote>", html[0])
+
+    def test_normaler_filter_klappt_zu(self):
+        sichtbar = logik.sichtbarer_teil(logik.signal_html("<b>Uni</b>", self.KARTE)[0])
+        self.assertNotIn("Es reißt immer", sichtbar)
+
+    def test_saeubern_je_zeile_bleibt(self):
+        text = ("[uni] **Frage** 4 (3 neu)\nDie Formel steht in /home/agent/agenten/uni/data/x.md und gilt\n"
+                "Datei: /home/agent/agenten/uni/x.pdf\na < b & c\n\nRest")
+        teile = logik.gespraech_teile(text)
+        self.assertEqual(teile, (["Frage 4", "Die Formel steht in und gilt", "a < b & c"], "Rest"))
+        html = logik.gespraech_html("<b>Uni</b>", text)[0]
+        self.assertIn("a &lt; b &amp; c", html)
+
+    def test_ohne_leerzeile_nichts_zugeklappt(self):
+        lang = "\n".join(f"- Punkt {i} " + "x" * 280 for i in range(8))
+        html = logik.gespraech_html("<b>Uni</b>", lang)
+        self.assertEqual(len(html), 1)
+        self.assertNotIn("blockquote", html[0])
+        self.assertIn("Punkt 7", logik.sichtbarer_teil(html[0]))
+
+    def test_zu_lang_normaler_filter(self):
+        lang = "\n".join(f"- Punkt {i} " + "x" * 290 for i in range(13))  # sichtbar über 3500 Zeichen
+        self.assertIsNone(logik.gespraech_teile(lang))
+        self.assertEqual(logik.gespraech_html("<b>Uni</b>", lang), logik.signal_html("<b>Uni</b>", lang))
+        for stueck in logik.gespraech_html("<b>Uni</b>", lang):
+            self.assertLessEqual(len(logik.sichtbarer_teil(stueck)), 4096)
+
+    def test_langer_rest_passt_in_telegram(self):
+        text = "Frage\n\n" + "\n".join("Absatz " + "y" * 300 for _ in range(30))
+        stuecke = logik.gespraech_html("<b>Uni</b>", text)
+        self.assertGreater(len(stuecke), 1)
+        for stueck in stuecke:
+            self.assertLessEqual(len(logik.sichtbarer_teil(stueck.replace("<blockquote expandable>", "<x>"))), 4096)
+
+    def test_mit_absender(self):
+        self.assertEqual(mit_absender("uni", self.KARTE), logik.signal_html("<b>Uni</b>", self.KARTE))
+        self.assertEqual(mit_absender("uni", self.KARTE, gespraech=True), logik.gespraech_html("<b>Uni</b>", self.KARTE))

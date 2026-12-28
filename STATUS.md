@@ -16,6 +16,10 @@ Aktueller Stand, kein Verlauf. Wie es dazu kam: `git log`. Architektur und Konve
   daten.nur_freigabe (logik.nur_freigabe_verweis). Ein Feld "still" wäre sauberer.
 - Zentrale: Sprachnachrichten nimmt sie nicht an (kein Handler). Spracheingang für uni (faster-whisper liegt in uni,
   Bestätigung des erkannten Texts): Jan 27.12. „Ja, nach dem 03.01., wenn die Schleifen stabil laufen“.
+- Zentrale (gebaut 28.12.2026 auf Jans Wunsch „schnell auf Feedback reagieren“): Meldungen gehen in etwa 1 s raus (eigener
+  Takt, nach Sendefehler erst wieder die 30-s-Runde). melden(..., gespraech=True): getippter Text ohne „Antworten“ geht an die
+  letzte solche Meldung (höchstens 20 min), statt „Uni ist dran.“ kommt „schreibt …“, sichtbar bis zur ersten Leerzeile.
+  Wirkt erst nach Neustart von agentenzentrale, der Neustart wartet auf Jans Okay.
 
 ## familie (Stand 25.12.2026)
 Neuer Agent familie/ (Auftrag Jan 25.12.2026), Stufe 1 gebaut und getestet, noch ohne .env und Dienste. Jans Okay

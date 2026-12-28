@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -70,6 +71,40 @@ class TestMeldungen(unittest.TestCase):
             with self.subTest(dienst=dienst), self.assertRaises(meldungen.MeldungFehler):
                 meldungen.melden("uni", "t", dienst=dienst, basis=self.basis)
         self.assertEqual(meldungen.neue(basis=self.basis), [])
+
+    def test_gespraech_feld(self):
+        mid = meldungen.melden("uni", "Karte 1", dienst="uni-lernen", gespraech=True, basis=self.basis)
+        alt = meldungen.melden("uni", "Frist morgen", basis=self.basis)
+        roh = {p.stem: json.loads(p.read_text()) for p in (self.basis / "neu").glob("*.json")}
+        self.assertIs(roh[mid]["gespraech"], True)
+        self.assertIs(roh[alt]["gespraech"], False)  # das Feld steht immer da, wie knoepfe und dienst
+        m = meldungen.neue(basis=self.basis)
+        self.assertEqual([meldungen.ist_gespraech(x) for x in sorted(m, key=lambda x: x["id"] != mid)], [True, False])
+
+    def test_gespraech_nimmt_antwort(self):
+        self.assertTrue(meldungen.nimmt_antwort({"knoepfe": [], "dienst": None, "gespraech": True}))
+        self.assertFalse(meldungen.nimmt_antwort({"knoepfe": [], "dienst": None, "gespraech": False}))
+
+    def test_alte_meldung_ohne_feld(self):
+        alt = {"id": "20261201-100000-uni-abcdef", "agent": "uni", "text": "x", "dateien": [], "knoepfe": [],
+               "dienst": None, "erstellt": "2026-12-01T10:00:00+01:00", "gesendet": None}
+        (self.basis / "neu").mkdir(parents=True)
+        (self.basis / "neu" / f"{alt['id']}.json").write_text(json.dumps(alt))
+        m = meldungen.neue(basis=self.basis)[0]
+        self.assertFalse(meldungen.ist_gespraech(m))
+        self.assertFalse(meldungen.nimmt_antwort(m))
+        self.assertFalse(meldungen.ist_gespraech({"gespraech": "ja"}))  # nur echtes True zählt
+        meldungen.als_gesendet(alt["id"], basis=self.basis)
+        self.assertNotIn("gespraech", meldungen.gesendete(alt["id"], basis=self.basis))
+
+    def test_wartet(self):
+        self.assertFalse(meldungen.wartet(basis=self.basis))
+        (self.basis / "neu" / ".x.json.tmp").write_text("{")  # halb geschriebene Datei zählt nicht
+        self.assertFalse(meldungen.wartet(basis=self.basis))
+        mid = meldungen.melden("uni", "x", basis=self.basis)
+        self.assertTrue(meldungen.wartet(basis=self.basis))
+        meldungen.als_gesendet(mid, basis=self.basis)
+        self.assertFalse(meldungen.wartet(basis=self.basis))
 
 
 if __name__ == "__main__":

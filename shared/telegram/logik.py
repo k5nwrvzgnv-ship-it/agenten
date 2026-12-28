@@ -401,7 +401,44 @@ def signal_html(kopfzeile: str, text: str) -> list[str]:
     """Signal-Filter: kopfzeile (fertiges HTML, z. B. <b>Uni</b>) plus Kern, Punkte und zugeklappter Rest.
     Mehr als eine Nachricht nur, wenn der zugeklappte Teil nicht in eine passt; dann folgen weitere Blöcke."""
     kopf, punkte, rest = signal_teile(text)
-    sichtbar = "\n".join(escape(z, False) for z in [kopf, *punkte] if z)
+    return _mit_zugeklapptem(kopfzeile, [kopf, *punkte], rest)
+
+
+GESPRAECH_SICHTBAR_MAX = 3500  # länger: normaler Signal-Filter (Telegram erlaubt 4096 je Nachricht)
+
+
+def gespraech_teile(text: str) -> tuple[list[str], str] | None:
+    """Text einer Gesprächs-Meldung -> (sichtbare Zeilen, zugeklappter Rest), Klartext. Sichtbar ist alles bis zur
+    ersten Leerzeile, ohne Grenze für Punkte und Zeichen (Jan 28.12.2026, Lernkarten). Gesäubert wird je Zeile wie im
+    Signal-Filter (signal_zeile). None, wenn der sichtbare Teil länger als GESPRAECH_SICHTBAR_MAX ist."""
+    zeilen, erste = [], True
+    for z in (text or "").strip().splitlines():
+        if not z.strip():
+            zeilen.append("")
+            continue
+        if sauber := signal_zeile(z.rstrip(), erste):
+            zeilen.append(sauber)
+        erste = False
+    while zeilen and not zeilen[0]:
+        zeilen.pop(0)
+    grenze = zeilen.index("") if "" in zeilen else len(zeilen)
+    sichtbar, rest = zeilen[:grenze], zeilen[grenze:]
+    if len("\n".join(sichtbar)) > GESPRAECH_SICHTBAR_MAX:
+        return None
+    return sichtbar, re.sub(r"\n{3,}", "\n\n", "\n".join(rest)).strip("\n")
+
+
+def gespraech_html(kopfzeile: str, text: str) -> list[str]:
+    """Wie signal_html, aber sichtbar bis zur ersten Leerzeile (gespraech_teile). Zu lang: signal_html."""
+    teile = gespraech_teile(text)
+    if teile is None:
+        return signal_html(kopfzeile, text)
+    return _mit_zugeklapptem(kopfzeile, *teile)
+
+
+def _mit_zugeklapptem(kopfzeile: str, sichtbare: list[str], rest: str) -> list[str]:
+    """Kopfzeile, sichtbare Zeilen (Klartext) und zugeklappter Rest als HTML-Nachricht(en)."""
+    sichtbar = "\n".join(escape(z, False) for z in sichtbare if z)
     erste = f"{kopfzeile}\n{sichtbar}".rstrip()
     if not rest:
         return [erste]
@@ -411,14 +448,15 @@ def signal_html(kopfzeile: str, text: str) -> list[str]:
     return [erste, *[b for b in bloecke if b]]
 
 
-def mit_absender(agent: str, text: str, zusatz: str = "") -> list[str]:
-    """Nachricht(en) im HTML-Format: Agent fett in der ersten Zeile, darunter der Text durch den Signal-Filter.
+def mit_absender(agent: str, text: str, zusatz: str = "", gespraech: bool = False) -> list[str]:
+    """Nachricht(en) im HTML-Format: Agent fett in der ersten Zeile, darunter der Text durch den Signal-Filter
+    (Meldungen mit gespraech=True: gespraech_html).
 
     Technisches (IDs, Pfade, Auftragstext) gehört nicht hierher, sondern ins Log.
     """
     agent = ZENTRALE if agent in SYSTEM else agent
     kopf = f"<b>{escape(anzeigename(agent), False)}</b>" + (f" · {escape(zusatz, False)}" if zusatz else "")
-    return signal_html(kopf, text)
+    return (gespraech_html if gespraech else signal_html)(kopf, text)
 
 
 PRUEFEN_JAN = "Prüfen: "  # Lia: „Bitte prüfen: “ (vorlagen.ergebnis_html)
@@ -496,6 +534,25 @@ def dateien_auswaehlen(dateien: list[str]) -> list[str]:
     return [d for d in dateien if Path(d).suffix.lower() == ".pdf" or str(Path(d).with_suffix("")) not in pdfs]
 
 
+GESPRAECH_MINUTEN = 20
+
+
+def gespraech_meldung(letzte: dict | None, jetzt: datetime) -> str | None:
+    """Meldung, der Jans getippter Text ohne Bezug gilt: die zuletzt gesendete mit gespraech=True (Gemeldet.gespraech),
+    wenn sie höchstens GESPRAECH_MINUTEN alt ist. Sonst None, dann fragt die Zentrale „An wen?“. Die Zentrale fragt
+    das erst nach allen ausdrücklichen Zielen (Antworten-Funktion, wartendes Feedback oder Ändern, Menü)."""
+    if not letzte or not letzte.get("meldung"):
+        return None
+    try:
+        gesendet = datetime.fromisoformat(letzte["gesendet"])
+        alter = (jetzt - gesendet).total_seconds()
+    except (KeyError, TypeError, ValueError):  # kaputter Eintrag oder Zeit ohne Zone: lieber fragen
+        return None
+    if not 0 <= alter <= GESPRAECH_MINUTEN * 60:
+        return None
+    return letzte["meldung"]
+
+
 class Gemeldet:
     """Merkt sich, was Jan schon gezeigt wurde (data/gemeldet.json), damit nichts doppelt kommt.
 
@@ -505,6 +562,8 @@ class Gemeldet:
     listen["am_pc"]: Sitzungen, die gerade am PC liegen (Bot schreibt nicht hinein).
     listen["geklickt"]: Meldungen, deren Knopf schon gedrückt wurde (nur ein Klick je Meldung).
     listen["weitergaben"]: Aufträge von Agent an Agent, die Jan schon gemeldet wurden.
+    gespraech: zuletzt gesendete Meldung mit gespraech=True ({"meldung": ID, "gesendet": Zeit}), für getippten Text
+    ohne Antworten-Funktion (gespraech_meldung). Steht in der Datei, damit es einen Neustart übersteht.
     """
 
     LISTEN = ("ausgefuehrt", "unklar", "auftraege", "am_pc", "geklickt", "weitergaben", "abgelaufen")
@@ -519,6 +578,7 @@ class Gemeldet:
         self.listen: dict[str, set[str]] = {n: set(daten.get(n, [])) for n in self.LISTEN}
         self.stufe: str = daten.get("stufe", "normal")
         self.erinnert: str = daten.get("erinnert", "")  # Tag der letzten Erinnerung an offene Entwürfe
+        self.gespraech: dict = daten.get("gespraech") or {}
 
     def nachricht_merken(self, nachricht_id: int, auftrag_id: str) -> None:
         self.nachrichten[str(nachricht_id)] = auftrag_id
@@ -527,6 +587,9 @@ class Gemeldet:
 
     def meldung_merken(self, nachricht_id: int, meldung_id: str) -> None:
         self.nachricht_merken(nachricht_id, MELDUNG + meldung_id)
+
+    def gespraech_merken(self, meldung_id: str, gesendet: str) -> None:
+        self.gespraech = {"meldung": meldung_id, "gesendet": gesendet}
 
     def entwurf_merken(self, nachricht_id: int, entwurf_id: str) -> None:
         self.nachricht_merken(nachricht_id, ENTWURF + entwurf_id)
@@ -549,7 +612,7 @@ class Gemeldet:
     def speichern(self) -> None:
         self.pfad.parent.mkdir(parents=True, exist_ok=True)
         daten = {"angezeigt": self.angezeigt, "nachrichten": self.nachrichten, "stufe": self.stufe,
-                 "erinnert": self.erinnert,
+                 "erinnert": self.erinnert, "gespraech": self.gespraech,
                  **{n: sorted(v) for n, v in self.listen.items()}}
         tmp = self.pfad.with_suffix(".tmp")
         tmp.write_text(json.dumps(daten, indent=2), encoding="utf-8")

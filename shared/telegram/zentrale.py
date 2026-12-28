@@ -10,7 +10,10 @@
 - Antwortet Jan auf die Meldung eines Auftrags, wird daraus ein neuer Auftrag in
   derselben Claude-Sitzung. Still weiter angenommen, aber in Hilfe und Menü nicht genannt: /pc, /weiter,
   /verwerfen und der Lernmodus /<agent>lern.
-- Verschickt Meldungen der Agenten aus shared/meldungen/neu/ (Fristen, wichtige Mails ...).
+- Verschickt Meldungen der Agenten aus shared/meldungen/neu/ (Fristen, wichtige Mails ...), in etwa einer Sekunde
+  (eigener schneller Takt, meldungen_schnell). Schlägt das Senden fehl, versucht es erst die 30-Sekunden-Runde wieder.
+  Meldungen mit gespraech=True (Lernen, Jan 28.12.2026): getippter Text ohne „Antworten“ geht an die letzte
+  von ihnen (höchstens 20 Minuten alt), statt einer Bestätigung zeigt die Zentrale „schreibt …“ (agentkit.meldungen).
   Hat eine Meldung Knöpfe, wird ein Klick (einmal je Meldung) oder Jans Antwort darauf ein
   Auftrag an den Agenten, danach startet <dienst>.service der Meldung (siehe agentkit.meldungen).
   Ergebnisdateien von Aufträgen und Meldungen (bis 50 MB) kommen als Dokument, der Text steht
@@ -40,11 +43,12 @@ Start: .venv/bin/python zentrale.py
 
 import asyncio
 import logging
+import time
 from datetime import datetime
 from pathlib import Path
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, LinkPreviewOptions, Update
-from telegram.constants import ParseMode
+from telegram.constants import ChatAction, ParseMode
 from telegram.error import TelegramError
 from telegram.ext import (
     Application,
@@ -97,6 +101,7 @@ from logik import (
     erinnerung_text,
     freigabe_antwort,
     freigabe_fehler,
+    gespraech_meldung,
     hilfe_text,
     home_zeilen,
     knopf_auswerten,
@@ -123,6 +128,14 @@ FEEDBACK = "feedback"  # Feedback-Dienst (shared/feedback), kein Agent mit Befeh
 UNIT_DIR = Path.home() / ".config" / "systemd" / "user"
 AGENTEN_DIR = auftraege.AGENTEN_DIR
 PRUEF_INTERVALL = 30  # Sekunden
+MELDUNG_INTERVALL = 1  # Sekunden, nur shared/meldungen/neu/ (meldungen_schnell)
+# Schneller Takt in der JobQueue: Er kehrt sofort zurück, wenn gerade gesendet wird (Sperre belegt). Darum laufen
+# höchstens zwei zugleich (einer sendet, einer schaut kurz): max_instances=2 vermeidet die Warnung „maximum number of
+# running instances“. coalesce und misfire_grace_time=None: Verpasste Takte (Ereignisschleife kurz belegt) laufen
+# einmal nach, ohne Warnung „missed“.
+MELDUNG_JOB = {"max_instances": 2, "coalesce": True, "misfire_grace_time": None}
+TIPPEN_TAKT = 4  # Sekunden, so lange zeigt Telegram „schreibt …“ nach einem send_chat_action
+TIPPEN_MAX = 60  # Sekunden, danach Schluss, auch wenn keine Meldung kam
 PFLEGE_INTERVALL = 3600
 # Stündliche Kontrolle (shared/pflege): eigene, einmalige Unit mit Speichergrenze, damit ein Testlauf darin nie die
 # Zentrale mitreißt. Der feste Name verhindert zwei Läufe zugleich, --collect räumt auch einen gescheiterten weg.
@@ -139,6 +152,13 @@ logger = log.hole_logger(HIER, "zentrale")
 logging.getLogger("httpx").setLevel(logging.WARNING)
 gemeldet = Gemeldet(HIER / "data" / "gemeldet.json")
 eingang = Eingang(HIER / "data" / "eingang")
+# Meldungen senden der schnelle Takt und die 30-Sekunden-Runde. Die Sperre hält sie auseinander: Senden hat
+# await-Punkte, ohne Sperre könnte dieselbe Meldung zweimal rausgehen. Pause: Senden schlug fehl, dann versucht es nur
+# die 30-Sekunden-Runde wieder.
+sendesperre = asyncio.Lock()
+schnell = {"pause": False}
+tippt: dict[str, asyncio.Event] = {}  # Agent -> Ende-Signal der laufenden „schreibt …“-Anzeige
+_tipp_aufgaben: set[asyncio.Task] = set()  # Verweise halten, sonst räumt Python laufende Aufgaben ab
 
 # Agentenliste aus Ordnern und Diensten (einmal beim Start; ein neuer Dienst braucht einen Neustart der Zentrale)
 AGENTEN = agenten_setzen(agenten_finden(AGENTEN_DIR, UNIT_DIR))
@@ -435,8 +455,57 @@ def beantworteter_agent(update: Update) -> str | None:
 
 
 async def meldung_beantworten(bot, m: dict, text: str, quelle: str, bestaetigen: bool = True) -> bool:
-    return await auftrag_anlegen(bot, m["agent"], "erledigen", text, quelle=quelle, meldung=m["id"],
-                                 dienst=m.get("dienst"), bestaetigen=bestaetigen)
+    """Auftrag aus Jans Antwort. Bei einer Gesprächs-Meldung statt der Bestätigung die Tipp-Anzeige."""
+    gespraech = meldungen.ist_gespraech(m)
+    angelegt = await auftrag_anlegen(bot, m["agent"], "erledigen", text, quelle=quelle, meldung=m["id"],
+                                     dienst=m.get("dienst"), bestaetigen=bestaetigen and not gespraech)
+    if angelegt and gespraech:
+        tippen_starten(bot, m["agent"])
+    return angelegt
+
+
+def laufendes_gespraech() -> dict | None:
+    """Die letzte gesendete Meldung mit gespraech=True, wenn sie höchstens 20 Minuten alt ist, sonst None."""
+    mid = gespraech_meldung(gemeldet.gespraech, datetime.now().astimezone())
+    if mid is None:
+        return None
+    try:
+        return meldungen.gesendete(mid)
+    except meldungen.MeldungFehler as f:
+        logger.warning("Gespräch %s: %s", mid, f)
+        return None
+
+
+def tippen_starten(bot, agent: str) -> None:
+    """„schreibt …“ zeigen, bis die nächste Meldung von agent gesendet ist (tippen_beenden), höchstens TIPPEN_MAX."""
+    tippen_beenden(agent)
+    ende = tippt[agent] = asyncio.Event()
+    aufgabe = asyncio.get_running_loop().create_task(tippen_lassen(bot, agent, ende))
+    _tipp_aufgaben.add(aufgabe)
+    aufgabe.add_done_callback(_tipp_aufgaben.discard)
+
+
+def tippen_beenden(agent: str) -> None:
+    if ende := tippt.pop(agent, None):
+        ende.set()
+
+
+async def tippen_lassen(bot, agent: str, ende: asyncio.Event) -> None:
+    """Alle TIPPEN_TAKT Sekunden send_chat_action. Fehler nur ins Log, der Auftrag ist längst angelegt."""
+    schluss = time.monotonic() + TIPPEN_MAX
+    try:
+        while not ende.is_set() and (rest := schluss - time.monotonic()) > 0:
+            try:
+                await bot.send_chat_action(JAN, ChatAction.TYPING)
+            except Exception as f:  # Netz oder Telegram: nur die Anzeige fehlt
+                logger.warning("Tipp-Anzeige für %s: %s", agent, str(f)[:200])
+            try:
+                await asyncio.wait_for(ende.wait(), min(TIPPEN_TAKT, rest))
+            except TimeoutError:
+                pass
+    finally:
+        if tippt.get(agent) is ende:
+            del tippt[agent]
 
 
 async def antwort_weitergeben(bot, alt: dict, text: str) -> None:
@@ -511,6 +580,10 @@ async def text_ohne_befehl(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     if ziel:
         agent, modus = ziel
         await auftrag_zurueckhalten(context, agent, modus, text, im_menue=True)
+        return
+    # Läuft ein Gespräch (Meldung mit gespraech=True, höchstens 20 Minuten alt)? Dann ist der Text die Antwort darauf.
+    if (m := laufendes_gespraech()) is not None:
+        await meldung_beantworten(context.bot, m, text, "antwort")
         return
     await agent_fragen(context.bot, context.chat_data, text)
 
@@ -772,7 +845,8 @@ async def meldung_knopf(q, context: ContextTypes.DEFAULT_TYPE) -> None:
     await q.answer()
     await q.edit_message_reply_markup(None)
     if await meldung_beantworten(context.bot, m, beschriftung, "knopf", bestaetigen=False):
-        await q.message.reply_text(f"Gewählt: {beschriftung}")
+        if not meldungen.ist_gespraech(m):  # im Gespräch zeigt die Tipp-Anzeige, dass es weitergeht
+            await q.message.reply_text(f"Gewählt: {beschriftung}")
     else:  # Klick ist nicht angekommen: wieder freigeben, Jan kann es noch einmal versuchen
         gemeldet.listen["geklickt"].discard(m["id"])
         gemeldet.speichern()
@@ -877,14 +951,8 @@ async def pruefen(context: ContextTypes.DEFAULT_TYPE) -> None:
             gemeldet.listen["auftraege"].add(a["id"])
             geaendert = True
 
-    for m in meldungen.neue():
-        nachrichten = await mit_dateien(context, m["agent"], mit_absender(m["agent"], m["text"]),
-                                        m.get("dateien", []), knopf_leiste(m))
-        meldungen.als_gesendet(m["id"])  # erst nach erfolgreichem Senden, sonst nächster Versuch
-        if meldungen.nimmt_antwort(m):
-            for n in nachrichten:
-                gemeldet.meldung_merken(n.message_id, m["id"])
-            geaendert = True
+    await meldungen_senden(context)
+    schnell["pause"] = False  # die Runde kam durch: der schnelle Takt darf wieder
 
     stand, stufe = aktuelle_stufe()
     if stufe != gemeldet.stufe:
@@ -896,6 +964,54 @@ async def pruefen(context: ContextTypes.DEFAULT_TYPE) -> None:
 
     if geaendert:
         gemeldet.speichern()
+
+
+async def meldungen_senden(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Alle Meldungen aus neu/, älteste zuerst, unter der Sendesperre (beide Takte rufen das auf).
+
+    Erst nach erfolgreichem Senden nach gesendet/, sonst nächster Versuch. Ein Fehler geht nach oben und hält den
+    schnellen Takt an, bis die 30-Sekunden-Runde wieder durchkommt (schnell["pause"])."""
+    async with sendesperre:
+        geaendert = False
+        try:
+            for m in meldungen.neue():
+                gespraech = meldungen.ist_gespraech(m)
+                if gespraech:  # Lernkarten sind länger als drei Punkte (Jan 28.12.2026, logik.gespraech_html)
+                    with sprachpruefung.ausnahmen("laenge"):
+                        nachrichten = await meldung_schicken(context, m)
+                else:
+                    nachrichten = await meldung_schicken(context, m)
+                gesendet = meldungen.als_gesendet(m["id"])
+                tippen_beenden(m["agent"])
+                if meldungen.nimmt_antwort(m):
+                    for n in nachrichten:
+                        gemeldet.meldung_merken(n.message_id, m["id"])
+                    geaendert = True
+                if gespraech:
+                    gemeldet.gespraech_merken(m["id"], gesendet["gesendet"])
+                    geaendert = True
+        except Exception:
+            schnell["pause"] = True
+            raise
+        finally:  # auch nach einem Fehler: was schon gesendet ist, bleibt gemerkt
+            if geaendert:
+                gemeldet.speichern()
+
+
+async def meldung_schicken(context: ContextTypes.DEFAULT_TYPE, m: dict) -> list:
+    stuecke = mit_absender(m["agent"], m["text"], gespraech=meldungen.ist_gespraech(m))
+    return await mit_dateien(context, m["agent"], stuecke, m.get("dateien", []), knopf_leiste(m))
+
+
+async def meldungen_schnell(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Schneller Takt (MELDUNG_INTERVALL): im Leerlauf nur ein Blick in neu/. Sendet gerade jemand, nichts tun."""
+    if schnell["pause"] or sendesperre.locked() or not meldungen.wartet():
+        return
+    try:
+        await meldungen_senden(context)
+    except Exception as f:  # eine Zeile ins Log; die 30-Sekunden-Runde versucht es wieder und meldet wie bisher
+        logger.warning("Meldung im schnellen Takt nicht gesendet, nächster Versuch in der 30-Sekunden-Runde: %s",
+                       str(f)[:200])
 
 
 async def pflegen(context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -932,6 +1048,7 @@ def main() -> None:
     app.add_handler(CallbackQueryHandler(knopf))
     app.add_error_handler(fehler)
     app.job_queue.run_repeating(pruefen, interval=PRUEF_INTERVALL, first=5)
+    app.job_queue.run_repeating(meldungen_schnell, interval=MELDUNG_INTERVALL, first=10, job_kwargs=MELDUNG_JOB)
     app.job_queue.run_repeating(pflegen, interval=PFLEGE_INTERVALL, first=60)
     logger.info("Zentrale startet")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
